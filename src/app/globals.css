@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+
+  /* SHONAX brand palette */
+  --color-brand: #103d32;
+  --color-brand-strong: #0b2c24;
+  --color-brand-soft: #e7efea;
+  --color-accent: #f47735;
+  --color-accent-strong: #d96124;
+  --color-accent-soft: #fdeade;
+  --color-ivory: #f8f7f2;
+  --color-ink: #202824;
+  --color-line: #e4e0d5;
+  --color-night: #0b1512;
+  --color-night-panel: #12211c;
+  --color-night-line: #25332e;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-ivory);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background-color: var(--color-accent);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 3px;
+  }
+
+  [data-surface="dark"] :focus-visible {
+    outline-color: var(--color-accent);
+  }
+}
+
+@utility bg-dot-grid {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    color-mix(in srgb, var(--color-brand) 15%, transparent) 1px,
+    transparent 0
+  );
+  background-size: 24px 24px;
+}
+
+@utility bg-dot-grid-dark {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    color-mix(in srgb, var(--color-accent) 22%, transparent) 1px,
+    transparent 0
+  );
+  background-size: 24px 24px;
+}
