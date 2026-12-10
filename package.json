@@ -2,28 +2,20 @@
   "name": "shonax",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "frontend",
+    "admin",
+    "backend"
+  ],
   "scripts": {
-    "dev": "next dev --webpack",
-    "dev:turbo": "next dev --turbopack",
-    "build": "next build --webpack",
-    "build:turbo": "next build --turbopack",
-    "start": "next start",
-    "lint": "eslint"
-  },
-  "dependencies": {
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
-  },
-  "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
-    "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^10",
-    "eslint-config-next": "16.5.1",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "dev": "npm run dev --workspace=@shonax/frontend",
+    "dev:frontend": "npm run dev --workspace=@shonax/frontend",
+    "dev:admin": "npm run dev --workspace=@shonax/admin",
+    "build": "npm run build --workspace=@shonax/frontend && npm run build --workspace=@shonax/admin",
+    "build:frontend": "npm run build --workspace=@shonax/frontend",
+    "build:admin": "npm run build --workspace=@shonax/admin",
+    "lint": "npm run lint --workspace=@shonax/frontend && npm run lint --workspace=@shonax/admin",
+    "lint:frontend": "npm run lint --workspace=@shonax/frontend",
+    "lint:admin": "npm run lint --workspace=@shonax/admin"
   }
 }

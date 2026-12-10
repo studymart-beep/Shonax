@@ -1,82 +1,128 @@
 # SHONAX
 
 **Payments Made Simple.**  
-Powered by Royce.
+*Powered by Royce*
 
-SHONAX is a payment collection platform foundation built with Next.js, TypeScript and Tailwind CSS. This repository currently contains the frontend foundation: a public website, a separate user workspace and a separate admin console backed by one shared server-side authentication scaffold.
+SHONAX is a professional payment collection platform foundation built with Next.js, TypeScript, and Tailwind CSS.
 
-## Application areas
+## Architecture (3 application folders)
 
-| Area | URL | Route group | Purpose |
-| --- | --- | --- | --- |
-| Public website | `/` | `src/app/(public)` | Landing page, product and security overview |
-| User registration | `/signup` | `src/app/(auth)` | Public registration UI; user role only |
-| User sign-in | `/login` | `src/app/(auth)` | User workspace sign-in UI |
-| User workspace | `/dashboard` | `src/app/(user)` | Bright user layout, navigation and dashboard placeholder |
-| Admin sign-in | `/admin/login` | `src/app/(admin)` | Separate dark admin sign-in |
-| Admin console | `/admin` | `src/app/(admin)` | Dark admin layout, navigation and dashboard placeholder |
+```text
+.
+├── frontend/   # Customer-facing Next.js app (public site + user workspace)
+├── backend/    # Shared backend/server logic package used by both apps
+├── admin/      # Administrator Next.js app (separate admin console)
+├── package.json
+├── package-lock.json
+└── README.md
+```
 
-The user and admin areas have independent layouts, navigation and sign-in routes. The public website never renders either application shell.
+### `frontend/` (customer-facing app)
+- Public landing page (`/`)
+- User registration (`/signup`) and login (`/login`)
+- User dashboard (`/dashboard`)
+- User navigation/components/styles/assets
+- **No admin links, admin login references, admin navigation, or admin information**
 
-## Shared backend foundation
+### `admin/` (administrator app)
+- Separate admin login interface (`/admin/login`)
+- Admin dashboard (`/admin`)
+- Admin navigation/layouts/components/styles
+- Placeholders for user/business management, transaction monitoring, commission management, settlement management, reports, and platform settings
 
-`src/server/auth` is the single shared server layer used by both protected applications:
+### `backend/` (shared backend package: `@shonax/backend`)
+One shared backend codebase consumed by both Next.js apps (no duplicated backend logic):
+- `auth/` — shared session/config, role model, server-side `requireRole()` guards, registration policy
+- `lib/routes` — canonical route/role mapping helpers
+- `db/` — database access boundary (not connected)
+- `payments/` — payment processing/provider integration boundary (not connected)
+- `webhooks/` — webhook handling boundary (not connected)
+- `commission/` — commission calculation boundary (not connected)
+- `settlements/` — settlement logic boundary (not connected)
+- `validation/` — shared validation utilities
+- `security/` — shared security utilities
 
-- `roles.ts` — the supported roles (`user`, `admin`) and role-to-route helpers.
-- `config.ts` — session cookie name and the development-preview switch, kept free of server-only imports so request routing can share them.
-- `session.ts` — session type and resolver. **Authentication is not implemented.** Any presented token fails closed.
-- `guards.ts` — `requireRole()` server guard used by protected layouts.
-- `registration-policy.ts` — public registration always resolves to the `user` role.
+## Key rules enforced in the foundation
 
-Protected layouts call `requireRole()` on the server before rendering. Hiding navigation or buttons is never treated as an access control decision. The guard is designed to be reused by API routes, server actions and data-access functions as the backend grows.
+- **Separate apps:** customer frontend and admin frontend are separate Next.js applications.
+- **One shared backend:** both apps import `@shonax/backend` for auth/roles/guards/server logic.
+- **Server-side access control:** protected layouts call `requireRole()` on the server before rendering. `src/proxy.ts` in each app provides route-level redirecting, but the authoritative check is server-side.
+- **Fail closed:** sessions are not trusted until a real auth provider verifies them (`getSession()` returns `null` until connected).
+- **Public signup is user-only:** `resolvePublicSignupRole()` always returns `user`; admin accounts cannot be created by public registration.
+- **No fake data/integrations:** no payment providers, no real auth, no seeded transactions/financial figures.
 
-`src/proxy.ts` adds an early request-routing check: in production, anonymous requests to `/dashboard` and `/admin` receive a real `307` redirect to the matching sign-in page. The proxy is only a routing layer, **not** the authorization boundary — the server-side `requireRole()` guard remains authoritative, and role checks must never be moved into client code.
+## Vercel deployment (recommended)
 
-## Development preview for protected dashboards
+This repo is an **npm workspaces monorepo** with two deployable Next.js apps and one shared backend package.
 
-Because authentication is not connected yet, protected dashboards use an explicitly labelled **development preview session** so the layouts can be reviewed:
+Deploy as **two Vercel projects** from the same GitHub repo:
 
-- The preview is only created when `NODE_ENV` is `development`.
-- It is impossible in a production build or a production server.
-- It is labelled in the UI as a preview, not as authentication.
-- Disable it with `SHONAX_PREVIEW=false`.
+1. **Customer site (frontend)**
+   - Vercel Project Root Directory: `frontend`
+   - Framework Preset: Next.js
+   - Install Command: `npm install` (run from repo root / default workspace install)
+   - Build Command: `npm run build` (or `next build --webpack`)
+   - Output: Next.js default
 
-In production, `/dashboard` redirects to `/login` and `/admin` redirects to `/admin/login` with an HTTP `307` until a real session provider is connected.
+2. **Admin console (admin)**
+   - Vercel Project Root Directory: `admin`
+   - Framework Preset: Next.js
+   - Install Command: `npm install`
+   - Build Command: `npm run build` (or `next build --webpack`)
+   - Output: Next.js default
 
-## Brand tokens
+`backend/` is **not** deployed separately. It is a shared workspace package bundled/transpiled into both apps (`transpilePackages: ["@shonax/backend"]`).
 
-| Token | Value | Usage |
-| --- | --- | --- |
-| Deep emerald | `#103D32` | Primary brand, user surfaces, admin accents |
-| Orange | `#F47735` | Accent, marks, focus and admin highlights |
-| White | `#FFFFFF` | Cards and content surfaces |
-| Soft ivory | `#F8F7F2` | Public and user application background |
-| Dark charcoal | `#202824` | Primary text |
+### Environment variables (optional cross-app links)
+- `admin` app: `NEXT_PUBLIC_FRONTEND_URL` — customer site base URL (e.g. `https://shonax.example.com`) used for “Back to SHONAX” / “User sign in” links.
+- `frontend` app: none required for the foundation.
 
-The admin console uses a deeper, darker surface palette derived from the emerald brand colour, while the user workspace stays bright and ivory-led.
+### Route notes
+- Frontend owns: `/`, `/login`, `/signup`, `/dashboard`
+- Admin owns: `/admin/login`, `/admin` (also `/` redirects to `/admin`)
+- Because admin is a separate deployment, serve it on an admin subdomain (recommended, e.g. `admin.shonax.com`) while keeping the same route paths.
 
-## Build tooling
+## Local development
 
-This project can build with either Webpack or Turbopack:
+From the repo root:
 
-- `npm run dev` / `npm run build` use Webpack. Tailwind CSS v4 is compiled through `postcss.config.mjs`, so these scripts work on platforms without native Turbopack bindings (including Android/arm64).
-- `npm run dev:turbo` / `npm run build:turbo` use Turbopack, which needs native bindings for the host platform. On those platforms Tailwind is handled by the `@tailwindcss/turbopack` loader already configured in `next.config.ts`.
+```bash
+npm install
+npm run dev:frontend   # customer app
+npm run dev:admin      # admin app
+```
+
+Or inside an app folder:
+
+```bash
+cd frontend && npm run dev
+cd admin && npm run dev
+```
 
 ## Checks
 
 ```bash
 npm run lint
-npm run build        # includes the TypeScript check
-npx tsc --noEmit     # optional standalone type check after a build
+npm run build
 ```
+
+(These run checks/builds for both Next.js apps.)
+
+## Brand tokens
+
+| Token | Value | Usage |
+| --- | --- | --- |
+| Deep emerald | `#103D32` | Primary brand |
+| Orange | `#F47735` | Accent / CTAs |
+| White | `#FFFFFF` | Surfaces |
+| Soft ivory | `#F8F7F2` | Background |
+| Dark charcoal | `#202824` | Text |
 
 ## Not implemented yet
 
-- Authentication provider and real session storage
-- Payment provider integrations
-- Persistent data, transactions, customers or reports
-- Admin account provisioning workflow
-- Audit logging
-- Password reset, email verification and other account flows
-
-No sample transactions or financial figures are seeded anywhere in the UI.
+- Real authentication provider/session verification
+- Database and persistent data models
+- Payment provider integrations / webhooks
+- Commission and settlement processing
+- Real admin account provisioning workflow
+- Audit logging, rate limiting, production security hardening

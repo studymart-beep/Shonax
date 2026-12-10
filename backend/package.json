@@ -1,0 +1,26 @@
+{
+  "name": "@shonax/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./auth/config": "./src/auth/config.ts",
+    "./auth/roles": "./src/auth/roles.ts",
+    "./auth/session": "./src/auth/session.ts",
+    "./auth/guards": "./src/auth/guards.ts",
+    "./auth/registration-policy": "./src/auth/registration-policy.ts",
+    "./lib/routes": "./src/lib/routes.ts",
+    "./db": "./src/db/index.ts",
+    "./payments": "./src/payments/index.ts",
+    "./webhooks": "./src/webhooks/index.ts",
+    "./commission": "./src/commission/index.ts",
+    "./settlements": "./src/settlements/index.ts",
+    "./validation": "./src/validation/index.ts",
+    "./security": "./src/security/index.ts"
+  },
+  "peerDependencies": {
+    "next": ">=16.0.0",
+    "react": ">=19.0.0"
+  }
+}
