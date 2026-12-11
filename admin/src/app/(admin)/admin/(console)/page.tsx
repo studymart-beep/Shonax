@@ -25,16 +25,16 @@ const statusCards = [
     positive: true,
   },
   {
-    label: "Authentication",
-    value: "Not connected",
-    note: "No identity provider or session store is wired yet.",
+    label: "Admin sign-in",
+    value: "Placeholder",
+    note: "The sign-in screen is not wired yet. Shared API admin calls already require a verified admin role.",
     icon: LockIcon,
     positive: false,
   },
   {
     label: "Payment providers",
-    value: "Not connected",
-    note: "No payment integration exists in this foundation.",
+    value: "Backend-managed",
+    note: "Provider credentials live only on the shared backend, which fails closed when none are configured.",
     icon: CreditCardIcon,
     positive: false,
   },
@@ -106,12 +106,13 @@ export default function AdminDashboardPage() {
 
       <Notice
         tone="dark"
-        title="Admin authentication is not connected yet"
+        title="Admin sign-in is not wired yet"
         className="mt-6"
       >
-        This console is visible through a development preview session. In
-        production, requests without a verified admin session are redirected to
-        admin sign-in before this layout renders.
+        This console is visible through a development preview session. The
+        shared API and its admin endpoints are ready, and every call requires a
+        verified administrator role resolved server-side. The admin sign-in
+        screen remains a placeholder until Supabase session wiring is added.
       </Notice>
 
       <section aria-labelledby="status-heading" className="mt-8">
@@ -209,8 +210,8 @@ export default function AdminDashboardPage() {
               No admin activity yet
             </p>
             <p className="mt-2 text-xs leading-6 text-white/55">
-              Audit logging is not implemented in this foundation. No sample
-              events have been created.
+              Audit logs are available from the shared admin API. This console
+              does not display them yet and no sample events are shown here.
             </p>
           </div>
         </section>

@@ -22,7 +22,7 @@ export type DashboardNavItem = {
   href: string;
   icon: DashboardNavIcon;
   description: string;
-  /** `pending` means the destination is honest about awaiting payment integration. */
+  /** `pending` is reserved for destinations that are not ready yet. */
   status: "available" | "pending";
 };
 
@@ -42,7 +42,7 @@ const workspaceItems: DashboardNavItem[] = [
     href: ROUTES.dashboardPaymentLinksNew,
     icon: PlusIcon,
     description: "Create a new collection link",
-    status: "pending",
+    status: "available",
   },
   {
     id: "payment-links",
@@ -51,7 +51,7 @@ const workspaceItems: DashboardNavItem[] = [
     href: ROUTES.dashboardPaymentLinks,
     icon: LinkIcon,
     description: "Manage your collection links",
-    status: "pending",
+    status: "available",
   },
   {
     id: "transactions",
@@ -60,7 +60,7 @@ const workspaceItems: DashboardNavItem[] = [
     href: ROUTES.dashboardTransactions,
     icon: ReceiptIcon,
     description: "Review payment records",
-    status: "pending",
+    status: "available",
   },
   {
     id: "customers",
@@ -69,7 +69,7 @@ const workspaceItems: DashboardNavItem[] = [
     href: ROUTES.dashboardCustomers,
     icon: UsersIcon,
     description: "People who have paid you",
-    status: "pending",
+    status: "available",
   },
   {
     id: "payouts",
@@ -77,7 +77,7 @@ const workspaceItems: DashboardNavItem[] = [
     href: ROUTES.dashboardPayouts,
     icon: WalletIcon,
     description: "Settlement and payout history",
-    status: "pending",
+    status: "available",
   },
   {
     id: "reports",
@@ -85,7 +85,7 @@ const workspaceItems: DashboardNavItem[] = [
     href: ROUTES.dashboardReports,
     icon: BarChartIcon,
     description: "Download financial reports",
-    status: "pending",
+    status: "available",
   },
 ];
 

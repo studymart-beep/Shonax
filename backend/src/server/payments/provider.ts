@@ -1,0 +1,63 @@
+import type { PaymentStatus } from "../../contracts/index.js";
+
+export type InitializePaymentInput = {
+  reference: string;
+  amountMinor: number;
+  currency: string;
+  description: string;
+  customerEmail: string | null;
+  successUrl: string;
+  cancelUrl: string;
+};
+
+export type InitializedPayment = {
+  providerPaymentId: string;
+  checkoutUrl: string;
+};
+
+export type VerifiedProviderPayment = {
+  providerPaymentId: string;
+  status: PaymentStatus;
+  providerStatus: string;
+  amountMinor: number;
+  currency: string;
+};
+
+export type VerifiedWebhookEvent = {
+  providerEventId: string;
+  eventType: string;
+  paymentReference: string | null;
+  providerPaymentId: string | null;
+  payload: Record<string, unknown>;
+};
+
+export type RefundRequest = {
+  providerPaymentId: string;
+  amountMinor: number;
+  currency: string;
+  reason: string | null;
+};
+
+export type ProviderRefundResult = {
+  providerRefundId: string;
+  status: string;
+};
+
+/**
+ * Provider-neutral payment contract.
+ *
+ * A provider may only mark a payment successful after a server-to-server
+ * verification or an authenticated webhook signature check. Browser callbacks
+ * are never treated as payment confirmation.
+ */
+export interface PaymentProvider {
+  readonly name: string;
+  readonly configured: boolean;
+  initializePayment(input: InitializePaymentInput): Promise<InitializedPayment>;
+  verifyPayment(providerPaymentId: string): Promise<VerifiedProviderPayment>;
+  verifyWebhook(
+    rawBody: Buffer,
+    headers: Record<string, string | string[] | undefined>,
+  ): Promise<VerifiedWebhookEvent>;
+  refund(request: RefundRequest): Promise<ProviderRefundResult>;
+}

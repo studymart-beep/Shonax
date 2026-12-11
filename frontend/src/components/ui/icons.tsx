@@ -264,6 +264,16 @@ export function BarChartIcon(props: IconProps) {
   );
 }
 
+export function DownloadIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4v10" />
+      <path d="m8 10 4 4 4-4" />
+      <path d="M4 20h16" />
+    </Icon>
+  );
+}
+
 export function LifeBuoyIcon(props: IconProps) {
   return (
     <Icon {...props}>

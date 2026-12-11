@@ -1,15 +1,22 @@
+import type {
+  DashboardSummary,
+  PaymentStatus as ApiPaymentStatus,
+  RevenueRange,
+  RevenueSeries,
+  Transaction as ApiTransaction,
+} from "@shonax/backend/contracts";
+import { getDashboardOverview } from "@/lib/api/resources";
+
 /**
  * Dashboard payment data boundary.
  *
- * SHONAX does not yet have payment, transaction or payout tables, and no
- * payment provider is connected. This module is the single integration point
- * the dashboard uses, so real data can be added later without changing the UI.
- *
- * It currently reports `unavailable` on purpose. Never replace this with
- * sample transactions, demo totals or generated chart data.
+ * The dashboard reads verified payment data from the shared SHONAX API.
+ * Nothing here is generated: when the API is not configured or is unavailable,
+ * the boundary reports `unavailable` and the UI shows an honest empty state.
  */
 
-export type RevenueRange = "daily" | "weekly" | "monthly";
+export type { RevenueRange };
+export type { RevenueSeries };
 
 export type RevenuePoint = {
   /** ISO timestamp for the start of the reporting bucket. */
@@ -18,7 +25,7 @@ export type RevenuePoint = {
   amountMinor: number;
 };
 
-export type RevenueSeries = Record<RevenueRange, RevenuePoint[]>;
+export type RevenueSeriesData = RevenueSeries;
 
 export const EMPTY_REVENUE_SERIES: RevenueSeries = {
   daily: [],
@@ -26,14 +33,7 @@ export const EMPTY_REVENUE_SERIES: RevenueSeries = {
   monthly: [],
 };
 
-export type PaymentSummary = {
-  currency: string;
-  revenueMinor: number;
-  successfulCount: number;
-  pendingCount: number;
-  failedCount: number;
-  activeLinkCount: number;
-};
+export type PaymentSummary = DashboardSummary;
 
 export type PaymentStatus = "successful" | "pending" | "failed";
 
@@ -60,16 +60,58 @@ export type DashboardPaymentData =
       reason: string;
     };
 
-const UNAVAILABLE_REASON =
-  "Payment tables and a payment provider are not connected yet, so no collection figures or transactions are shown.";
+function mapStatus(status: ApiPaymentStatus): PaymentStatus {
+  if (status === "successful") return "successful";
+  if (status === "pending" || status === "processing" || status === "requires_action") {
+    return "pending";
+  }
+  return "failed";
+}
 
-/**
- * Load the signed-in user's verified payment data.
- *
- * TODO(payments): query provider-verified payments scoped to the authenticated
- * user with RLS, then aggregate server-side. Totals must never be trusted from
- * the client and unverified payments must never count as revenue.
- */
+export function mapTransaction(transaction: ApiTransaction): RecentTransaction {
+  return {
+    id: transaction.id,
+    reference: transaction.reference,
+    customerName: transaction.customerName,
+    description: transaction.description,
+    amountMinor: transaction.amountMinor,
+    currency: transaction.currency,
+    createdAt: transaction.createdAt,
+    status: mapStatus(transaction.status),
+  };
+}
+
 export async function getDashboardPaymentData(): Promise<DashboardPaymentData> {
-  return { state: "unavailable", reason: UNAVAILABLE_REASON };
+  const result = await getDashboardOverview();
+
+  if (!result.ok) {
+    if (result.reason === "not_configured") {
+      return {
+        state: "unavailable",
+        reason:
+          "The shared payment API is not configured for this deployment yet, so no collection figures are shown.",
+      };
+    }
+
+    if (result.reason === "unauthorized" || result.reason === "unauthenticated") {
+      return {
+        state: "unavailable",
+        reason:
+          "The payment API could not verify your session. Sign in again, then retry this page.",
+      };
+    }
+
+    return {
+      state: "unavailable",
+      reason:
+        "Your payment data is temporarily unavailable from the shared API. No sample figures are substituted.",
+    };
+  }
+
+  return {
+    state: "ready",
+    summary: result.data.summary,
+    series: result.data.series,
+    transactions: result.data.transactions.map(mapTransaction),
+  };
 }

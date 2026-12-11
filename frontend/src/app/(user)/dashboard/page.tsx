@@ -55,31 +55,31 @@ export default async function DashboardPage() {
         : null,
       note: summary
         ? "Verified collected revenue"
-        : "Awaiting payment integration",
+        : "Shared API unavailable",
       icon: WalletIcon,
     },
     {
       label: "Successful payments",
       value: summary ? String(summary.successfulCount) : null,
-      note: summary ? "Completed collections" : "Awaiting payment integration",
+      note: summary ? "Completed collections" : "Shared API unavailable",
       icon: CreditCardIcon,
     },
     {
       label: "Pending payments",
       value: summary ? String(summary.pendingCount) : null,
-      note: summary ? "Awaiting confirmation" : "Awaiting payment integration",
+      note: summary ? "Awaiting confirmation" : "Shared API unavailable",
       icon: ClockIcon,
     },
     {
       label: "Failed payments",
       value: summary ? String(summary.failedCount) : null,
-      note: summary ? "Unsuccessful attempts" : "Awaiting payment integration",
+      note: summary ? "Unsuccessful attempts" : "Shared API unavailable",
       icon: AlertTriangleIcon,
     },
     {
       label: "Active payment links",
       value: summary ? String(summary.activeLinkCount) : null,
-      note: summary ? "Currently collectable" : "Awaiting payment integration",
+      note: summary ? "Currently collectable" : "Shared API unavailable",
       icon: LinkIcon,
     },
   ];
@@ -94,7 +94,7 @@ export default async function DashboardPage() {
       />
 
       {paymentData.state === "unavailable" ? (
-        <Notice tone="warning" title="Payment integration pending">
+        <Notice tone="warning" title="Payment data unavailable">
           {paymentData.reason} No figures, sample transactions or demo customers
           are invented. Your profile, security settings and workspace navigation
           are fully available.

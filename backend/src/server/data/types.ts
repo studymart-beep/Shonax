@@ -1,0 +1,241 @@
+import type {
+  AccountProfile,
+  AccountSettings,
+  AdminOverview,
+  AdminUser,
+  AuditLog,
+  Commission,
+  ComplianceRecord,
+  Customer,
+  DashboardOverview,
+  Dispute,
+  Pagination,
+  PaymentLink,
+  PaymentLinkField,
+  PaymentStatus,
+  Payout,
+  PlatformSettings,
+  ProviderEvent,
+  Refund,
+  ReportSummary,
+  RevenueRange,
+  RevenueSeries,
+  Transaction,
+} from "../../contracts/index.js";
+
+export type ListOptions = {
+  limit: number;
+  offset: number;
+  search?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+};
+
+export type ListResult<T> = {
+  items: T[];
+  total: number;
+};
+
+export type PaymentLinkInput = {
+  code: string;
+  title: string;
+  description: string | null;
+  amountMinor: number;
+  currency: string;
+  customFields: PaymentLinkField[];
+  expiresAt: string | null;
+  status: "active" | "disabled";
+};
+
+export type PaymentLinkUpdate = Partial<PaymentLinkInput>;
+
+export type StoredPayment = {
+  id: string;
+  ownerId: string;
+  paymentLinkId: string | null;
+  customerId: string | null;
+  reference: string;
+  provider: string;
+  providerPaymentId: string | null;
+  providerStatus: string | null;
+  checkoutUrl: string | null;
+  amountMinor: number;
+  currency: string;
+  status: PaymentStatus;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  description: string;
+  idempotencyKey: string | null;
+  verifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreatePaymentInput = {
+  ownerId: string;
+  paymentLinkId: string | null;
+  customerId: string | null;
+  reference: string;
+  provider: string;
+  amountMinor: number;
+  currency: string;
+  status: PaymentStatus;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  description: string;
+  idempotencyKey: string | null;
+};
+
+export type ProviderEventInput = {
+  provider: string;
+  providerEventId: string;
+  eventType: string;
+  payload: Record<string, unknown>;
+  signatureVerified: boolean;
+};
+
+export type ProviderEventRecord = {
+  id: string;
+  duplicate: boolean;
+};
+
+export type AuditInput = {
+  actorId: string | null;
+  actorRole: string;
+  action: string;
+  resourceType: string;
+  resourceId: string | null;
+  metadata: Record<string, unknown>;
+  ipAddress: string | null;
+  userAgent: string | null;
+};
+
+export type CustomerInput = {
+  ownerId: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+};
+
+export type PublicPaymentLinkRecord = {
+  link: PaymentLink;
+  businessName: string;
+  ownerId: string;
+};
+
+export type ReportRange = {
+  from: string;
+  to: string;
+  currency: string;
+};
+
+export interface DataStore {
+  checkHealth(): Promise<boolean>;
+
+  getProfile(userId: string): Promise<AccountProfile | null>;
+  updateProfile(
+    userId: string,
+    patch: { fullName: string; phone: string; businessName: string | null },
+  ): Promise<AccountProfile | null>;
+
+  getAccountSettings(userId: string): Promise<AccountSettings>;
+  updateAccountSettings(
+    userId: string,
+    patch: Partial<Pick<AccountSettings, "payoutCurrency" | "timezone" | "notificationsEnabled">>,
+  ): Promise<AccountSettings>;
+
+  getDashboardOverview(
+    ownerId: string,
+    currency: string,
+    range: RevenueRange,
+  ): Promise<DashboardOverview>;
+
+  listPaymentLinks(ownerId: string, options: ListOptions): Promise<ListResult<PaymentLink>>;
+  getPaymentLink(ownerId: string, id: string): Promise<PaymentLink | null>;
+  createPaymentLink(ownerId: string, input: PaymentLinkInput): Promise<PaymentLink>;
+  updatePaymentLink(
+    ownerId: string,
+    id: string,
+    patch: PaymentLinkUpdate,
+  ): Promise<PaymentLink | null>;
+  deletePaymentLink(ownerId: string, id: string): Promise<boolean>;
+  getPublicPaymentLink(code: string): Promise<PublicPaymentLinkRecord | null>;
+
+  listTransactions(
+    ownerId: string,
+    options: ListOptions,
+  ): Promise<ListResult<Transaction>>;
+  getTransaction(ownerId: string, id: string): Promise<Transaction | null>;
+
+  listCustomers(ownerId: string, options: ListOptions): Promise<ListResult<Customer>>;
+  listPayouts(ownerId: string, options: ListOptions): Promise<ListResult<Payout>>;
+  getReportSummary(ownerId: string, range: ReportRange): Promise<ReportSummary>;
+
+  findOrCreateCustomer(ownerId: string, input: CustomerInput): Promise<string | null>;
+  createPayment(input: CreatePaymentInput): Promise<StoredPayment>;
+  getPaymentByReference(reference: string): Promise<StoredPayment | null>;
+  getPaymentByProviderReference(
+    provider: string,
+    providerPaymentId: string,
+  ): Promise<StoredPayment | null>;
+  markPaymentVerified(input: {
+    paymentId: string;
+    status: PaymentStatus;
+    providerPaymentId: string | null;
+    providerStatus: string | null;
+  }): Promise<void>;
+  setPaymentCheckout(input: {
+    paymentId: string;
+    providerPaymentId: string;
+    checkoutUrl: string;
+  }): Promise<void>;
+  createCommission(input: {
+    paymentId: string;
+    ownerId: string;
+    rateBps: number;
+    amountMinor: number;
+    currency: string;
+  }): Promise<void>;
+
+  recordProviderEvent(input: ProviderEventInput): Promise<ProviderEventRecord>;
+  finishProviderEvent(
+    id: string,
+    status: "processed" | "failed",
+    error?: string,
+  ): Promise<void>;
+
+  audit(input: AuditInput): Promise<void>;
+
+  adminOverview(currency: string): Promise<AdminOverview>;
+  adminListUsers(options: ListOptions): Promise<ListResult<AdminUser>>;
+  adminUpdateUser(
+    userId: string,
+    patch: { fullName?: string; businessName?: string | null; accountType?: "individual" | "business" },
+  ): Promise<void>;
+  adminListTransactions(options: ListOptions): Promise<ListResult<Transaction & { ownerId: string }>>;
+  adminListProviderEvents(options: ListOptions): Promise<ListResult<ProviderEvent>>;
+  adminListCommissions(options: ListOptions): Promise<ListResult<Commission>>;
+  adminListPayouts(options: ListOptions): Promise<ListResult<Payout & { ownerId: string }>>;
+  adminListRefunds(options: ListOptions): Promise<ListResult<Refund>>;
+  adminListDisputes(options: ListOptions): Promise<ListResult<Dispute>>;
+  adminUpdateDispute(id: string, status: string): Promise<void>;
+  adminListCompliance(options: ListOptions): Promise<ListResult<ComplianceRecord>>;
+  adminListAuditLogs(options: ListOptions): Promise<ListResult<AuditLog>>;
+  adminGetPlatformSettings(): Promise<PlatformSettings>;
+  adminUpdatePlatformSettings(
+    patch: Partial<Pick<PlatformSettings, "commissionRateBps" | "defaultCurrency" | "payoutsEnabled">>,
+  ): Promise<PlatformSettings>;
+  adminCreateRefund(input: {
+    paymentId: string;
+    ownerId: string;
+    amountMinor: number;
+    currency: string;
+    reason: string | null;
+    actorId: string;
+    providerRefundId?: string | null;
+    status?: string;
+  }): Promise<string>;
+}

@@ -1,0 +1,285 @@
+import type {
+  ApiErrorBody,
+  ApiSuccess,
+  Pagination,
+} from "@shonax/backend/contracts";
+import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+
+export type ApiFailureReason =
+  | "not_configured"
+  | "unauthenticated"
+  | "unavailable"
+  | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "validation"
+  | "error";
+
+export type ApiResult<T> =
+  | {
+      ok: true;
+      data: T;
+      pagination?: Pagination;
+      requestId?: string;
+    }
+  | {
+      ok: false;
+      reason: ApiFailureReason;
+      status: number | null;
+      code: string | null;
+      message: string;
+    };
+
+/**
+ * Server-side API base URL.
+ *
+ * SHONAX_API_URL is preferred and never exposed to the browser. The public URL
+ * is accepted as a fallback for simple deployments where the same base is safe
+ * to publish. The production backend URL is not hardcoded.
+ */
+export function getApiBaseUrl(): string | null {
+  const value =
+    process.env.SHONAX_API_URL?.trim() ||
+    process.env.NEXT_PUBLIC_API_URL?.trim() ||
+    "";
+  return value.replace(/\/+$/, "") || null;
+}
+
+export function isBackendConfigured(): boolean {
+  return Boolean(getApiBaseUrl());
+}
+
+async function getAccessToken(): Promise<string | null> {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const supabase = await getSupabaseServerClient();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    return session?.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function failure(
+  reason: ApiFailureReason,
+  status: number | null,
+  code: string | null,
+  message: string,
+): ApiResult<never> {
+  return { ok: false, reason, status, code, message };
+}
+
+function mapStatus(status: number): ApiFailureReason {
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "not_found";
+  if (status === 400 || status === 422) return "validation";
+  if (status === 503) return "unavailable";
+  return "error";
+}
+
+/**
+ * Authenticated server-side API request.
+ *
+ * The Supabase access token is attached server-side only. The backend treats
+ * that token as proof of identity and independently resolves the role.
+ */
+export async function serverApiFetch<T>(
+  path: string,
+  init: {
+    method?: "GET" | "POST" | "PATCH" | "DELETE";
+    body?: unknown;
+    headers?: Record<string, string>;
+    timeoutMs?: number;
+  } = {},
+): Promise<ApiResult<T>> {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    return failure(
+      "not_configured",
+      null,
+      "backend_not_configured",
+      "The SHONAX API is not configured for this deployment.",
+    );
+  }
+
+  const token = await getAccessToken();
+  if (!token) {
+    return failure(
+      "unauthenticated",
+      401,
+      "no_session",
+      "Your session is unavailable. Please sign in again.",
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...init.headers,
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(init.timeoutMs ?? 15_000),
+    });
+  } catch {
+    return failure(
+      "unavailable",
+      null,
+      "network_error",
+      "The SHONAX API could not be reached. Please try again.",
+    );
+  }
+
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const body = payload as ApiErrorBody | null;
+    return failure(
+      mapStatus(response.status),
+      response.status,
+      body?.error?.code ?? null,
+      body?.error?.message ?? "The SHONAX API could not complete this request.",
+    );
+  }
+
+  const body = payload as ApiSuccess<T> | null;
+  if (!body || !("data" in body)) {
+    return failure(
+      "error",
+      response.status,
+      "invalid_response",
+      "The SHONAX API returned an unexpected response.",
+    );
+  }
+
+  return {
+    ok: true,
+    data: body.data,
+    pagination: body.meta?.pagination,
+    requestId: body.meta?.requestId,
+  };
+}
+
+/** Public server-side request (payment-link lookup before guest checkout). */
+export async function serverPublicApiFetch<T>(
+  path: string,
+): Promise<ApiResult<T>> {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    return failure(
+      "not_configured",
+      null,
+      "backend_not_configured",
+      "The SHONAX API is not configured for this deployment.",
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    return failure(
+      "unavailable",
+      null,
+      "network_error",
+      "The SHONAX API could not be reached. Please try again.",
+    );
+  }
+
+  const payload = (await response.json().catch(() => null)) as
+    | ApiSuccess<T>
+    | ApiErrorBody
+    | null;
+
+  if (!response.ok) {
+    return failure(
+      mapStatus(response.status),
+      response.status,
+      (payload as ApiErrorBody | null)?.error?.code ?? null,
+      (payload as ApiErrorBody | null)?.error?.message ??
+        "The SHONAX API could not complete this request.",
+    );
+  }
+
+  if (!payload || !("data" in payload)) {
+    return failure(
+      "error",
+      response.status,
+      "invalid_response",
+      "The SHONAX API returned an unexpected response.",
+    );
+  }
+
+  return { ok: true, data: payload.data, requestId: payload.meta?.requestId };
+}
+
+/** Download a protected text response (currently the CSV report export). */
+
+export async function serverApiDownload(
+  path: string,
+): Promise<ApiResult<{ body: string; contentType: string }>> {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    return failure(
+      "not_configured",
+      null,
+      "backend_not_configured",
+      "The SHONAX API is not configured for this deployment.",
+    );
+  }
+
+  const token = await getAccessToken();
+  if (!token) {
+    return failure("unauthenticated", 401, "no_session", "Please sign in again.");
+  }
+
+  try {
+    const response = await fetch(`${baseUrl}${path}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(30_000),
+    });
+
+    if (!response.ok) {
+      return failure(
+        mapStatus(response.status),
+        response.status,
+        null,
+        "The report export could not be generated.",
+      );
+    }
+
+    return {
+      ok: true,
+      data: {
+        body: await response.text(),
+        contentType: response.headers.get("content-type") ?? "text/csv; charset=utf-8",
+      },
+    };
+  } catch {
+    return failure(
+      "unavailable",
+      null,
+      "network_error",
+      "The report export could not be generated.",
+    );
+  }
+}

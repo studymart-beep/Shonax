@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
-import { ComingSoonPage } from "@/components/dashboard/coming-soon";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { Badge, Notice } from "@/components/ui/feedback";
 import { WalletIcon } from "@/components/ui/icons";
+import { listPayouts } from "@/lib/api/resources";
+import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
+import { requireVerifiedUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
   title: "Payouts",
@@ -8,18 +12,86 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function PayoutsPage() {
+const statusTone = {
+  paid: "neutral",
+  processing: "accent",
+  pending: "accent",
+  failed: "muted",
+  cancelled: "muted",
+} as const;
+
+export default async function PayoutsPage() {
+  await requireVerifiedUser();
+  const result = await listPayouts({ limit: 100 });
+  const payouts = result.ok ? result.data : [];
+
   return (
-    <ComingSoonPage
-      title="Payouts"
-      description="Track settlements from collected payments to your payout account."
-      icon={WalletIcon}
-      dependencies={[
-        "A payout and settlement data model linked to verified payments.",
-        "Payment provider payout integration and reconciliation.",
-        "Server-side payout status checks scoped to your own account.",
-      ]}
-      note="Payout history will appear here once settlements are connected. No estimated balances or placeholder payouts are displayed."
-    />
+    <div className="space-y-5">
+      <DashboardPageHeader
+        title="Payouts"
+        description="Track settlements from collected payments to your payout account."
+        breadcrumbs={[{ label: "Payouts" }]}
+        badge={
+          result.ok ? (
+            <Badge tone="neutral">{payouts.length} settlements</Badge>
+          ) : (
+            <Badge tone="accent">Unavailable</Badge>
+          )
+        }
+      />
+
+      {!result.ok ? (
+        <Notice tone="warning" title="Payout history is unavailable">
+          {result.reason === "not_configured"
+            ? "The shared payment API is not configured for this deployment yet."
+            : result.message}{" "}
+          No estimated balances are displayed.
+        </Notice>
+      ) : payouts.length === 0 ? (
+        <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white px-6 py-16 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+            <WalletIcon className="h-5 w-5" />
+          </span>
+          <h2 className="mt-4 text-base font-semibold text-ink">
+            No payouts yet
+          </h2>
+          <p className="mt-2 max-w-md text-sm leading-7 text-ink/60">
+            Settlement records will appear after verified collections are
+            settled by the platform. No estimated balances are invented.
+          </p>
+        </section>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-line bg-white">
+          <ul className="divide-y divide-line">
+            {payouts.map((payout) => (
+              <li
+                key={payout.id}
+                className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={statusTone[payout.status]}>{payout.status}</Badge>
+                    <span className="font-mono text-[11px] text-ink/55">
+                      {payout.reference}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm font-semibold text-brand">
+                    {formatMinorCurrency(payout.amountMinor, payout.currency)}
+                  </p>
+                  <p className="mt-1 text-xs text-ink/55">
+                    {payout.periodStart && payout.periodEnd
+                      ? `${formatDashboardDate(payout.periodStart)} – ${formatDashboardDate(payout.periodEnd)}`
+                      : `Created ${formatDashboardDate(payout.createdAt)}`}
+                  </p>
+                </div>
+                <p className="text-xs text-ink/55">
+                  Updated {formatDashboardDate(payout.updatedAt)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }

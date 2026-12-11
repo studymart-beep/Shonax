@@ -34,6 +34,21 @@ export function formatMinorCurrency(
   }
 }
 
+/** Convert a user-entered major amount to integer minor units. */
+export function majorToMinor(value: string, currency: string): number | null {
+  const normalized = value.trim().replace(/,/g, "");
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
+
+  const exponent = getMinorUnitExponent(currency.toUpperCase());
+  const [whole, fraction = ""] = normalized.split(".");
+  if (fraction.length > exponent) return null;
+
+  const padded = fraction.padEnd(exponent, "0");
+  const minor = Number(`${whole}${padded}`);
+
+  return Number.isSafeInteger(minor) && minor > 0 ? minor : null;
+}
+
 export function formatDashboardDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";

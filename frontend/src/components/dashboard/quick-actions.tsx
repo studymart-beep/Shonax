@@ -14,35 +14,30 @@ const actions: {
   description: string;
   href: string;
   icon: DashboardNavIcon;
-  pending: boolean;
 }[] = [
   {
     label: "Create Payment Link",
     description: "Start a new collection",
     href: ROUTES.dashboardPaymentLinksNew,
     icon: PlusIcon,
-    pending: true,
   },
   {
     label: "View Payment Links",
     description: "Manage shared links",
     href: ROUTES.dashboardPaymentLinks,
     icon: LinkIcon,
-    pending: true,
   },
   {
     label: "View Transactions",
     description: "Review payment records",
     href: ROUTES.dashboardTransactions,
     icon: ReceiptIcon,
-    pending: true,
   },
   {
     label: "View Customers",
     description: "See who has paid",
     href: ROUTES.dashboardCustomers,
     icon: UsersIcon,
-    pending: true,
   },
 ];
 
@@ -61,8 +56,7 @@ export function QuickActions() {
             Quick actions
           </h2>
           <p className="mt-1 text-xs leading-5 text-ink/60">
-            Shortcuts to your workspace tools. Payment features are clearly
-            marked until integration is complete.
+            Shortcuts to your workspace tools.
           </p>
         </div>
       </div>
@@ -91,11 +85,6 @@ export function QuickActions() {
                 <p className="mt-0.5 text-[11px] leading-5 text-ink/55">
                   {action.description}
                 </p>
-                {action.pending ? (
-                  <span className="mt-2 inline-flex rounded-full bg-accent-soft px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-ink/70 ring-1 ring-inset ring-accent/25">
-                    Coming soon
-                  </span>
-                ) : null}
               </div>
             </Link>
           );

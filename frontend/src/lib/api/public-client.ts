@@ -1,0 +1,84 @@
+"use client";
+
+import type { ApiErrorBody, ApiSuccess } from "@shonax/backend/contracts";
+
+export type PublicApiResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: number | null; code: string | null; message: string };
+
+export function getPublicApiBaseUrl(): string | null {
+  const value = process.env.NEXT_PUBLIC_API_URL?.trim() ?? "";
+  return value.replace(/\/+$/, "") || null;
+}
+
+/**
+ * Public, unauthenticated API request used only by guest checkout.
+ * It never includes credentials and never trusts a client-side success flag.
+ */
+export async function publicApiFetch<T>(
+  path: string,
+  init: {
+    method?: "POST";
+    body?: unknown;
+    headers?: Record<string, string>;
+  } = {},
+): Promise<PublicApiResult<T>> {
+  const baseUrl = getPublicApiBaseUrl();
+  if (!baseUrl) {
+    return {
+      ok: false,
+      status: null,
+      code: "backend_not_configured",
+      message: "Online payments are not configured for this deployment yet.",
+    };
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method: init.method ?? "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...init.headers,
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    return {
+      ok: false,
+      status: null,
+      code: "network_error",
+      message: "We could not reach the secure payment service. Please try again.",
+    };
+  }
+
+  const payload = (await response.json().catch(() => null)) as
+    | ApiSuccess<T>
+    | ApiErrorBody
+    | null;
+
+  if (!response.ok) {
+    const error = payload as ApiErrorBody | null;
+    return {
+      ok: false,
+      status: response.status,
+      code: error?.error?.code ?? null,
+      message:
+        error?.error?.message ??
+        "The secure payment service could not start this checkout.",
+    };
+  }
+
+  if (!payload || !("data" in payload)) {
+    return {
+      ok: false,
+      status: response.status,
+      code: "invalid_response",
+      message: "The secure payment service returned an unexpected response.",
+    };
+  }
+
+  return { ok: true, data: payload.data };
+}

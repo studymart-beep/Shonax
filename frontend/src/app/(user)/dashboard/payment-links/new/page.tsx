@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
-import { ComingSoonPage } from "@/components/dashboard/coming-soon";
-import { PlusIcon } from "@/components/ui/icons";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { PaymentLinkForm } from "@/components/dashboard/payment-link-form";
+import { Badge } from "@/components/ui/feedback";
+import { getAccountSettings } from "@/lib/api/resources";
+import { requireVerifiedUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
   title: "Create Payment Link",
@@ -8,18 +11,26 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function CreatePaymentLinkPage() {
+export default async function CreatePaymentLinkPage() {
+  await requireVerifiedUser();
+  const settings = await getAccountSettings();
+  const currency = settings.ok ? settings.data.payoutCurrency : "USD";
+
   return (
-    <ComingSoonPage
-      title="Create Payment Link"
-      description="Build a shareable collection link for your customers."
-      icon={PlusIcon}
-      dependencies={[
-        "A payment-links table with Row Level Security scoped to the signed-in owner.",
-        "A connected payment provider and checkout flow for collecting funds.",
-        "A server-side action that validates amounts, currency and link settings.",
-      ]}
-      note="Creating links will be enabled when payment links and a payment provider are connected. The form is intentionally not rendered, so no fake link can be created."
-    />
+    <div className="space-y-5">
+      <DashboardPageHeader
+        title="Create Payment Link"
+        description="Build a shareable collection link for your customers. Guest checkout requires no SHONAX account."
+        breadcrumbs={[
+          { label: "Payment Links", href: "/dashboard/payment-links" },
+          { label: "Create" },
+        ]}
+        badge={<Badge tone="neutral">Stored securely</Badge>}
+      />
+
+      <section className="max-w-2xl rounded-2xl border border-line bg-white p-5 sm:p-6">
+        <PaymentLinkForm defaultCurrency={currency} />
+      </section>
+    </div>
   );
 }

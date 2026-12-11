@@ -1,0 +1,65 @@
+export type ErrorCode =
+  | "bad_request"
+  | "validation_error"
+  | "unauthorized"
+  | "forbidden"
+  | "email_not_verified"
+  | "not_found"
+  | "conflict"
+  | "rate_limited"
+  | "cors_rejected"
+  | "payload_too_large"
+  | "service_unavailable"
+  | "database_unavailable"
+  | "payment_provider_unconfigured"
+  | "payment_provider_error"
+  | "invalid_webhook_signature"
+  | "internal_error";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: ErrorCode,
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+
+  static badRequest(message: string, details?: unknown) {
+    return new ApiError(400, "bad_request", message, details);
+  }
+
+  static validation(message: string, details?: unknown) {
+    return new ApiError(400, "validation_error", message, details);
+  }
+
+  static unauthorized(message = "Authentication is required.") {
+    return new ApiError(401, "unauthorized", message);
+  }
+
+  static forbidden(message = "You do not have access to this resource.") {
+    return new ApiError(403, "forbidden", message);
+  }
+
+  static notFound(message = "Resource not found.") {
+    return new ApiError(404, "not_found", message);
+  }
+
+  static conflict(message: string, details?: unknown) {
+    return new ApiError(409, "conflict", message, details);
+  }
+
+  static unavailable(message: string, details?: unknown) {
+    return new ApiError(503, "service_unavailable", message, details);
+  }
+
+  static databaseUnavailable(message = "The database is not available.") {
+    return new ApiError(503, "database_unavailable", message);
+  }
+
+  static providerUnconfigured(message = "No payment provider is configured.") {
+    return new ApiError(503, "payment_provider_unconfigured", message);
+  }
+}

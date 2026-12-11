@@ -3,110 +3,102 @@
 **Payments Made Simple.**  
 *Powered by Royce*
 
-SHONAX is a professional payment collection platform foundation built with Next.js, TypeScript, and Tailwind CSS.
+SHONAX is a payment collection platform with two independently deployed
+frontends and one shared API.
 
-## Architecture (3 application folders)
+## Applications
 
 ```text
 .
-├── frontend/   # Customer-facing Next.js app (public site + user workspace)
-├── backend/    # Shared backend/server logic package used by both apps
-├── admin/      # Administrator Next.js app (separate admin console)
+├── frontend/   # Customer site + user dashboard (Next.js, Vercel)
+├── backend/    # Shared API (Express 5 + TypeScript, Render)
+├── admin/      # Administrator console (Next.js, Vercel)
 ├── package.json
 ├── package-lock.json
 └── README.md
 ```
 
-### `frontend/` (customer-facing app)
-- Public landing page (`/`)
-- User registration (`/signup`) and login (`/login`)
-- User dashboard (`/dashboard`)
-- User navigation/components/styles/assets
-- **No admin links, admin login references, admin navigation, or admin information**
+Exactly three application folders are used. `backend/` serves both frontends and
+is deployed once.
 
-### `admin/` (administrator app)
-- Separate admin login interface (`/admin/login`)
-- Admin dashboard (`/admin`)
-- Admin navigation/layouts/components/styles
-- Placeholders for user/business management, transaction monitoring, commission management, settlement management, reports, and platform settings
+### Customer frontend
+- Public site, Supabase signup/login/verification/password recovery
+- Dashboard, payment links, transactions, customers, payouts, reports
+- Guest payment pages at `/pay/[linkCode]`
+- Server-side calls to the shared API with the signed-in Supabase access token
+- Honest empty/unavailable states; no fabricated financial data
 
-### `backend/` (shared backend package: `@shonax/backend`)
-One shared backend codebase consumed by both Next.js apps (no duplicated backend logic):
-- `auth/` — shared session/config, role model, server-side `requireRole()` guards, registration policy
-- `lib/routes` — canonical route/role mapping helpers
-- `db/` — database access boundary (not connected)
-- `payments/` — payment processing/provider integration boundary (not connected)
-- `webhooks/` — webhook handling boundary (not connected)
-- `commission/` — commission calculation boundary (not connected)
-- `settlements/` — settlement logic boundary (not connected)
-- `validation/` — shared validation utilities
-- `security/` — shared security utilities
+### Admin frontend
+- Separate console at `/admin`
+- Prepared shared API client in `src/lib/api/client.ts`
+- Supabase session helpers for a future sign-in wiring
+- Admin authorization is always enforced by the shared API, never by the UI
+- The sign-in form is still a placeholder; see `backend/README.md`
 
-## Key rules enforced in the foundation
+### Shared backend
+- Express 5 API under `/api/v1`
+- Supabase Auth token verification and server-controlled roles
+- Owner-scoped data access, admin APIs, payment provider adapter, webhooks
+- Migrations for payment links, payments, customers, payouts, commissions,
+  refunds, disputes, provider events, audit logs, and settings
+- Health checks, API docs, validation, CORS, rate limiting, security headers,
+  structured logging, and graceful shutdown
 
-- **Separate apps:** customer frontend and admin frontend are separate Next.js applications.
-- **One shared backend:** both apps import `@shonax/backend` for auth/roles/guards/server logic.
-- **Server-side access control:** protected layouts call `requireRole()` on the server before rendering. `src/proxy.ts` in each app provides route-level redirecting, but the authoritative check is server-side.
-- **Fail closed:** sessions are not trusted until a real auth provider verifies them (`getSession()` returns `null` until connected).
-- **Public signup is user-only:** `resolvePublicSignupRole()` always returns `user`; admin accounts cannot be created by public registration.
-- **No fake data/integrations:** no payment providers, no real auth, no seeded transactions/financial figures.
+See [`backend/README.md`](backend/README.md) for architecture, environment
+variables, migrations, security rules, provider setup, and Render deployment.
 
-## Vercel deployment (recommended)
+## Key rules
 
-This repo is an **npm workspaces monorepo** with two deployable Next.js apps and one shared backend package.
-
-Deploy as **two Vercel projects** from the same GitHub repo:
-
-1. **Customer site (frontend)**
-   - Vercel Project Root Directory: `frontend`
-   - Framework Preset: Next.js
-   - Install Command: `npm install` (run from repo root / default workspace install)
-   - Build Command: `npm run build` (or `next build --webpack`)
-   - Output: Next.js default
-
-2. **Admin console (admin)**
-   - Vercel Project Root Directory: `admin`
-   - Framework Preset: Next.js
-   - Install Command: `npm install`
-   - Build Command: `npm run build` (or `next build --webpack`)
-   - Output: Next.js default
-
-`backend/` is **not** deployed separately. It is a shared workspace package bundled/transpiled into both apps (`transpilePackages: ["@shonax/backend"]`).
-
-### Environment variables (optional cross-app links)
-- `admin` app: `NEXT_PUBLIC_FRONTEND_URL` — customer site base URL (e.g. `https://shonax.example.com`) used for “Back to SHONAX” / “User sign in” links.
-- `frontend` app: none required for the foundation.
-
-### Route notes
-- Frontend owns: `/`, `/login`, `/signup`, `/dashboard`
-- Admin owns: `/admin/login`, `/admin` (also `/` redirects to `/admin`)
-- Because admin is a separate deployment, serve it on an admin subdomain (recommended, e.g. `admin.shonax.com`) while keeping the same route paths.
+- One shared backend; both frontends call the same API.
+- Roles are server-controlled in `public.user_roles`. Browser-supplied roles are
+  ignored and admin accounts cannot be created by public registration.
+- Payment success only comes from server-side provider verification or a
+  signature-verified webhook. A browser cannot mark a payment successful.
+- Service-role and provider secrets live only on the backend deployment.
+- Amounts are integer minor currency units. No fake totals or demo records.
+- Financial state fails closed when Supabase or a payment provider is missing.
 
 ## Local development
 
-From the repo root:
-
 ```bash
 npm install
-npm run dev:frontend   # customer app
-npm run dev:admin      # admin app
+
+# terminal 1 — shared API
+cp backend/.env.example backend/.env
+npm run dev:api
+
+# terminal 2 — customer app
+npm run dev:frontend
+
+# terminal 3 — admin app
+npm run dev:admin
 ```
 
-Or inside an app folder:
-
-```bash
-cd frontend && npm run dev
-cd admin && npm run dev
-```
+Required frontend environment variables are documented in
+[`frontend/.env.example`](frontend/.env.example) and
+[`admin/.env.example`](admin/.env.example). Never add the Supabase service-role
+key or payment provider secrets to either frontend.
 
 ## Checks
 
 ```bash
 npm run lint
-npm run build
+npm run typecheck:api
+npm run test:api
+npm run build:api
+npm run build:frontend
+npm run build:admin
 ```
 
-(These run checks/builds for both Next.js apps.)
+## Deployment
+
+- Customer app: Vercel project rooted at `frontend/`
+- Admin app: Vercel project rooted at `admin/`
+- Backend: Render web service using the repository root; follow
+  [`backend/README.md`](backend/README.md)
+
+The backend URL is configured through environment variables, not hardcoded in
+either app.
 
 ## Brand tokens
 
@@ -117,12 +109,3 @@ npm run build
 | White | `#FFFFFF` | Surfaces |
 | Soft ivory | `#F8F7F2` | Background |
 | Dark charcoal | `#202824` | Text |
-
-## Not implemented yet
-
-- Real authentication provider/session verification
-- Database and persistent data models
-- Payment provider integrations / webhooks
-- Commission and settlement processing
-- Real admin account provisioning workflow
-- Audit logging, rate limiting, production security hardening

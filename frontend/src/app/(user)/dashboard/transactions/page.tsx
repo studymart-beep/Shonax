@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
-import { ComingSoonPage } from "@/components/dashboard/coming-soon";
+import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { Badge, Notice } from "@/components/ui/feedback";
 import { ReceiptIcon } from "@/components/ui/icons";
+import { listTransactions } from "@/lib/api/resources";
+import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
+import { mapTransaction } from "@/lib/dashboard/payments";
+import { requireVerifiedUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
   title: "Transactions",
@@ -8,18 +13,103 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function TransactionsPage() {
+const statusStyles = {
+  successful: "bg-brand/[0.07] text-brand ring-brand/15",
+  pending: "bg-accent-soft text-ink ring-accent/30",
+  failed: "bg-ink/5 text-ink/65 ring-ink/10",
+} as const;
+
+export default async function TransactionsPage() {
+  await requireVerifiedUser();
+  const result = await listTransactions({ limit: 100 });
+  const transactions = result.ok ? result.data.map(mapTransaction) : [];
+
   return (
-    <ComingSoonPage
-      title="Transactions"
-      description="Review every payment collected through your workspace."
-      icon={ReceiptIcon}
-      dependencies={[
-        "Verified payment records written by a connected payment provider.",
-        "Provider webhook reconciliation so status changes are trustworthy.",
-        "Server-side filtering and pagination for your own records only.",
-      ]}
-      note="Transaction history will appear here after payments are recorded and verified. The dashboard never substitutes sample transactions."
-    />
+    <div className="space-y-5">
+      <DashboardPageHeader
+        title="Transactions"
+        description="Review every verified payment collected through your workspace."
+        breadcrumbs={[{ label: "Transactions" }]}
+        badge={
+          result.ok ? (
+            <Badge tone="neutral">{transactions.length} records</Badge>
+          ) : (
+            <Badge tone="accent">Unavailable</Badge>
+          )
+        }
+      />
+
+      {!result.ok ? (
+        <Notice tone="warning" title="Transaction history is unavailable">
+          {result.reason === "not_configured"
+            ? "The shared payment API is not configured for this deployment yet."
+            : result.message}{" "}
+          No sample transactions are shown.
+        </Notice>
+      ) : transactions.length === 0 ? (
+        <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white px-6 py-16 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+            <ReceiptIcon className="h-5 w-5" />
+          </span>
+          <h2 className="mt-4 text-base font-semibold text-ink">
+            No transactions yet
+          </h2>
+          <p className="mt-2 max-w-md text-sm leading-7 text-ink/60">
+            Your first verified payment will appear here. No sample records are
+            generated.
+          </p>
+        </section>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-line bg-ivory/40 text-[10px] uppercase tracking-[0.12em] text-ink/55">
+                <th scope="col" className="px-4 py-3 font-semibold">Reference</th>
+                <th scope="col" className="px-4 py-3 font-semibold">Customer</th>
+                <th scope="col" className="px-4 py-3 font-semibold">Description</th>
+                <th scope="col" className="px-4 py-3 font-semibold">Amount</th>
+                <th scope="col" className="px-4 py-3 font-semibold">Date</th>
+                <th scope="col" className="px-4 py-3 text-right font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {transactions.map((transaction) => (
+                <tr key={transaction.id}>
+                  <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-ink/60">
+                    {transaction.reference}
+                  </td>
+                  <td className="max-w-[12rem] truncate px-4 py-3 font-medium text-ink">
+                    {transaction.customerName}
+                  </td>
+                  <td className="max-w-[16rem] truncate px-4 py-3 text-xs text-ink/60">
+                    {transaction.description}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 font-semibold text-brand">
+                    {formatMinorCurrency(transaction.amountMinor, transaction.currency)}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-xs text-ink/55">
+                    {formatDashboardDate(transaction.createdAt)}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <span
+                      className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ring-1 ring-inset ${statusStyles[transaction.status]}`}
+                    >
+                      {transaction.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {result.ok && transactions.length > 0 ? (
+        <Notice tone="info" title="Verified records only">
+          Only payments confirmed by the server and the payment provider count as
+          successful. Client-side checkout results are never trusted.
+        </Notice>
+      ) : null}
+    </div>
   );
 }
