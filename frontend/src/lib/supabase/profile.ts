@@ -12,7 +12,7 @@ export type ShonaxProfile = {
   phone: string;
   account_type: AccountType;
   business_name: string | null;
-  terms_accepted_at: string;
+  terms_accepted_at: string | null;
   created_at: string;
   updated_at: string;
 };

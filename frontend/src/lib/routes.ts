@@ -11,6 +11,14 @@ export const ROUTES = {
   resetPassword: "/reset-password",
   verifyEmail: "/verify-email",
   dashboard: "/dashboard",
+  dashboardPaymentLinksNew: "/dashboard/payment-links/new",
+  dashboardPaymentLinks: "/dashboard/payment-links",
+  dashboardTransactions: "/dashboard/transactions",
+  dashboardCustomers: "/dashboard/customers",
+  dashboardPayouts: "/dashboard/payouts",
+  dashboardReports: "/dashboard/reports",
+  dashboardSettings: "/dashboard/settings",
+  dashboardHelp: "/dashboard/help",
   authCallback: "/auth/callback",
 } as const;
 
