@@ -153,7 +153,7 @@ export default function HomePage() {
             </div>
 
             <p className="mt-5 text-xs text-ink/65">
-              Foundation preview · Authentication and payment providers are not
+              User accounts are secured by Supabase · Payment providers are not
               connected yet.
             </p>
           </div>
@@ -276,13 +276,13 @@ export default function HomePage() {
             </p>
 
             <Notice
-              tone="warning"
-              title="Authentication is not connected yet"
+              tone="info"
+              title="Account access is live · payments are not connected yet"
               className="mt-7"
             >
-              This is a frontend foundation. Protected areas fail closed in
-              production until a real identity provider is connected. Payment
-              providers are also not integrated.
+              User accounts use verified Supabase authentication. Payment
+              providers are not integrated yet, so no payment is processed or
+              claimed as successful from this site.
             </Notice>
           </div>
 
@@ -326,8 +326,8 @@ export default function HomePage() {
               Ready to build on a clearer platform?
             </h2>
             <p className="mt-4 text-sm leading-7 text-white/70 sm:text-base">
-              Create your account and explore the SHONAX workspace. Connect
-              authentication and payment providers when they are ready.
+              Create your account and explore the SHONAX workspace. Payment
+              providers will be connected when they are approved.
             </p>
           </div>
 

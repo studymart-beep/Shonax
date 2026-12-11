@@ -66,7 +66,7 @@ export function SiteFooter() {
           <p>
             &copy; SHONAX. All rights reserved.
           </p>
-          <p>Foundation build · Authentication and payment providers are not connected.</p>
+          <p>User accounts are secured with Supabase · Payment providers are not connected yet.</p>
         </div>
       </div>
     </footer>

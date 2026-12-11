@@ -1,44 +1,97 @@
+import { createServerClient } from "@supabase/ssr";
+import type { User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import {
-  SESSION_COOKIE_NAME,
-  isDevelopmentPreviewEnabled,
-} from "@shonax/backend/auth/config";
+  SUPABASE_ANON_KEY,
+  SUPABASE_URL,
+  isSupabaseConfigured,
+} from "@/lib/supabase/config";
+import { ROUTES } from "@/lib/routes";
 
 /**
- * Request-routing guard (Next.js proxy, formerly middleware).
+ * Request-routing guard for the protected dashboard.
  *
- * This is a routing layer, NOT the authorization boundary. It turns the common
- * "anonymous request to a protected area" case into a real HTTP redirect before
- * any page shell streams. The authoritative role check still runs on the server
- * in each protected layout via requireRole().
- *
- * TODO(auth): verify the session token with the shared auth service here as
- * well. Do not trust the cookie's presence beyond this early redirect.
+ * This is an early routing check, not the only authorization boundary. The
+ * dashboard layout independently validates the user and email verification on
+ * the server before rendering any protected content.
  */
-export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-
-  // The development preview is not authentication and only exists in dev.
-  if (isDevelopmentPreviewEnabled()) {
-    return NextResponse.next();
+export async function proxy(request: NextRequest) {
+  // Fail closed. If the deployment has no Supabase configuration, never let a
+  // protected route render its shell; send the visitor to the login screen with
+  // a clear configuration message instead.
+  if (!isSupabaseConfigured()) {
+    return redirectToLogin(request, "error", "configuration");
   }
 
-  const isUserArea =
-    pathname === "/dashboard" || pathname.startsWith("/dashboard/");
+  let response = NextResponse.next({ request });
 
-  if (!isUserArea) {
-    return NextResponse.next();
+  const supabase = createServerClient(SUPABASE_URL!, SUPABASE_ANON_KEY!, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet, headers) {
+        cookiesToSet.forEach(({ name, value }) =>
+          request.cookies.set(name, value),
+        );
+        response = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) =>
+          response.cookies.set(name, value, options),
+        );
+        Object.entries(headers).forEach(([key, value]) =>
+          response.headers.set(key, value),
+        );
+      },
+    },
+  });
+
+  let user: User | null = null;
+
+  try {
+    const {
+      data: { user: verifiedUser },
+    } = await supabase.auth.getUser();
+    user = verifiedUser;
+  } catch {
+    // Auth could not be reached. Fail closed rather than rendering protected UI.
+    return redirectToLogin(request, "error", "callback");
   }
 
-  if (request.cookies.has(SESSION_COOKIE_NAME)) {
-    return NextResponse.next();
+  if (!user) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = ROUTES.login;
+    loginUrl.search = "";
+    loginUrl.searchParams.set(
+      "next",
+      `${request.nextUrl.pathname}${request.nextUrl.search}`,
+    );
+    return redirectWithCookies(loginUrl, response);
   }
 
-  const url = request.nextUrl.clone();
-  url.pathname = "/login";
-  url.search = "";
+  if (!user.email_confirmed_at && !user.confirmed_at) {
+    const verifyUrl = request.nextUrl.clone();
+    verifyUrl.pathname = ROUTES.verifyEmail;
+    verifyUrl.search = "";
+    verifyUrl.searchParams.set("email", user.email ?? "");
+    return redirectWithCookies(verifyUrl, response);
+  }
 
-  return NextResponse.redirect(url);
+  return response;
+}
+
+function redirectToLogin(request: NextRequest, key: string, value: string) {
+  const loginUrl = request.nextUrl.clone();
+  loginUrl.pathname = ROUTES.login;
+  loginUrl.search = "";
+  loginUrl.searchParams.set(key, value);
+  return redirectWithCookies(loginUrl);
+}
+
+function redirectWithCookies(url: URL, source?: NextResponse) {
+  const redirect = NextResponse.redirect(url);
+  redirect.headers.set("Cache-Control", "private, no-store");
+  source?.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+  return redirect;
 }
 
 export const config = {

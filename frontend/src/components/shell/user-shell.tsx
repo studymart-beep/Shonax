@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ROUTES } from "@/lib/routes";
-import type { SessionUser } from "@shonax/backend/auth/session";
+import { logoutAction } from "@/app/actions/auth";
 import { ShonaxLogo, PoweredByRoyce } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/feedback";
 import { SkipLink } from "@/components/ui/skip-link";
 import {
   CreditCardIcon,
   DashboardIcon,
+  LogOutIcon,
   SlidersIcon,
   UsersIcon,
 } from "@/components/ui/icons";
@@ -109,13 +110,29 @@ function MobileNavigation() {
   );
 }
 
+function LogoutButton({ compact = false }: { compact?: boolean }) {
+  return (
+    <form action={logoutAction}>
+      <button
+        type="submit"
+        className={
+          compact
+            ? "inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-ink/65 hover:text-brand"
+            : "inline-flex items-center gap-2 text-xs font-medium text-ink/55 hover:text-brand"
+        }
+      >
+        <LogOutIcon className="h-3.5 w-3.5" />
+        Sign out
+      </button>
+    </form>
+  );
+}
+
 export function UserShell({
   user,
-  isPreview,
   children,
 }: {
-  user: SessionUser;
-  isPreview: boolean;
+  user: { name: string; email: string };
   children: ReactNode;
 }) {
   return (
@@ -139,7 +156,6 @@ export function UserShell({
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink/65">
                 Workspace
               </p>
-              {isPreview ? <Badge tone="accent">Preview</Badge> : null}
             </div>
 
             <UserNavigation />
@@ -160,10 +176,8 @@ export function UserShell({
                   </div>
                 </div>
                 <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-ink/65">
-                    Role
-                  </span>
-                  <Badge tone="neutral">User</Badge>
+                  <Badge tone="neutral">Verified user</Badge>
+                  <LogoutButton />
                 </div>
               </div>
 
@@ -190,8 +204,8 @@ export function UserShell({
               <ShonaxLogo />
             </Link>
             <div className="flex items-center gap-2">
-              {isPreview ? <Badge tone="accent">Preview</Badge> : null}
-              <Badge tone="neutral">User</Badge>
+              <Badge tone="neutral">Verified</Badge>
+              <LogoutButton compact />
             </div>
           </header>
 
@@ -209,13 +223,6 @@ export function UserShell({
               <PoweredByRoyce />
             </div>
           </header>
-
-          {isPreview ? (
-            <div className="border-b border-accent/20 bg-accent/[0.06] px-5 py-2 text-xs text-ink/65 sm:px-8">
-              Development preview session — not authentication. This area is
-              gated in production.
-            </div>
-          ) : null}
 
           <main
             id="main"

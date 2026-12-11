@@ -7,7 +7,21 @@ export const ROUTES = {
   home: "/",
   signup: "/signup",
   login: "/login",
+  forgotPassword: "/forgot-password",
+  resetPassword: "/reset-password",
+  verifyEmail: "/verify-email",
   dashboard: "/dashboard",
+  authCallback: "/auth/callback",
 } as const;
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];
+
+/**
+ * Only allow same-site relative paths for post-auth redirects.
+ * Prevents open-redirect abuse through the `next` query parameter.
+ */
+export function safeRedirectPath(value: string | null | undefined, fallback = ROUTES.dashboard) {
+  if (!value) return fallback;
+  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return fallback;
+  return value;
+}

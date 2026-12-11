@@ -20,13 +20,13 @@ export const metadata: Metadata = {
     template: "%s | SHONAX",
   },
   description:
-    "SHONAX brings collections, customers and operational oversight into one focused workspace, with separate user and admin experiences.",
+    "SHONAX brings payment links, collections, customers and payment records into one focused workspace.",
   applicationName: "SHONAX",
   keywords: ["SHONAX", "payments", "payment collection", "fintech", "Royce"],
   openGraph: {
     title: "SHONAX — Payments Made Simple.",
     description:
-      "A focused payment collection platform with separate user and admin experiences.",
+      "Create payment links, collect payments online and manage payment records with SHONAX.",
     siteName: "SHONAX",
     type: "website",
   },

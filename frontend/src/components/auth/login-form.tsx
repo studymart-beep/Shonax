@@ -1,28 +1,64 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ROUTES } from "@/lib/routes";
+import { ROUTES, safeRedirectPath } from "@/lib/routes";
 import { buttonClasses } from "@/components/ui/button";
-import { Notice } from "@/components/ui/feedback";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getAuthErrorMessage } from "@/lib/supabase/messages";
 
-export function LoginForm() {
+export function LoginForm({
+  nextPath,
+  initialError,
+}: {
+  nextPath?: string;
+  initialError?: string;
+}) {
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError ?? null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState(false);
 
-  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!email.trim() || !password) {
-      setError("Enter your email address and password to continue.");
-      return;
+    setError(null);
+
+    const next: Record<string, string> = {};
+    if (!email.trim()) next.email = "Email address is required.";
+    if (!password) next.password = "Password is required.";
+    setFieldErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    setPending(true);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (signInError) {
+        setError(getAuthErrorMessage(signInError));
+        return;
+      }
+
+      router.replace(safeRedirectPath(nextPath, ROUTES.dashboard));
+      router.refresh();
+    } catch {
+      setError(
+        "Authentication is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to this deployment.",
+      );
+    } finally {
+      setPending(false);
     }
-    setError(
-      "Sign-in is not connected yet. Authentication will be enabled when the shared backend is configured.",
-    );
   }
+
+  const inputClass =
+    "mt-2 h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink shadow-sm outline-none transition-colors placeholder:text-ink/45 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-ivory/70";
 
   return (
     <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_24px_70px_-48px_rgba(16,61,50,0.45)] sm:p-8">
@@ -33,18 +69,10 @@ export function LoginForm() {
         Sign in to manage your SHONAX workspace.
       </p>
 
-      <Notice
-        tone="warning"
-        title="Authentication is not connected yet"
-        className="mt-6"
-      >
-        This is a design-ready sign-in form. No credentials are sent or stored.
-      </Notice>
-
       {error ? (
         <div
           role="alert"
-          className="mt-5 rounded-2xl border border-accent/30 bg-accent/[0.08] px-4 py-3 text-sm text-ink/80"
+          className="mt-5 rounded-2xl border border-accent/30 bg-accent/[0.08] px-4 py-3 text-sm leading-6 text-ink/80"
         >
           {error}
         </div>
@@ -63,8 +91,16 @@ export function LoginForm() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@company.com"
-            className="mt-2 h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink shadow-sm outline-none transition-colors placeholder:text-ink/45 focus:border-brand focus:ring-2 focus:ring-brand/15"
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+            disabled={pending}
+            className={inputClass}
           />
+          {fieldErrors.email ? (
+            <p id="login-email-error" className="mt-1.5 text-xs text-accent-strong">
+              {fieldErrors.email}
+            </p>
+          ) : null}
         </div>
 
         <div>
@@ -90,34 +126,40 @@ export function LoginForm() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Your password"
-            className="mt-2 h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink shadow-sm outline-none transition-colors placeholder:text-ink/45 focus:border-brand focus:ring-2 focus:ring-brand/15"
+            aria-invalid={Boolean(fieldErrors.password)}
+            aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+            disabled={pending}
+            className={inputClass}
           />
+          {fieldErrors.password ? (
+            <p id="login-password-error" className="mt-1.5 text-xs text-accent-strong">
+              {fieldErrors.password}
+            </p>
+          ) : null}
         </div>
 
-        <div className="flex items-center justify-between gap-4">
-          <label className="flex items-center gap-2.5 text-sm text-ink/70">
-            <input
-              type="checkbox"
-              name="remember"
-              checked={rememberMe}
-              onChange={(e) => setRememberMe(e.target.checked)}
-              className="h-4 w-4 rounded border-line text-brand focus:ring-brand/20"
-            />
-            Remember me
-          </label>
-          <span
-            className="text-sm text-ink/45"
-            aria-label="Forgot password is unavailable until authentication is implemented"
-            title="Unavailable until authentication is implemented"
+        <div className="flex items-center justify-end">
+          <Link
+            href={ROUTES.forgotPassword}
+            className="text-sm font-medium text-brand hover:text-brand-strong"
           >
-            Forgot password? (coming soon)
-          </span>
+            Forgot password?
+          </Link>
         </div>
 
-        <button type="submit" className={buttonClasses("primary", "md", "w-full")}>
-          Sign in
+        <button
+          type="submit"
+          disabled={pending}
+          className={buttonClasses("primary", "md", "w-full")}
+        >
+          {pending ? "Signing in…" : "Sign in"}
         </button>
       </form>
+
+      <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-line bg-ivory/60 px-3.5 py-3 text-xs leading-5 text-ink/65">
+        <span aria-hidden="true" className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
+        <p>Sessions are stored with Supabase SSR cookies and validated by the server before protected pages render.</p>
+      </div>
 
       <p className="mt-6 text-center text-sm text-ink/65">
         Don&apos;t have an account?{" "}

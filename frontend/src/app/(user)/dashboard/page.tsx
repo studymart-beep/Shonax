@@ -3,8 +3,11 @@ import { Badge, Notice } from "@/components/ui/feedback";
 import {
   ActivityIcon,
   CreditCardIcon,
+  UserRoundIcon,
   UsersIcon,
 } from "@/components/ui/icons";
+import { getCurrentProfile } from "@/lib/supabase/profile";
+import { getVerifiedUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
   title: "Overview",
@@ -30,12 +33,25 @@ const metrics = [
 ];
 
 const setupItems = [
-  { label: "Business profile", status: "Not started", tone: "muted" as const },
+  { label: "Email verification", status: "Complete", tone: "neutral" as const },
+  { label: "Business profile", status: "Basic profile saved", tone: "neutral" as const },
   { label: "Payment provider", status: "Not connected", tone: "accent" as const },
   { label: "First payment link", status: "Not created", tone: "muted" as const },
 ];
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  const user = await getVerifiedUser();
+  const profile = await getCurrentProfile();
+  const displayName =
+    profile?.full_name ||
+    (typeof user?.user_metadata?.full_name === "string"
+      ? user.user_metadata.full_name
+      : null) ||
+    user?.email?.split("@")[0] ||
+    "there";
+
+  const accountType = profile?.account_type ?? "individual";
+
   return (
     <div className="mx-auto w-full max-w-6xl">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -45,20 +61,19 @@ export default function DashboardPage() {
             Overview
           </p>
           <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-brand sm:text-3xl">
-            Welcome to your workspace.
+            Welcome, {displayName}.
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-7 text-ink/65">
-            This is the starting point for your SHONAX user workspace. Your
-            day-to-day collection work will live here.
+            Your account is verified and your SHONAX workspace is ready. Payment
+            tools will appear here as they are connected.
           </p>
         </div>
-        <Badge tone="neutral">User role</Badge>
+        <Badge tone="neutral">Verified user</Badge>
       </div>
 
-      <Notice tone="info" title="Foundation preview" className="mt-6">
-        Authentication, payment providers and live data are not connected yet.
-        These placeholders describe the intended layout without inventing
-        transaction figures.
+      <Notice tone="info" title="Authentication connected · payment tools pending" className="mt-6">
+        Your Supabase account and profile are active. Payment providers and live
+        payment records are not connected yet, so no transaction figures are shown.
       </Notice>
 
       <section aria-labelledby="metrics-heading" className="mt-8">
@@ -113,46 +128,97 @@ export default function DashboardPage() {
               <ActivityIcon className="h-5 w-5" />
             </span>
             <p className="mt-4 text-sm font-semibold text-ink">
-              No activity yet
+              No payment activity yet
             </p>
             <p className="mt-2 max-w-sm text-xs leading-6 text-ink/70">
               Payment activity will appear here once payment processing is
-              connected. No sample transactions have been created.
+              connected and verified. No sample transactions have been created.
             </p>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-ink">
-              Workspace setup
-            </h2>
-            <Badge tone="neutral">3 steps</Badge>
-          </div>
+        <div className="space-y-5">
+          <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-semibold text-ink">Your profile</h2>
+              <Badge tone="neutral">
+                {accountType === "business" ? "Business" : "Individual"}
+              </Badge>
+            </div>
 
-          <ul className="mt-5 space-y-3">
-            {setupItems.map((item, index) => (
-              <li
-                key={item.label}
-                className="flex items-center justify-between gap-3 rounded-xl border border-line bg-ivory/50 px-3.5 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-ink/70 ring-1 ring-line">
-                    {index + 1}
-                  </span>
-                  <span className="truncate text-sm font-medium text-ink/70">
-                    {item.label}
-                  </span>
+            <dl className="mt-5 space-y-4 text-sm">
+              <div className="flex items-start justify-between gap-4">
+                <dt className="text-ink/60">Name</dt>
+                <dd className="text-right font-medium text-ink">
+                  {profile?.full_name ?? displayName}
+                </dd>
+              </div>
+              <div className="flex items-start justify-between gap-4">
+                <dt className="text-ink/60">Email</dt>
+                <dd className="max-w-[60%] break-all text-right font-medium text-ink">
+                  {profile?.email ?? user?.email ?? "—"}
+                </dd>
+              </div>
+              <div className="flex items-start justify-between gap-4">
+                <dt className="text-ink/60">Phone</dt>
+                <dd className="text-right font-medium text-ink">
+                  {profile?.phone ?? "—"}
+                </dd>
+              </div>
+              {accountType === "business" ? (
+                <div className="flex items-start justify-between gap-4">
+                  <dt className="text-ink/60">Business</dt>
+                  <dd className="text-right font-medium text-ink">
+                    {profile?.business_name ?? "—"}
+                  </dd>
                 </div>
-                <Badge tone={item.tone}>{item.status}</Badge>
-              </li>
-            ))}
-          </ul>
+              ) : null}
+            </dl>
 
-          <p className="mt-5 border-t border-line pt-4 text-xs leading-5 text-ink/70">
-            Setup actions are not available in this foundation build.
-          </p>
-        </section>
+            {!profile ? (
+              <div className="mt-5 rounded-2xl border border-accent/25 bg-accent/[0.07] px-3.5 py-3 text-xs leading-5 text-ink/70">
+                Your auth account is active, but the profile row could not be
+                loaded. Confirm the Supabase migration has been applied.
+              </div>
+            ) : null}
+          </section>
+
+          <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-semibold text-ink">
+                Workspace setup
+              </h2>
+              <Badge tone="neutral">4 steps</Badge>
+            </div>
+
+            <ul className="mt-5 space-y-3">
+              {setupItems.map((item, index) => (
+                <li
+                  key={item.label}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-line bg-ivory/50 px-3.5 py-3"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-ink/70 ring-1 ring-line">
+                      {index + 1}
+                    </span>
+                    <span className="truncate text-sm font-medium text-ink/70">
+                      {item.label}
+                    </span>
+                  </div>
+                  <Badge tone={item.tone}>{item.status}</Badge>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </div>
+
+      <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-line bg-white px-4 py-3 text-xs leading-5 text-ink/60">
+        <UserRoundIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+        <p>
+          Only your own profile and records are accessible to this account. Row
+          Level Security on the shared Supabase project enforces this access.
+        </p>
       </div>
     </div>
   );
