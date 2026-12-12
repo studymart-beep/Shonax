@@ -194,6 +194,7 @@ export async function serverApiFetch<T>(
 /** Public server-side request (payment-link lookup before guest checkout). */
 export async function serverPublicApiFetch<T>(
   path: string,
+  init: { method?: "GET" | "POST"; body?: unknown } = {},
 ): Promise<ApiResult<T>> {
   const apiConfig = getApiConfig();
   const baseUrl = apiConfig.baseUrl;
@@ -204,7 +205,12 @@ export async function serverPublicApiFetch<T>(
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
-      headers: { Accept: "application/json" },
+      method: init.method ?? "GET",
+      headers: {
+        Accept: "application/json",
+        ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
       cache: "no-store",
       signal: AbortSignal.timeout(15_000),
     });

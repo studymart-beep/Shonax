@@ -29,7 +29,7 @@ export function getPublicApiBaseUrl(): string | null {
 export async function publicApiFetch<T>(
   path: string,
   init: {
-    method?: "POST";
+    method?: "GET" | "POST";
     body?: unknown;
     headers?: Record<string, string>;
   } = {},
@@ -56,8 +56,8 @@ export async function publicApiFetch<T>(
     response = await fetch(`${baseUrl}${path}`, {
       method: init.method ?? "POST",
       headers: {
-        "Content-Type": "application/json",
         Accept: "application/json",
+        ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
         ...init.headers,
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),

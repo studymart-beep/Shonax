@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { PublicPaymentLink } from "@shonax/backend/contracts";
-import { getPublicPaymentLink } from "@/lib/api/resources";
+import type { CurrencyCatalog, PublicPaymentLink } from "@shonax/backend/contracts";
+import {
+  getPublicCurrencyCatalog,
+  getPublicPaymentLink,
+} from "@/lib/api/resources";
 import { ROUTES } from "@/lib/routes";
 import { PoweredByRoyce, ShonaxLogo } from "@/components/brand/logo";
 import { GuestCheckoutForm } from "@/components/payments/guest-checkout-form";
 import { Badge, Notice } from "@/components/ui/feedback";
-import { LockIcon, ShieldCheckIcon } from "@/components/ui/icons";
+import { ClockIcon, LockIcon, ShieldCheckIcon } from "@/components/ui/icons";
 import { formatMinorCurrency } from "@/lib/dashboard/format";
+import { chargeCurrencies } from "@/lib/payments/checkout";
 
 type PageProps = {
   params: Promise<{ linkCode: string }>;
@@ -25,23 +29,35 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-function checkoutUnavailableMessage(link: PublicPaymentLink): string {
+function unavailableMessage(
+  link: PublicPaymentLink,
+  catalog: CurrencyCatalog | null,
+): string {
   if (link.status !== "active") {
     return "This payment link is not active, so it cannot accept payments right now. No amount has been charged.";
   }
   if (!link.providerConfigured) {
-    return "Online card payments are not enabled on this deployment yet. No amount has been charged.";
+    return "Online payments are not enabled on this deployment yet. No amount has been charged.";
+  }
+  if (!catalog) {
+    return "The secure checkout could not load supported currencies. No amount has been charged. Please refresh and try again.";
+  }
+  if (chargeCurrencies(catalog).length === 0) {
+    return "No Paystack currency is enabled for this deployment, so checkout cannot start. No amount has been charged.";
   }
   return "Secure checkout is not fully configured on this deployment yet. No amount has been charged.";
 }
 
 export default async function GuestPaymentPage({ params }: PageProps) {
   const { linkCode } = await params;
-  const result = await getPublicPaymentLink(linkCode);
+  const [linkResult, catalogResult] = await Promise.all([
+    getPublicPaymentLink(linkCode),
+    getPublicCurrencyCatalog(),
+  ]);
   const reference = linkCode;
 
-  if (!result.ok) {
-    const notFound = result.reason === "not_found";
+  if (!linkResult.ok) {
+    const notFound = linkResult.reason === "not_found";
     return (
       <div className="bg-ivory">
         <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
@@ -74,13 +90,9 @@ export default async function GuestPaymentPage({ params }: PageProps) {
               <p className="mt-3 text-sm leading-7 text-ink/70">
                 {notFound
                   ? "This payment link does not exist, or it has been removed. Check the link you were given and try again."
-                  : result.message}
+                  : linkResult.message}
               </p>
-              <Notice
-                tone="warning"
-                title="No payment can be processed"
-                className="mt-6"
-              >
+              <Notice tone="warning" title="No payment can be processed" className="mt-6">
                 SHONAX does not confirm payments without verified backend and
                 payment-provider confirmation. No amount has been charged.
               </Notice>
@@ -129,7 +141,10 @@ export default async function GuestPaymentPage({ params }: PageProps) {
     );
   }
 
-  const link = result.data;
+  const link = linkResult.data;
+  const catalog = catalogResult.ok ? catalogResult.data : null;
+  const checkoutAvailable =
+    link.checkoutAvailable && Boolean(catalog) && chargeCurrencies(catalog!).length > 0;
 
   return (
     <div className="bg-ivory">
@@ -156,6 +171,14 @@ export default async function GuestPaymentPage({ params }: PageProps) {
 
         <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="rounded-3xl border border-line bg-white p-6 sm:p-8">
+            {link.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={link.imageUrl}
+                alt=""
+                className="mb-5 h-44 w-full rounded-2xl object-cover"
+              />
+            ) : null}
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/65">
@@ -175,24 +198,35 @@ export default async function GuestPaymentPage({ params }: PageProps) {
               </Badge>
             </div>
 
-            {link.checkoutAvailable ? (
+            {checkoutAvailable ? (
               <>
                 <Notice tone="info" title="Secure provider checkout" className="mt-6">
-                  You’ll be redirected to a verified payment provider. SHONAX
+                  You’ll be redirected to Paystack to complete payment. SHONAX
                   confirms payment only after the provider reports it to the
                   backend.
                 </Notice>
                 <GuestCheckoutForm
                   linkCode={link.code}
-                  checkoutAvailable={link.checkoutAvailable}
+                  catalog={catalog!}
+                  baseAmountMinor={link.amountMinor}
+                  baseCurrency={link.currency}
+                  collectName={link.collectName}
+                  collectPhone={link.collectPhone}
+                  customFields={link.customFields}
                 />
               </>
             ) : (
               <div className="mt-6">
                 <GuestCheckoutForm
                   linkCode={link.code}
+                  catalog={catalog}
+                  baseAmountMinor={link.amountMinor}
+                  baseCurrency={link.currency}
+                  collectName={link.collectName}
+                  collectPhone={link.collectPhone}
+                  customFields={link.customFields}
                   checkoutAvailable={false}
-                  providerMessage={checkoutUnavailableMessage(link)}
+                  providerMessage={unavailableMessage(link, catalog)}
                 />
               </div>
             )}
@@ -207,13 +241,13 @@ export default async function GuestPaymentPage({ params }: PageProps) {
                   <span className="font-medium text-ink">{link.title}</span>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-ink/65">Amount</span>
+                  <span className="text-ink/65">Listed amount</span>
                   <span className="text-lg font-semibold text-brand">
                     {formatMinorCurrency(link.amountMinor, link.currency)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-ink/65">Currency</span>
+                  <span className="text-ink/65">Pricing currency</span>
                   <span className="font-medium text-ink">{link.currency}</span>
                 </div>
                 <div className="flex items-center justify-between gap-4">
@@ -227,9 +261,8 @@ export default async function GuestPaymentPage({ params }: PageProps) {
                   <div>
                     <p className="text-sm font-medium text-ink">Secure payment information</p>
                     <p className="mt-1 text-xs leading-6 text-ink/65">
-                      Payment details are processed securely by the connected
-                      payment provider. SHONAX will only show a receipt after
-                      confirmed payment.
+                      Card details are entered on the payment provider’s page.
+                      SHONAX never stores your card details.
                     </p>
                   </div>
                 </div>
@@ -237,11 +270,17 @@ export default async function GuestPaymentPage({ params }: PageProps) {
             </div>
 
             <div className="rounded-3xl border border-line bg-white p-6">
-              <p className="text-sm font-semibold text-ink">Receipt &amp; confirmation</p>
-              <p className="mt-2 text-sm leading-7 text-ink/65">
-                After a verified payment, a confirmation reference and receipt
-                will be shown here and sent to the email provided.
-              </p>
+              <div className="flex items-start gap-3">
+                <ClockIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+                <div>
+                  <p className="text-sm font-semibold text-ink">Exchange rates</p>
+                  <p className="mt-1 text-xs leading-6 text-ink/65">
+                    Foreign-currency amounts use a daily reference rate from the
+                    payment backend. The rate is locked for a short window before
+                    you continue. It is not a live interbank rate.
+                  </p>
+                </div>
+              </div>
               <div className="mt-5 border-t border-line pt-5">
                 <PoweredByRoyce />
               </div>

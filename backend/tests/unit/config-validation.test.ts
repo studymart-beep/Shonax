@@ -68,12 +68,16 @@ test("payment link validation rejects zero amounts and forged success status", (
 });
 
 test("checkout validation requires a real email", () => {
+  const base = {
+    currency: "USD",
+    fxQuoteId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  };
   assert.equal(
-    checkoutSchema.safeParse({ name: "A", email: "not-an-email" }).success,
+    checkoutSchema.safeParse({ ...base, name: "A", email: "not-an-email" }).success,
     false,
   );
   assert.equal(
-    checkoutSchema.safeParse({ name: "A", email: "a@example.com" }).success,
+    checkoutSchema.safeParse({ ...base, name: "A", email: "a@example.com" }).success,
     true,
   );
 });

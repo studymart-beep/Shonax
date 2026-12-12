@@ -11,8 +11,11 @@ import type {
   Customer,
   DashboardOverview,
   Dispute,
+  LinkPayment,
   PaymentLink,
+  PaymentLinkAuditEntry,
   PaymentLinkField,
+  PaymentLinkStats,
   PaymentStatus,
   Payout,
   PlatformSettings,
@@ -28,9 +31,12 @@ import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import type {
   AuditInput,
+  CreateFxQuoteInput,
   CreatePaymentInput,
   CustomerInput,
   DataStore,
+  ExchangeRateSnapshotInput,
+  FxQuoteRecord,
   ListOptions,
   ListResult,
   PaymentLinkInput,
@@ -39,6 +45,7 @@ import type {
   ProviderEventRecord,
   PublicPaymentLinkRecord,
   ReportRange,
+  StoredExchangeRateSnapshot,
   StoredPayment,
 } from "./types.js";
 
@@ -305,15 +312,27 @@ export class SupabaseDataStore implements DataStore {
     let query = this.client
       .from("payment_links")
       .select(
-        "id, code, title, description, amount_minor, currency, status, custom_fields, expires_at, created_at, updated_at",
+        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, created_at, updated_at",
         { count: "exact" },
       )
       .eq("owner_id", ownerId)
       .order("created_at", { ascending: false })
       .range(options.offset, options.offset + options.limit - 1);
 
-    if (options.status) query = query.eq("status", options.status);
-    if (options.search) query = query.ilike("title", `%${options.search}%`);
+    if (options.status === "expired") {
+      query = query.eq("status", "active").lte("expires_at", new Date().toISOString());
+    } else if (options.status === "active") {
+      query = query
+        .eq("status", "active")
+        .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`);
+    } else if (options.status) {
+      query = query.eq("status", options.status);
+    }
+    if (options.search) {
+      query = query.or(
+        `title.ilike.%${options.search}%,code.ilike.%${options.search}%`,
+      );
+    }
 
     const { data, error, count } = await query;
     if (error) this.fail("listPaymentLinks", error);
@@ -328,7 +347,7 @@ export class SupabaseDataStore implements DataStore {
     const { data, error } = await this.client
       .from("payment_links")
       .select(
-        "id, code, title, description, amount_minor, currency, status, custom_fields, expires_at, created_at, updated_at",
+        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, created_at, updated_at",
       )
       .eq("owner_id", ownerId)
       .eq("id", id)
@@ -349,14 +368,18 @@ export class SupabaseDataStore implements DataStore {
         code: input.code,
         title: input.title,
         description: input.description,
+        image_url: input.imageUrl,
         amount_minor: input.amountMinor,
         currency: input.currency,
         status: input.status,
         custom_fields: input.customFields,
+        collect_name: input.collectName,
+        collect_email: input.collectEmail,
+        collect_phone: input.collectPhone,
         expires_at: input.expiresAt,
       })
       .select(
-        "id, code, title, description, amount_minor, currency, status, custom_fields, expires_at, created_at, updated_at",
+        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, created_at, updated_at",
       )
       .single<Row>();
 
@@ -378,10 +401,14 @@ export class SupabaseDataStore implements DataStore {
     const update: Row = {};
     if (patch.title !== undefined) update.title = patch.title;
     if (patch.description !== undefined) update.description = patch.description;
+    if (patch.imageUrl !== undefined) update.image_url = patch.imageUrl;
     if (patch.amountMinor !== undefined) update.amount_minor = patch.amountMinor;
     if (patch.currency !== undefined) update.currency = patch.currency;
     if (patch.status !== undefined) update.status = patch.status;
     if (patch.customFields !== undefined) update.custom_fields = patch.customFields;
+    if (patch.collectName !== undefined) update.collect_name = patch.collectName;
+    if (patch.collectEmail !== undefined) update.collect_email = patch.collectEmail;
+    if (patch.collectPhone !== undefined) update.collect_phone = patch.collectPhone;
     if (patch.expiresAt !== undefined) update.expires_at = patch.expiresAt;
 
     if (Object.keys(update).length === 0) {
@@ -394,7 +421,7 @@ export class SupabaseDataStore implements DataStore {
       .eq("owner_id", ownerId)
       .eq("id", id)
       .select(
-        "id, code, title, description, amount_minor, currency, status, custom_fields, expires_at, created_at, updated_at",
+        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, created_at, updated_at",
       )
       .maybeSingle<Row>();
 
@@ -419,7 +446,7 @@ export class SupabaseDataStore implements DataStore {
     const { data, error } = await this.client
       .from("payment_links")
       .select(
-        "id, owner_id, code, title, description, amount_minor, currency, status, custom_fields, expires_at, created_at, updated_at",
+        "id, owner_id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, created_at, updated_at",
       )
       .eq("code", code)
       .maybeSingle<Row>();
@@ -446,6 +473,265 @@ export class SupabaseDataStore implements DataStore {
         "SHONAX business",
       ownerId,
     };
+  }
+
+  async getPaymentLinkStats(
+    ownerId: string,
+    id: string,
+  ): Promise<PaymentLinkStats | null> {
+    const stats = await this.listPaymentLinkStats(ownerId, [id]);
+    return stats[id] ?? null;
+  }
+
+  async listPaymentLinkStats(
+    ownerId: string,
+    linkIds: string[],
+  ): Promise<Record<string, PaymentLinkStats>> {
+    const result: Record<string, PaymentLinkStats> = {};
+    for (const id of linkIds) {
+      result[id] = {
+        paymentLinkId: id,
+        successfulPayments: 0,
+        pendingPayments: 0,
+        failedPayments: 0,
+        collected: [],
+        lastPaymentAt: null,
+      };
+    }
+    if (linkIds.length === 0) return result;
+
+    const { data, error } = await this.client
+      .from("payments")
+      .select("payment_link_id, status, currency, amount_minor, created_at")
+      .eq("owner_id", ownerId)
+      .in("payment_link_id", linkIds);
+
+    if (error) this.fail("listPaymentLinkStats", error);
+
+    const collected = new Map<string, Map<string, { amountMinor: number; count: number }>>();
+
+    for (const row of (data ?? []) as Row[]) {
+      const linkId = text(row.payment_link_id);
+      const stats = result[linkId];
+      if (!stats) continue;
+
+      const status = mapPaymentStatus(row.status);
+      const createdAt = iso(row.created_at);
+      if (
+        stats.lastPaymentAt === null ||
+        new Date(createdAt).getTime() > new Date(stats.lastPaymentAt).getTime()
+      ) {
+        stats.lastPaymentAt = createdAt;
+      }
+
+      if (status === "successful") {
+        stats.successfulPayments += 1;
+        const currency = text(row.currency);
+        const byCurrency =
+          collected.get(linkId) ?? new Map<string, { amountMinor: number; count: number }>();
+        const current = byCurrency.get(currency) ?? { amountMinor: 0, count: 0 };
+        current.amountMinor += number(row.amount_minor);
+        current.count += 1;
+        byCurrency.set(currency, current);
+        collected.set(linkId, byCurrency);
+      } else if (
+        status === "pending" ||
+        status === "processing" ||
+        status === "requires_action"
+      ) {
+        stats.pendingPayments += 1;
+      } else if (status === "failed" || status === "cancelled") {
+        stats.failedPayments += 1;
+      }
+    }
+
+    for (const [linkId, byCurrency] of collected) {
+      const stats = result[linkId];
+      if (!stats) continue;
+      stats.collected = [...byCurrency.entries()]
+        .map(([currency, total]) => ({ currency, ...total }))
+        .sort((a, b) => a.currency.localeCompare(b.currency));
+    }
+
+    return result;
+  }
+
+  async listPaymentLinkPayments(
+    ownerId: string,
+    linkId: string,
+    options: ListOptions,
+  ): Promise<ListResult<LinkPayment>> {
+    let query = this.client
+      .from("payments")
+      .select(
+        "id, reference, customer_name, customer_email, customer_phone, amount_minor, currency, base_amount_minor, base_currency, status, payment_method, metadata, created_at, verified_at",
+        { count: "exact" },
+      )
+      .eq("owner_id", ownerId)
+      .eq("payment_link_id", linkId)
+      .order("created_at", { ascending: false })
+      .range(options.offset, options.offset + options.limit - 1);
+
+    if (options.status) {
+      query = query.eq("status", options.status);
+    } else {
+      query = query.in("status", [
+        "successful",
+        "pending",
+        "processing",
+        "requires_action",
+        "failed",
+        "cancelled",
+        "refunded",
+        "partially_refunded",
+        "disputed",
+      ]);
+    }
+
+    if (options.search) {
+      const search = options.search.replace(/[(),]/g, " ").trim();
+      query = query.or(
+        `reference.ilike.%${search}%,customer_name.ilike.%${search}%,customer_email.ilike.%${search}%`,
+      );
+    }
+
+    const { data, error, count } = await query;
+    if (error) this.fail("listPaymentLinkPayments", error);
+
+    return {
+      items: ((data ?? []) as Row[]).map((row) => ({
+        id: text(row.id),
+        reference: text(row.reference),
+        customerName: nullableText(row.customer_name),
+        customerEmail: nullableText(row.customer_email),
+        customerPhone: nullableText(row.customer_phone),
+        amountMinor: number(row.amount_minor),
+        currency: text(row.currency),
+        baseAmountMinor:
+          row.base_amount_minor === null || row.base_amount_minor === undefined
+            ? null
+            : number(row.base_amount_minor),
+        baseCurrency: nullableText(row.base_currency),
+        status: mapPaymentStatus(row.status),
+        paymentMethod: nullableText(row.payment_method),
+        customFields: mapCustomFieldResponses(row.metadata),
+        createdAt: iso(row.created_at),
+        verifiedAt: nullableText(row.verified_at),
+      })),
+      total: count ?? 0,
+    };
+  }
+
+  async listPaymentLinkAudit(
+    _ownerId: string,
+    linkId: string,
+    limit: number,
+  ): Promise<PaymentLinkAuditEntry[]> {
+    const { data, error } = await this.client
+      .from("audit_logs")
+      .select("id, action, actor_id, actor_role, metadata, created_at")
+      .eq("resource_type", "payment_link")
+      .eq("resource_id", linkId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) this.fail("listPaymentLinkAudit", error);
+
+    return ((data ?? []) as Row[]).map((row) => ({
+      id: text(row.id),
+      action: text(row.action),
+      actorId: nullableText(row.actor_id),
+      actorRole: text(row.actor_role),
+      metadata:
+        row.metadata && typeof row.metadata === "object"
+          ? (row.metadata as Record<string, unknown>)
+          : {},
+      createdAt: iso(row.created_at),
+    }));
+  }
+
+  async createFxQuote(input: CreateFxQuoteInput): Promise<FxQuoteRecord> {
+    const { data, error } = await this.client
+      .from("fx_quotes")
+      .insert({
+        owner_id: input.ownerId,
+        payment_link_id: input.paymentLinkId,
+        base_currency: input.baseCurrency,
+        base_amount_minor: input.baseAmountMinor,
+        quote_currency: input.quoteCurrency,
+        rate: input.rate,
+        markup_bps: input.markupBps,
+        converted_amount_minor: input.convertedAmountMinor,
+        source: input.source,
+        source_timestamp: input.sourceTimestamp,
+        expires_at: input.expiresAt,
+      })
+      .select("*")
+      .single<Row>();
+
+    if (error) this.fail("createFxQuote", error);
+    return mapFxQuote(data);
+  }
+
+  async getFxQuote(id: string): Promise<FxQuoteRecord | null> {
+    const { data, error } = await this.client
+      .from("fx_quotes")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle<Row>();
+
+    if (error) this.fail("getFxQuote", error);
+    return data ? mapFxQuote(data) : null;
+  }
+
+  async consumeFxQuote(id: string, paymentId: string): Promise<boolean> {
+    const { data, error } = await this.client
+      .from("fx_quotes")
+      .update({ consumed_payment_id: paymentId })
+      .eq("id", id)
+      .is("consumed_payment_id", null)
+      .select("id")
+      .maybeSingle<Row>();
+
+    if (error) this.fail("consumeFxQuote", error);
+    return Boolean(data);
+  }
+
+  async saveExchangeRateSnapshot(
+    input: ExchangeRateSnapshotInput,
+  ): Promise<StoredExchangeRateSnapshot> {
+    const { data, error } = await this.client
+      .from("exchange_rate_snapshots")
+      .insert({
+        provider: input.provider,
+        base_currency: input.baseCurrency,
+        rates: input.rates,
+        source_timestamp: input.sourceTimestamp,
+        next_update_at: input.nextUpdateAt,
+        fetched_at: input.fetchedAt,
+      })
+      .select("id, provider, base_currency, rates, source_timestamp, next_update_at, fetched_at")
+      .single<Row>();
+
+    if (error) this.fail("saveExchangeRateSnapshot", error);
+    return mapExchangeRateSnapshot(data);
+  }
+
+  async getLatestExchangeRateSnapshot(
+    provider: string,
+    baseCurrency: string,
+  ): Promise<StoredExchangeRateSnapshot | null> {
+    const { data, error } = await this.client
+      .from("exchange_rate_snapshots")
+      .select("id, provider, base_currency, rates, source_timestamp, next_update_at, fetched_at")
+      .eq("provider", provider)
+      .eq("base_currency", baseCurrency)
+      .order("source_timestamp", { ascending: false })
+      .limit(1)
+      .maybeSingle<Row>();
+
+    if (error) this.fail("getLatestExchangeRateSnapshot", error);
+    return data ? mapExchangeRateSnapshot(data) : null;
   }
 
   async listTransactions(
@@ -630,12 +916,22 @@ export class SupabaseDataStore implements DataStore {
         provider: input.provider,
         amount_minor: input.amountMinor,
         currency: input.currency,
+        base_amount_minor: input.baseAmountMinor,
+        base_currency: input.baseCurrency,
+        fx_quote_id: input.fxQuoteId,
+        fx_rate: input.fxRate,
+        fx_rate_source: input.fxRateSource,
+        fx_rate_at: input.fxRateAt,
         status: input.status,
         customer_name: input.customerName,
         customer_email: input.customerEmail,
         customer_phone: input.customerPhone,
         description: input.description,
         idempotency_key: input.idempotencyKey,
+        metadata:
+          Object.keys(input.customFieldResponses).length > 0
+            ? { customFields: input.customFieldResponses }
+            : {},
       })
       .select("*")
       .single<Row>();
@@ -703,17 +999,23 @@ export class SupabaseDataStore implements DataStore {
     status: PaymentStatus;
     providerPaymentId: string | null;
     providerStatus: string | null;
+    paymentMethod?: string | null;
   }): Promise<void> {
+    const update: Row = {
+      status: input.status,
+      provider_payment_id: input.providerPaymentId,
+      provider_status: input.providerStatus,
+      verified_at:
+        input.status === "successful" ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    };
+    if (input.paymentMethod !== undefined) {
+      update.payment_method = input.paymentMethod;
+    }
+
     const { error } = await this.client
       .from("payments")
-      .update({
-        status: input.status,
-        provider_payment_id: input.providerPaymentId,
-        provider_status: input.providerStatus,
-        verified_at:
-          input.status === "successful" ? new Date().toISOString() : null,
-        updated_at: new Date().toISOString(),
-      })
+      .update(update)
       .eq("id", input.paymentId);
 
     if (error) this.fail("markPaymentVerified", error);
@@ -1268,10 +1570,14 @@ function mapPaymentLink(row: Row): PaymentLink {
     code: text(row.code),
     title: text(row.title),
     description: nullableText(row.description),
+    imageUrl: nullableText(row.image_url),
     amountMinor: number(row.amount_minor),
     currency: text(row.currency),
     status: mapPaymentLinkStatus(row.status, expiresAt),
     customFields: mapCustomFields(row.custom_fields),
+    collectName: row.collect_name === undefined ? true : Boolean(row.collect_name),
+    collectEmail: row.collect_email === undefined ? true : Boolean(row.collect_email),
+    collectPhone: Boolean(row.collect_phone),
     expiresAt,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
@@ -1305,6 +1611,20 @@ function mapPayout(row: Row): Payout {
   };
 }
 
+function mapCustomFieldResponses(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const responses = (value as Row).customFields;
+  if (!responses || typeof responses !== "object" || Array.isArray(responses)) {
+    return {};
+  }
+
+  const result: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(responses)) {
+    if (typeof entry === "string") result[key] = entry;
+  }
+  return result;
+}
+
 function mapStoredPayment(row: Row): StoredPayment {
   return {
     id: text(row.id),
@@ -1318,6 +1638,17 @@ function mapStoredPayment(row: Row): StoredPayment {
     checkoutUrl: nullableText(row.provider_checkout_url),
     amountMinor: number(row.amount_minor),
     currency: text(row.currency),
+    baseAmountMinor:
+      row.base_amount_minor === null || row.base_amount_minor === undefined
+        ? null
+        : number(row.base_amount_minor),
+    baseCurrency: nullableText(row.base_currency),
+    fxQuoteId: nullableText(row.fx_quote_id),
+    fxRate:
+      row.fx_rate === null || row.fx_rate === undefined ? null : number(row.fx_rate),
+    fxRateSource: nullableText(row.fx_rate_source),
+    fxRateAt: nullableText(row.fx_rate_at),
+    paymentMethod: nullableText(row.payment_method),
     status: mapPaymentStatus(row.status),
     customerName: nullableText(row.customer_name),
     customerEmail: nullableText(row.customer_email),
@@ -1327,5 +1658,45 @@ function mapStoredPayment(row: Row): StoredPayment {
     verifiedAt: nullableText(row.verified_at),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
+  };
+}
+
+function mapFxQuote(row: Row): FxQuoteRecord {
+  return {
+    id: text(row.id),
+    ownerId: text(row.owner_id),
+    paymentLinkId: text(row.payment_link_id),
+    baseCurrency: text(row.base_currency),
+    baseAmountMinor: number(row.base_amount_minor),
+    currency: text(row.quote_currency),
+    rate: number(row.rate),
+    markupBps: number(row.markup_bps),
+    convertedAmountMinor: number(row.converted_amount_minor),
+    source: text(row.source),
+    sourceTimestamp: iso(row.source_timestamp),
+    createdAt: iso(row.created_at),
+    expiresAt: iso(row.expires_at),
+    consumedPaymentId: nullableText(row.consumed_payment_id),
+    paystackMinimumMinor: null,
+  };
+}
+
+function mapExchangeRateSnapshot(row: Row): StoredExchangeRateSnapshot {
+  const rates: Record<string, number> = {};
+  if (row.rates && typeof row.rates === "object" && !Array.isArray(row.rates)) {
+    for (const [currency, value] of Object.entries(row.rates as Row)) {
+      const parsed = number(value);
+      if (parsed > 0) rates[currency] = parsed;
+    }
+  }
+
+  return {
+    id: text(row.id),
+    provider: text(row.provider),
+    baseCurrency: text(row.base_currency),
+    rates,
+    sourceTimestamp: iso(row.source_timestamp),
+    nextUpdateAt: nullableText(row.next_update_at),
+    fetchedAt: iso(row.fetched_at),
   };
 }

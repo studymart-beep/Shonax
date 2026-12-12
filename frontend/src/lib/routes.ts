@@ -13,6 +13,7 @@ export const ROUTES = {
   dashboard: "/dashboard",
   dashboardPaymentLinksNew: "/dashboard/payment-links/new",
   dashboardPaymentLinks: "/dashboard/payment-links",
+  payResult: "/pay/result",
   dashboardTransactions: "/dashboard/transactions",
   dashboardCustomers: "/dashboard/customers",
   dashboardPayouts: "/dashboard/payouts",
@@ -21,6 +22,14 @@ export const ROUTES = {
   dashboardHelp: "/dashboard/help",
   authCallback: "/auth/callback",
 } as const;
+
+export function paymentLinkDetailRoute(id: string): string {
+  return `${ROUTES.dashboardPaymentLinks}/${encodeURIComponent(id)}`;
+}
+
+export function paymentLinkEditRoute(id: string): string {
+  return `${ROUTES.dashboardPaymentLinks}/${encodeURIComponent(id)}/edit`;
+}
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];
 

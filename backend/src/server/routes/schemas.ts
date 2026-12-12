@@ -43,13 +43,29 @@ const paymentLinkFieldSchema = z.object({
   required: z.boolean(),
 });
 
+const imageUrlSchema = z
+  .string()
+  .trim()
+  .max(2_048)
+  .url("must be a valid absolute URL")
+  .refine(
+    (value) => /^https?:\/\//i.test(value),
+    "must use http or https",
+  )
+  .nullable()
+  .optional();
+
 export const paymentLinkCreateSchema = z.object({
   title: z.string().trim().min(1).max(160),
   description: z.string().trim().max(500).nullable().optional(),
+  imageUrl: imageUrlSchema,
   amountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   currency: currencySchema,
   status: z.enum(["active", "disabled"]).default("active"),
   customFields: z.array(paymentLinkFieldSchema).max(10).default([]),
+  collectName: z.boolean().default(true),
+  collectEmail: z.boolean().default(true),
+  collectPhone: z.boolean().default(false),
   expiresAt: z
     .string()
     .datetime({ offset: true })
@@ -65,18 +81,47 @@ export const paymentLinkUpdateSchema = z
   .object({
     title: z.string().trim().min(1).max(160).optional(),
     description: z.string().trim().max(500).nullable().optional(),
+    imageUrl: imageUrlSchema,
     amountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
     currency: currencySchema.optional(),
     status: z.enum(["active", "disabled"]).optional(),
     customFields: z.array(paymentLinkFieldSchema).max(10).optional(),
+    collectName: z.boolean().optional(),
+    collectEmail: z.boolean().optional(),
+    collectPhone: z.boolean().optional(),
     expiresAt: z.string().datetime({ offset: true }).nullable().optional(),
+    confirmHistoricalImpact: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "at least one field is required");
 
 export const checkoutSchema = z.object({
-  name: z.string().trim().min(1).max(120),
+  name: z.string().trim().max(120).optional(),
   email: z.string().trim().email().max(254),
   phone: z.string().trim().max(40).optional(),
+  customFields: z
+    .record(z.string().trim().min(1).max(40), z.string().max(500))
+    .default({}),
+  currency: currencySchema,
+  fxQuoteId: uuidSchema,
+});
+
+export const fxQuoteSchema = z.object({
+  linkCode: z
+    .string()
+    .trim()
+    .min(3)
+    .max(80)
+    .regex(/^[A-Za-z0-9_-]+$/),
+  targetCurrency: currencySchema,
+});
+
+export const paymentReferenceParamsSchema = z.object({
+  reference: z
+    .string()
+    .trim()
+    .min(8)
+    .max(80)
+    .regex(/^[A-Za-z0-9._:-]+$/),
 });
 
 export const reportQuerySchema = z.object({

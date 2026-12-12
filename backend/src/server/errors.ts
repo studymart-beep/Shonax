@@ -14,6 +14,12 @@ export type ErrorCode =
   | "payment_provider_unconfigured"
   | "payment_provider_error"
   | "invalid_webhook_signature"
+  | "currency_unsupported"
+  | "fx_quote_expired"
+  | "fx_quote_invalid"
+  | "fx_rate_stale"
+  | "fx_unavailable"
+  | "amount_below_minimum"
   | "internal_error";
 
 export class ApiError extends Error {

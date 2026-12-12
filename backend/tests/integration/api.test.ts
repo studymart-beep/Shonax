@@ -147,26 +147,38 @@ test("a verified amount mismatch is not recorded as success", async () => {
     providerStatus: string;
   };
   assert.equal(update.status, "failed");
-  assert.equal(update.providerStatus, "amount_or_currency_mismatch");
+  assert.equal(update.providerStatus, "amount_currency_or_reference_mismatch");
   assert.equal(calls.createCommission, undefined);
 });
 
 test("guest checkout fails closed when no provider is configured", async () => {
-  const { app } = createTestContext({ providerConfigured: false });
+  const { app, quotes } = createTestContext({ providerConfigured: false });
+  const quoteId = [...quotes.keys()][0]!;
   const response = await request(app)
     .post("/api/v1/public/payment-links/lnk_test/checkout")
     .set("Idempotency-Key", "checkout-idem-123")
-    .send({ name: "Guest", email: "guest@example.com" });
+    .send({
+      name: "Guest",
+      email: "guest@example.com",
+      currency: "USD",
+      fxQuoteId: quoteId,
+    });
 
   assert.equal(response.status, 503);
   assert.equal(response.body.error.code, "payment_provider_unconfigured");
 });
 
 test("guest checkout requires an idempotency key", async () => {
-  const { app } = createTestContext();
+  const { app, quotes } = createTestContext();
+  const quoteId = [...quotes.keys()][0]!;
   const response = await request(app)
     .post("/api/v1/public/payment-links/lnk_test/checkout")
-    .send({ name: "Guest", email: "guest@example.com" });
+    .send({
+      name: "Guest",
+      email: "guest@example.com",
+      currency: "USD",
+      fxQuoteId: quoteId,
+    });
 
   assert.equal(response.status, 400);
   assert.match(response.body.error.message, /Idempotency-Key/);

@@ -21,6 +21,10 @@ export type VerifiedProviderPayment = {
   providerStatus: string;
   amountMinor: number;
   currency: string;
+  /** Channel returned by the provider, e.g. card, bank_transfer, mobile_money. */
+  paymentMethod?: string | null;
+  /** Provider-side transaction reference when it differs from the lookup key. */
+  providerReference?: string | null;
 };
 
 export type VerifiedWebhookEvent = {

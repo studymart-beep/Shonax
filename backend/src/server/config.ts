@@ -34,11 +34,26 @@ const envSchema = z.object({
   SUPABASE_ANON_KEY: z.string().trim().optional(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().trim().optional(),
 
-  PAYMENT_PROVIDER: z.enum(["none", "stripe"]).default("none"),
+  PAYMENT_PROVIDER: z.enum(["none", "stripe", "paystack"]).default("none"),
   STRIPE_SECRET_KEY: z.string().trim().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().trim().optional(),
   STRIPE_SUCCESS_URL: optionalUrl,
   STRIPE_CANCEL_URL: optionalUrl,
+
+  PAYSTACK_SECRET_KEY: z.string().trim().optional(),
+  PAYSTACK_PUBLIC_KEY: z.string().trim().optional(),
+  PAYSTACK_MODE: z.enum(["test", "live"]).default("test"),
+  PAYSTACK_WEBHOOK_SECRET: z.string().trim().optional(),
+  PAYSTACK_CALLBACK_URL: optionalUrl,
+  PAYSTACK_CANCEL_URL: optionalUrl,
+  PAYSTACK_ENABLED_CURRENCIES: z.string().trim().default("NGN"),
+
+  FX_PROVIDER: z.enum(["open-er-api"]).default("open-er-api"),
+  FX_BASE_URL: optionalUrl,
+  FX_STALE_AFTER_MINUTES: z.coerce.number().int().min(5).max(10_080).default(1_560),
+  FX_CACHE_TTL_MINUTES: z.coerce.number().int().min(1).max(1_440).default(60),
+  FX_QUOTE_TTL_SECONDS: z.coerce.number().int().min(60).max(3_600).default(900),
+  FX_MARKUP_BPS: z.coerce.number().int().min(0).max(1_000).default(0),
 
   PLATFORM_COMMISSION_RATE_BPS: z.coerce
     .number()
@@ -77,12 +92,29 @@ export type AppConfig = {
     configured: boolean;
   };
   payments: {
-    provider: "none" | "stripe";
+    provider: "none" | "stripe" | "paystack";
     stripeSecretKey: string | null;
     stripeWebhookSecret: string | null;
     successUrl: string | null;
     cancelUrl: string | null;
+    paystack: {
+      secretKey: string | null;
+      publicKey: string | null;
+      mode: "test" | "live";
+      webhookSecret: string | null;
+      callbackUrl: string | null;
+      cancelUrl: string | null;
+      enabledCurrencies: string[];
+    };
     configured: boolean;
+  };
+  fx: {
+    provider: "open-er-api";
+    baseUrl: string;
+    staleAfterMinutes: number;
+    cacheTtlMinutes: number;
+    quoteTtlSeconds: number;
+    markupBps: number;
   };
   commissionRateBps: number;
   defaultCurrency: string;
@@ -141,6 +173,25 @@ function parseOrigins(value: string): string[] {
   return [...new Set(origins.map((origin) => new URL(origin).origin))];
 }
 
+function parseCurrencyList(value: string, label: string): string[] {
+  const currencies = value
+    .split(",")
+    .map((currency) => currency.trim().toUpperCase())
+    .filter(Boolean);
+
+  if (currencies.length === 0) {
+    throw new ConfigurationError(`${label} must include at least one currency.`);
+  }
+
+  for (const currency of currencies) {
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      throw new ConfigurationError(`${label} contains an invalid currency: ${currency}`);
+    }
+  }
+
+  return [...new Set(currencies)];
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = envSchema.safeParse(env);
 
@@ -186,12 +237,42 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     );
   }
 
-  if (value.PAYMENT_PROVIDER === "stripe") {
-    if (!value.STRIPE_SECRET_KEY || !value.STRIPE_WEBHOOK_SECRET) {
-      // The API can still start and report payments as unconfigured. The
-      // provider adapter will fail closed until both values are supplied.
+  const paystackEnabledCurrencies = parseCurrencyList(
+    value.PAYSTACK_ENABLED_CURRENCIES,
+    "PAYSTACK_ENABLED_CURRENCIES",
+  );
+
+  if (value.PAYMENT_PROVIDER === "paystack" && value.PAYSTACK_SECRET_KEY) {
+    if (value.PAYSTACK_MODE === "test" && value.PAYSTACK_SECRET_KEY.startsWith("sk_live_")) {
+      throw new ConfigurationError(
+        "PAYSTACK_MODE=test cannot be used with a live Paystack secret key.",
+      );
+    }
+    if (value.PAYSTACK_MODE === "live" && value.PAYSTACK_SECRET_KEY.startsWith("sk_test_")) {
+      throw new ConfigurationError(
+        "PAYSTACK_MODE=live requires a live Paystack secret key.",
+      );
     }
   }
+
+  if (
+    value.PAYSTACK_WEBHOOK_SECRET &&
+    !value.PAYSTACK_WEBHOOK_SECRET.startsWith("whsec_")
+  ) {
+    throw new ConfigurationError(
+      "PAYSTACK_WEBHOOK_SECRET must be the webhook signing secret that starts with whsec_.",
+    );
+  }
+
+  const paymentProviderConfigured =
+    value.PAYMENT_PROVIDER === "stripe"
+      ? Boolean(value.STRIPE_SECRET_KEY && value.STRIPE_WEBHOOK_SECRET)
+      : value.PAYMENT_PROVIDER === "paystack"
+        ? Boolean(
+            value.PAYSTACK_SECRET_KEY &&
+              (value.PAYSTACK_WEBHOOK_SECRET || value.PAYSTACK_SECRET_KEY),
+          )
+        : false;
 
   return {
     env: value.NODE_ENV,
@@ -215,11 +296,32 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       provider: value.PAYMENT_PROVIDER,
       stripeSecretKey: value.STRIPE_SECRET_KEY ?? null,
       stripeWebhookSecret: value.STRIPE_WEBHOOK_SECRET ?? null,
-      successUrl: value.STRIPE_SUCCESS_URL ?? null,
-      cancelUrl: value.STRIPE_CANCEL_URL ?? null,
-      configured:
-        value.PAYMENT_PROVIDER === "stripe" &&
-        Boolean(value.STRIPE_SECRET_KEY && value.STRIPE_WEBHOOK_SECRET),
+      successUrl:
+        value.PAYMENT_PROVIDER === "paystack"
+          ? value.PAYSTACK_CALLBACK_URL ?? null
+          : value.STRIPE_SUCCESS_URL ?? null,
+      cancelUrl:
+        value.PAYMENT_PROVIDER === "paystack"
+          ? value.PAYSTACK_CANCEL_URL ?? value.PAYSTACK_CALLBACK_URL ?? null
+          : value.STRIPE_CANCEL_URL ?? null,
+      paystack: {
+        secretKey: value.PAYSTACK_SECRET_KEY ?? null,
+        publicKey: value.PAYSTACK_PUBLIC_KEY ?? null,
+        mode: value.PAYSTACK_MODE,
+        webhookSecret: value.PAYSTACK_WEBHOOK_SECRET ?? null,
+        callbackUrl: value.PAYSTACK_CALLBACK_URL ?? null,
+        cancelUrl: value.PAYSTACK_CANCEL_URL ?? null,
+        enabledCurrencies: paystackEnabledCurrencies,
+      },
+      configured: paymentProviderConfigured,
+    },
+    fx: {
+      provider: value.FX_PROVIDER,
+      baseUrl: value.FX_BASE_URL ?? "https://open.er-api.com/v6",
+      staleAfterMinutes: value.FX_STALE_AFTER_MINUTES,
+      cacheTtlMinutes: value.FX_CACHE_TTL_MINUTES,
+      quoteTtlSeconds: value.FX_QUOTE_TTL_SECONDS,
+      markupBps: value.FX_MARKUP_BPS,
     },
     commissionRateBps: value.PLATFORM_COMMISSION_RATE_BPS,
     defaultCurrency: value.DEFAULT_CURRENCY,
@@ -237,6 +339,8 @@ export function describeConfig(config: AppConfig) {
     databaseConfigured: config.supabase.configured,
     paymentProvider: config.payments.provider,
     paymentProviderConfigured: config.payments.configured,
+    paystackMode: config.payments.paystack.mode,
+    fxProvider: config.fx.provider,
     apiDocsEnabled: config.apiDocsEnabled,
     corsOriginCount: config.corsOrigins.length,
   };

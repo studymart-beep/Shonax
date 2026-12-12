@@ -24,7 +24,12 @@ is deployed once.
 ### Customer frontend
 - Public site, Supabase signup/login/verification/password recovery
 - Dashboard, payment links, transactions, customers, payouts, reports
-- Guest payment pages at `/pay/[linkCode]`
+- Payment-link list with search, status filter, pagination, copyable URLs,
+  per-link stats and currency-separated collected totals
+- Payment-link detail (`/dashboard/payment-links/[id]`) with payments and audit
+  trail, plus a full edit form and disable action
+- Guest payment pages at `/pay/[linkCode]` with Paystack currency selection,
+  a live server-locked FX quote, and `/pay/result?reference=...` verification
 - Server-side calls to the shared API with the signed-in Supabase access token
 - Honest empty/unavailable states; no fabricated financial data
 
@@ -39,8 +44,11 @@ is deployed once.
 - Express 5 API under `/api/v1`
 - Supabase Auth token verification and server-controlled roles
 - Owner-scoped data access, admin APIs, payment provider adapter, webhooks
-- Migrations for payment links, payments, customers, payouts, commissions,
-  refunds, disputes, provider events, audit logs, and settings
+- Paystack checkout plus server-locked FX quotes and a provider-neutral rate
+  adapter (`open.er-api.com` daily reference rates)
+- Migrations for payment links, payments, FX quotes, rate snapshots, customers,
+  payouts, commissions, refunds, disputes, provider events, audit logs, and
+  settings
 - Health checks, API docs, validation, CORS, rate limiting, security headers,
   structured logging, and graceful shutdown
 
@@ -57,6 +65,13 @@ variables, migrations, security rules, provider setup, and Render deployment.
 - Service-role and provider secrets live only on the backend deployment.
 - Amounts are integer minor currency units. No fake totals or demo records.
 - Financial state fails closed when Supabase or a payment provider is missing.
+- Exchange rates are daily reference rates, not live interbank quotes. Quotes
+  are locked server-side for a short window, and stale rates cannot back a new
+  quote. Unsupported Paystack currencies fail instead of charging silently in
+  another currency.
+- Paystack starts in `test` mode. Live mode is not enabled by this repository
+  and must not be switched on until a real test transaction and a verified
+  webhook both succeed.
 
 ## Local development
 
@@ -122,6 +137,12 @@ Customer app Vercel environment variables (Production and Preview):
 | `SHONAX_API_URL` | `https://shonax.onrender.com` |
 | `NEXT_PUBLIC_API_URL` | `https://shonax.onrender.com` |
 | `NEXT_PUBLIC_SITE_URL` | `https://shonax.vercel.app` |
+
+Backend payment/FX variables (`PAYMENT_PROVIDER=paystack`, `PAYSTACK_MODE`,
+`PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRET`, `PAYSTACK_ENABLED_CURRENCIES`,
+`FX_*`) are documented in [`backend/.env.example`](backend/.env.example) and
+[`backend/README.md`](backend/README.md). Register the Paystack webhook at
+`https://<backend-host>/api/v1/webhooks/payments/paystack`.
 
 The backend URL is configured through environment variables, not hardcoded in
 either app. Changing `NEXT_PUBLIC_API_URL` requires a new build/deployment; the

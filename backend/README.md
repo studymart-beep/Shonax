@@ -35,8 +35,10 @@ The API is exposed under `/api/v1`. Success responses use
 - `GET /docs`, `GET /openapi.json` — API documentation (disable with `ENABLE_API_DOCS=false`)
 - `/auth/me`, `/account/profile`, `/account/settings`
 - `/dashboard`, `/dashboard/summary`, `/dashboard/analytics`
-- `/payment-links` and `/payment-links/:id`
-- `/public/payment-links/:code` and `/public/payment-links/:code/checkout`
+- `/payment-links`, `/payment-links/:id`, plus `/:id/stats`, `/:id/payments`, `/:id/audit`
+- `/public/currencies`, `/public/fx/quotes`
+- `/public/payment-links/:code`, `/public/payment-links/:code/checkout`
+- `/public/payments/:reference`, `/public/payments/:reference/verify`
 - `/transactions`, `/customers`, `/payouts`
 - `/reports/summary`, `/reports/export.csv`
 - `/webhooks/payments/:provider`
@@ -60,7 +62,15 @@ The API is exposed under `/api/v1`. Success responses use
   verified webhook signature. Browser redirects and request bodies cannot mark a
   payment successful.
 - Provider events are deduplicated by `(provider, provider_event_id)`.
-- Webhook signatures are checked over the raw request body.
+- Webhook signatures are checked over the raw request body. Paystack accepts both
+  the newer `Paystack-Signature` header (HMAC-SHA512 over `${t}.${rawBody}` with
+  the `whsec_` secret and a ±300 second window) and the legacy
+  `x-paystack-signature` header (HMAC-SHA512 of the raw body with the secret
+  key). A present-but-invalid modern signature never falls back to the legacy one.
+- Provider verification compares amount, currency and reference. A mismatch is
+  recorded as `failed`, never `successful`.
+- FX quotes are created and consumed server-side. The browser cannot choose the
+  final amount or currency; checkout validates the quote against the current link.
 - Payments fail closed with `503 payment_provider_unconfigured` when no provider
   is configured.
 
@@ -71,6 +81,7 @@ Apply these in order to the Supabase project:
 1. `supabase/migrations/20261211000000_create_user_profiles.sql` (existing)
 2. `supabase/migrations/20261212000000_create_platform_foundation.sql`
 3. `supabase/migrations/20261212000100_create_payment_platform.sql`
+4. `supabase/migrations/20261212000200_paystack_fx_and_links.sql`
 
 Using Supabase CLI:
 
@@ -86,6 +97,11 @@ The payment migration creates owner-scoped RLS, read-only client access, trusted
 role storage, audit logs, payment/customer/payout/commission/refund/dispute
 tables, updated-at triggers, customer aggregate triggers, and server-only
 aggregate RPCs. Browser clients cannot write financial state.
+
+The Paystack/FX migration adds `payment_links.image_url`, customer-collection
+flags, `fx_quotes`, `exchange_rate_snapshots`, and payment FX/base-currency
+columns. It preserves existing rows (existing payments behave as same-currency
+charges) and keeps all FX tables server-only.
 
 ### Provision an admin manually
 
@@ -144,11 +160,23 @@ Set these environment variables in Render (never commit them):
 | `SUPABASE_URL` | Yes | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-only secret |
 | `SUPABASE_ANON_KEY` | Optional | Token checks use the service-role client |
-| `PAYMENT_PROVIDER` | No | `none` or `stripe`; defaults to `none` |
+| `PAYMENT_PROVIDER` | No | `none`, `stripe` or `paystack`; defaults to `none` |
 | `STRIPE_SECRET_KEY` | Stripe only | Server-only |
 | `STRIPE_WEBHOOK_SECRET` | Stripe only | Verifies webhook signatures |
 | `STRIPE_SUCCESS_URL` | Stripe only | Absolute customer return URL |
 | `STRIPE_CANCEL_URL` | Stripe only | Absolute cancel URL |
+| `PAYSTACK_MODE` | Paystack | `test` (default) or `live`; must match the key prefix |
+| `PAYSTACK_SECRET_KEY` | Paystack | Server-only; required for checkout |
+| `PAYSTACK_WEBHOOK_SECRET` | Paystack | `whsec_...` signing secret |
+| `PAYSTACK_CALLBACK_URL` | Paystack | Absolute buyer return URL |
+| `PAYSTACK_CANCEL_URL` | Paystack | Optional cancel URL |
+| `PAYSTACK_ENABLED_CURRENCIES` | Paystack | Comma-separated currencies approved on the merchant account, e.g. `NGN` |
+| `FX_PROVIDER` | No | Only `open-er-api` |
+| `FX_BASE_URL` | No | Defaults to `https://open.er-api.com/v6` |
+| `FX_STALE_AFTER_MINUTES` | No | Default `1560` |
+| `FX_CACHE_TTL_MINUTES` | No | Default `60` |
+| `FX_QUOTE_TTL_SECONDS` | No | Default `900` |
+| `FX_MARKUP_BPS` | No | Default `0` (no conversion margin) |
 | `PLATFORM_COMMISSION_RATE_BPS` | No | Basis points, default `0` |
 | `DEFAULT_CURRENCY` | No | Default `USD` |
 | `DEFAULT_TIMEZONE` | No | Default `UTC` |
@@ -156,15 +184,38 @@ Set these environment variables in Render (never commit them):
 | `ENABLE_API_DOCS` | No | Default `true` |
 | `LOG_LEVEL` | No | Default `info` |
 
-If `PAYMENT_PROVIDER=stripe`, also register the Stripe webhook endpoint:
+If `PAYMENT_PROVIDER=stripe`, register the Stripe webhook endpoint:
 
 ```text
 https://<render-service-host>/api/v1/webhooks/payments/stripe
 ```
 
-Use the same signing secret as `STRIPE_WEBHOOK_SECRET`. Without a configured
-provider, payment links can still be created and viewed, but checkout, refunds,
-and webhooks fail closed.
+If `PAYMENT_PROVIDER=paystack`, register the Paystack webhook endpoint:
+
+```text
+https://<render-service-host>/api/v1/webhooks/payments/paystack
+```
+
+Use the same signing secret as `PAYSTACK_WEBHOOK_SECRET` (or the secret key for
+the legacy header). Without a configured provider, payment links can still be
+created and viewed, but checkout, refunds, and webhooks fail closed.
+
+## Paystack and FX notes
+
+- Start with `PAYSTACK_MODE=test`. Do not switch to live until a real test
+  transaction and a verified test webhook have both succeeded.
+- Paystack enables currencies per merchant account. Only list approved
+  currencies in `PAYSTACK_ENABLED_CURRENCIES`; the API returns
+  `currency_unsupported` rather than silently charging another currency.
+- Each currency keeps its own Paystack minimum. The API returns
+  `amount_below_minimum` with the required minor-unit amount.
+- Exchange rates come from Open ER-API (`open.er-api.com`), a USD-based daily
+  reference feed with no API key. It is not live interbank data. The catalog
+  exposes `sourceTimestamp`, `nextUpdateAt` and `stale`, and stale rates cannot
+  back a new quote.
+- Quotes are locked server-side for `FX_QUOTE_TTL_SECONDS`; checkout validates
+  that the link amount/currency still match and that the quote is unexpired.
+  The default FX margin is zero.
 
 ## Frontend integration
 

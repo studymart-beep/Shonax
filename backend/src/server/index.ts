@@ -6,6 +6,8 @@ import { ConfigurationError, loadConfig } from "./config.js";
 import { SupabaseDataStore } from "./data/supabase-store.js";
 import { createLogger } from "./logger.js";
 import { createPaymentProvider } from "./payments/provider-factory.js";
+import { OpenErApiRateProvider } from "./payments/currency-provider.js";
+import { CurrencyService } from "./payments/currency-service.js";
 import { PaymentService } from "./payments/payment-service.js";
 import { DataStoreSettlementService } from "./payments/settlement.js";
 
@@ -23,6 +25,12 @@ function bootstrap(): AppServices {
   const paymentService = store
     ? new PaymentService(config, store, provider, logger)
     : null;
+  const currencyService = new CurrencyService(
+    config,
+    new OpenErApiRateProvider(config.fx.baseUrl, logger),
+    store,
+    logger,
+  );
   const settlementService = store ? new DataStoreSettlementService(store) : null;
 
   return {
@@ -32,6 +40,7 @@ function bootstrap(): AppServices {
     store,
     provider,
     paymentService,
+    currencyService,
     settlementService,
   };
 }

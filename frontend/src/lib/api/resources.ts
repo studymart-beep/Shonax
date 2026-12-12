@@ -1,11 +1,18 @@
 import type {
   AccountProfile,
   AccountSettings,
+  CurrencyCatalog,
   Customer,
   DashboardOverview,
+  LinkPayment,
   PaymentLink,
+  PaymentLinkAuditEntry,
+  PaymentLinkField,
+  PaymentLinkStats,
+  PaymentLinkWithStats,
   Payout,
   PublicPaymentLink,
+  PublicPaymentStatus,
   ReportSummary,
   Transaction,
 } from "@shonax/backend/contracts";
@@ -14,6 +21,24 @@ import {
   serverPublicApiFetch,
   type ApiResult,
 } from "./client";
+
+export type PaymentLinkInput = {
+  title: string;
+  description: string | null;
+  imageUrl?: string | null;
+  amountMinor: number;
+  currency: string;
+  status?: "active" | "disabled";
+  customFields?: PaymentLinkField[];
+  collectName?: boolean;
+  collectEmail?: boolean;
+  collectPhone?: boolean;
+  expiresAt?: string | null;
+};
+
+export type PaymentLinkUpdateInput = Partial<PaymentLinkInput> & {
+  confirmHistoricalImpact?: boolean;
+};
 
 function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
@@ -25,24 +50,74 @@ function query(params: Record<string, string | number | undefined>): string {
 }
 
 export function listPaymentLinks(
-  options: { limit?: number; offset?: number; status?: string } = {},
-): Promise<ApiResult<PaymentLink[]>> {
+  options: {
+    limit?: number;
+    offset?: number;
+    status?: string;
+    search?: string;
+    from?: string;
+    to?: string;
+  } = {},
+): Promise<ApiResult<PaymentLinkWithStats[]>> {
   return serverApiFetch(
     `/api/v1/payment-links${query({
       limit: options.limit ?? 50,
+      offset: options.offset ?? 0,
+      status: options.status,
+      search: options.search,
+      from: options.from,
+      to: options.to,
+    })}`,
+  );
+}
+
+export function getPaymentLink(id: string): Promise<ApiResult<PaymentLink>> {
+  return serverApiFetch(`/api/v1/payment-links/${encodeURIComponent(id)}`);
+}
+
+export function getPaymentLinkStats(
+  id: string,
+): Promise<ApiResult<PaymentLinkStats & { status: string; expiresAt: string | null }>> {
+  return serverApiFetch(
+    `/api/v1/payment-links/${encodeURIComponent(id)}/stats`,
+  );
+}
+
+export function listPaymentLinkPayments(
+  id: string,
+  options: { limit?: number; offset?: number; status?: string } = {},
+): Promise<ApiResult<LinkPayment[]>> {
+  return serverApiFetch(
+    `/api/v1/payment-links/${encodeURIComponent(id)}/payments${query({
+      limit: options.limit ?? 25,
       offset: options.offset ?? 0,
       status: options.status,
     })}`,
   );
 }
 
-export function createPaymentLink(body: {
-  title: string;
-  description: string | null;
-  amountMinor: number;
-  currency: string;
-}): Promise<ApiResult<PaymentLink>> {
+export function getPaymentLinkAudit(
+  id: string,
+): Promise<ApiResult<PaymentLinkAuditEntry[]>> {
+  return serverApiFetch(
+    `/api/v1/payment-links/${encodeURIComponent(id)}/audit`,
+  );
+}
+
+export function createPaymentLink(
+  body: PaymentLinkInput,
+): Promise<ApiResult<PaymentLink>> {
   return serverApiFetch("/api/v1/payment-links", { method: "POST", body });
+}
+
+export function updatePaymentLink(
+  id: string,
+  body: PaymentLinkUpdateInput,
+): Promise<ApiResult<PaymentLink>> {
+  return serverApiFetch(`/api/v1/payment-links/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body,
+  });
 }
 
 export async function disablePaymentLink(id: string): Promise<ApiResult<{ id: string }>> {
@@ -56,6 +131,27 @@ export function getPublicPaymentLink(
 ): Promise<ApiResult<PublicPaymentLink>> {
   return serverPublicApiFetch(
     `/api/v1/public/payment-links/${encodeURIComponent(code)}`,
+  );
+}
+
+export function getPublicCurrencyCatalog(): Promise<ApiResult<CurrencyCatalog>> {
+  return serverPublicApiFetch("/api/v1/public/currencies");
+}
+
+export function getPublicPaymentStatus(
+  reference: string,
+): Promise<ApiResult<PublicPaymentStatus>> {
+  return serverPublicApiFetch(
+    `/api/v1/public/payments/${encodeURIComponent(reference)}`,
+  );
+}
+
+export function verifyPublicPayment(
+  reference: string,
+): Promise<ApiResult<PublicPaymentStatus>> {
+  return serverPublicApiFetch(
+    `/api/v1/public/payments/${encodeURIComponent(reference)}/verify`,
+    { method: "POST", body: {} },
   );
 }
 

@@ -16,6 +16,7 @@ import { requestId } from "./middleware/request-id.js";
 import { securityHeaders } from "./middleware/security.js";
 import type { AuthService } from "./auth/auth-service.js";
 import type { PaymentProvider } from "./payments/provider.js";
+import type { CurrencyService } from "./payments/currency-service.js";
 import { PaymentService } from "./payments/payment-service.js";
 import { DataStoreSettlementService } from "./payments/settlement.js";
 import { sendError } from "./response.js";
@@ -28,6 +29,7 @@ export type AppServices = {
   store: DataStore | null;
   provider: PaymentProvider;
   paymentService: PaymentService | null;
+  currencyService: CurrencyService | null;
   settlementService: DataStoreSettlementService | null;
 };
 
@@ -142,6 +144,15 @@ export function requirePaymentService(services: AppServices): PaymentService {
     );
   }
   return services.paymentService;
+}
+
+export function requireCurrencyService(services: AppServices): CurrencyService {
+  if (!services.currencyService) {
+    throw ApiError.unavailable(
+      "Currency conversion is not configured on this backend deployment.",
+    );
+  }
+  return services.currencyService;
 }
 
 export function requireAuthUser(req: Request) {

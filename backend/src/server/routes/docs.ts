@@ -50,13 +50,46 @@ function buildOpenApi(services: AppServices) {
       patch: op(["Payment links"], "Update one owned payment link"),
       delete: op(["Payment links"], "Disable one owned payment link"),
     },
+    "/payment-links/{id}/stats": {
+      get: op(["Payment links"], "Per-link counts and collected totals by currency"),
+    },
+    "/payment-links/{id}/payments": {
+      get: op(["Payment links"], "Payments belonging to one owned link"),
+    },
+    "/payment-links/{id}/audit": {
+      get: op(["Payment links"], "Audit trail for one owned link"),
+    },
+    "/public/currencies": {
+      get: op(
+        ["Public"],
+        "Supported currencies, reference rates and Paystack availability",
+        false,
+      ),
+    },
+    "/public/fx/quotes": {
+      post: op(
+        ["Public"],
+        "Create a server-locked FX quote for a payment link",
+        false,
+      ),
+    },
     "/public/payment-links/{code}": {
       get: op(["Public"], "Look up an active payment link without an account", false),
     },
     "/public/payment-links/{code}/checkout": {
       post: op(
         ["Public"],
-        "Initialize guest checkout (requires Idempotency-Key header)",
+        "Initialize guest checkout from a locked FX quote (requires Idempotency-Key header)",
+        false,
+      ),
+    },
+    "/public/payments/{reference}": {
+      get: op(["Public"], "Read public status for one payment reference", false),
+    },
+    "/public/payments/{reference}/verify": {
+      post: op(
+        ["Public"],
+        "Re-verify a payment with the provider before showing a result",
         false,
       ),
     },

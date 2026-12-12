@@ -222,6 +222,8 @@ export class StripePaymentProvider implements PaymentProvider {
         providerStatus: String(session.payment_status ?? session.status ?? "unknown"),
         amountMinor: Number(session.amount_total ?? 0),
         currency: String(session.currency ?? "").toUpperCase(),
+        paymentMethod: null,
+        providerReference: typeof session.id === "string" ? session.id : null,
       };
     }
 
@@ -234,6 +236,8 @@ export class StripePaymentProvider implements PaymentProvider {
       providerStatus: String(intent.status ?? "unknown"),
       amountMinor: Number(intent.amount_received ?? intent.amount ?? 0),
       currency: String(intent.currency ?? "").toUpperCase(),
+      paymentMethod: null,
+      providerReference: providerPaymentId,
     };
   }
 

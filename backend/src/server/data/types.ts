@@ -9,9 +9,13 @@ import type {
   Customer,
   DashboardOverview,
   Dispute,
+  FxQuote,
+  LinkPayment,
   Pagination,
   PaymentLink,
+  PaymentLinkAuditEntry,
   PaymentLinkField,
+  PaymentLinkStats,
   PaymentStatus,
   Payout,
   PlatformSettings,
@@ -41,9 +45,13 @@ export type PaymentLinkInput = {
   code: string;
   title: string;
   description: string | null;
+  imageUrl: string | null;
   amountMinor: number;
   currency: string;
   customFields: PaymentLinkField[];
+  collectName: boolean;
+  collectEmail: boolean;
+  collectPhone: boolean;
   expiresAt: string | null;
   status: "active" | "disabled";
 };
@@ -62,6 +70,13 @@ export type StoredPayment = {
   checkoutUrl: string | null;
   amountMinor: number;
   currency: string;
+  baseAmountMinor: number | null;
+  baseCurrency: string | null;
+  fxQuoteId: string | null;
+  fxRate: number | null;
+  fxRateSource: string | null;
+  fxRateAt: string | null;
+  paymentMethod: string | null;
   status: PaymentStatus;
   customerName: string | null;
   customerEmail: string | null;
@@ -81,12 +96,52 @@ export type CreatePaymentInput = {
   provider: string;
   amountMinor: number;
   currency: string;
+  baseAmountMinor: number | null;
+  baseCurrency: string | null;
+  fxQuoteId: string | null;
+  fxRate: number | null;
+  fxRateSource: string | null;
+  fxRateAt: string | null;
   status: PaymentStatus;
   customerName: string | null;
   customerEmail: string | null;
   customerPhone: string | null;
   description: string;
   idempotencyKey: string | null;
+  customFieldResponses: Record<string, string>;
+};
+
+export type FxQuoteRecord = FxQuote & {
+  ownerId: string;
+  consumedPaymentId: string | null;
+  markupBps: number;
+};
+
+export type CreateFxQuoteInput = {
+  ownerId: string;
+  paymentLinkId: string;
+  baseCurrency: string;
+  baseAmountMinor: number;
+  quoteCurrency: string;
+  rate: number;
+  markupBps: number;
+  convertedAmountMinor: number;
+  source: string;
+  sourceTimestamp: string;
+  expiresAt: string;
+};
+
+export type ExchangeRateSnapshotInput = {
+  provider: string;
+  baseCurrency: string;
+  rates: Record<string, number>;
+  sourceTimestamp: string;
+  nextUpdateAt: string | null;
+  fetchedAt: string;
+};
+
+export type StoredExchangeRateSnapshot = ExchangeRateSnapshotInput & {
+  id: string;
 };
 
 export type ProviderEventInput = {
@@ -164,6 +219,34 @@ export interface DataStore {
   deletePaymentLink(ownerId: string, id: string): Promise<boolean>;
   getPublicPaymentLink(code: string): Promise<PublicPaymentLinkRecord | null>;
 
+  getPaymentLinkStats(ownerId: string, id: string): Promise<PaymentLinkStats | null>;
+  listPaymentLinkStats(
+    ownerId: string,
+    linkIds: string[],
+  ): Promise<Record<string, PaymentLinkStats>>;
+  listPaymentLinkPayments(
+    ownerId: string,
+    linkId: string,
+    options: ListOptions,
+  ): Promise<ListResult<LinkPayment>>;
+  listPaymentLinkAudit(
+    ownerId: string,
+    linkId: string,
+    limit: number,
+  ): Promise<PaymentLinkAuditEntry[]>;
+
+  createFxQuote(input: CreateFxQuoteInput): Promise<FxQuoteRecord>;
+  getFxQuote(id: string): Promise<FxQuoteRecord | null>;
+  /** Atomically consume a quote. Returns false when another payment won the race. */
+  consumeFxQuote(id: string, paymentId: string): Promise<boolean>;
+  saveExchangeRateSnapshot(
+    input: ExchangeRateSnapshotInput,
+  ): Promise<StoredExchangeRateSnapshot>;
+  getLatestExchangeRateSnapshot(
+    provider: string,
+    baseCurrency: string,
+  ): Promise<StoredExchangeRateSnapshot | null>;
+
   listTransactions(
     ownerId: string,
     options: ListOptions,
@@ -186,6 +269,7 @@ export interface DataStore {
     status: PaymentStatus;
     providerPaymentId: string | null;
     providerStatus: string | null;
+    paymentMethod?: string | null;
   }): Promise<void>;
   setPaymentCheckout(input: {
     paymentId: string;

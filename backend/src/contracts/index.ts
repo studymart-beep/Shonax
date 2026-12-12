@@ -106,19 +106,138 @@ export type PaymentLink = {
   code: string;
   title: string;
   description: string | null;
+  imageUrl: string | null;
   amountMinor: number;
   currency: string;
   status: PaymentLinkStatus;
   customFields: PaymentLinkField[];
+  collectName: boolean;
+  collectEmail: boolean;
+  collectPhone: boolean;
   expiresAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
 
-export type PublicPaymentLink = PaymentLink & {
+export type PublicPaymentLink = {
+  code: string;
+  title: string;
+  description: string | null;
+  imageUrl: string | null;
+  amountMinor: number;
+  currency: string;
+  status: PaymentLinkStatus;
+  customFields: PaymentLinkField[];
+  collectName: boolean;
+  collectEmail: boolean;
+  collectPhone: boolean;
+  expiresAt: string | null;
   businessName: string;
   checkoutAvailable: boolean;
   providerConfigured: boolean;
+};
+
+export type CurrencyTotal = {
+  currency: string;
+  amountMinor: number;
+  count: number;
+};
+
+export type PaymentLinkStats = {
+  paymentLinkId: string;
+  successfulPayments: number;
+  pendingPayments: number;
+  failedPayments: number;
+  collected: CurrencyTotal[];
+  lastPaymentAt: string | null;
+};
+
+export type PaymentLinkWithStats = PaymentLink & {
+  stats: PaymentLinkStats;
+};
+
+export type LinkPayment = {
+  id: string;
+  reference: string;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  amountMinor: number;
+  currency: string;
+  baseAmountMinor: number | null;
+  baseCurrency: string | null;
+  status: PaymentStatus;
+  paymentMethod: string | null;
+  customFields: Record<string, string>;
+  createdAt: string;
+  verifiedAt: string | null;
+};
+
+export type PaymentLinkAuditEntry = {
+  id: string;
+  action: string;
+  actorId: string | null;
+  actorRole: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+};
+
+export type SupportedCurrency = {
+  code: string;
+  name: string;
+  symbol: string;
+  minorUnit: number;
+  paystackEnabled: boolean;
+  paystackMinimumMinor: number | null;
+};
+
+export type ExchangeRateSnapshot = {
+  baseCurrency: string;
+  rates: Record<string, number>;
+  source: string;
+  sourceTimestamp: string;
+  fetchedAt: string;
+  nextUpdateAt: string | null;
+  stale: boolean;
+  staleAfterMinutes: number;
+};
+
+export type CurrencyCatalog = ExchangeRateSnapshot & {
+  currencies: SupportedCurrency[];
+  defaultCurrency: string;
+  quoteTtlSeconds: number;
+  markupBps: number;
+  note: string;
+};
+
+export type FxQuote = {
+  id: string;
+  paymentLinkId: string;
+  baseCurrency: string;
+  baseAmountMinor: number;
+  currency: string;
+  rate: number;
+  markupBps: number;
+  convertedAmountMinor: number;
+  source: string;
+  sourceTimestamp: string;
+  createdAt: string;
+  expiresAt: string;
+  paystackMinimumMinor: number | null;
+};
+
+export type PublicPaymentStatus = {
+  reference: string;
+  status: PaymentStatus;
+  paymentLinkCode: string | null;
+  paymentLinkTitle: string | null;
+  amountMinor: number;
+  currency: string;
+  baseAmountMinor: number | null;
+  baseCurrency: string | null;
+  paymentMethod: string | null;
+  createdAt: string;
+  verifiedAt: string | null;
 };
 
 export type Customer = {
@@ -169,6 +288,14 @@ export type CheckoutInitialization = {
   provider: string;
   checkoutUrl: string | null;
   providerConfigured: boolean;
+  amountMinor: number;
+  currency: string;
+  baseAmountMinor: number;
+  baseCurrency: string;
+  fxQuoteId: string;
+  rate: number;
+  rateSource: string;
+  rateTimestamp: string;
   message: string;
 };
 
