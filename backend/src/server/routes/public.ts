@@ -3,19 +3,31 @@ import { z } from "zod";
 import type { PublicPaymentLink } from "../../contracts/index.js";
 import type { AppServices } from "../app.js";
 import {
+  requireCheckoutStorage,
   requireCurrencyService,
   requirePaymentService,
   requireStore,
 } from "../app.js";
 import type { PublicPaymentLinkRecord } from "../data/types.js";
 import { ApiError } from "../errors.js";
-import { publicRateLimiter } from "../middleware/rate-limit.js";
+import { createHash } from "node:crypto";
+import { publicRateLimiter, uploadRateLimiter } from "../middleware/rate-limit.js";
+import {
+  allowedTypesForField,
+  buildCheckoutStoragePath,
+  isSupportedUploadMimeType,
+  maxBytesForField,
+  sanitizeOriginalFileName,
+  validateUploadContent,
+} from "../uploads/file-validation.js";
 import { parseBody, parseParams, parseQuery } from "../middleware/validate.js";
 import { sendData } from "../response.js";
 import {
   checkoutSchema,
   fxQuoteSchema,
   paymentReferenceParamsSchema,
+  uploadAuthorizationSchema,
+  uploadCompleteParamsSchema,
 } from "./schemas.js";
 
 const codeParamsSchema = z.object({
@@ -94,6 +106,128 @@ export function publicRouter(services: AppServices, _authenticate: RequestHandle
     });
   });
 
+
+  router.post(
+    "/payment-links/:code/uploads",
+    uploadRateLimiter(services.config),
+    async (req, res) => {
+      const store = requireStore(services);
+      const storage = requireCheckoutStorage(services);
+      const { code } = parseParams(req, codeParamsSchema);
+      const body = parseBody(req, uploadAuthorizationSchema);
+      const record = await store.getPublicPaymentLink(code);
+      if (!record) throw ApiError.notFound("This payment link is unavailable.");
+      const { link, ownerId } = record;
+      if (link.status !== "active" || isExpired(link.expiresAt)) {
+        throw ApiError.conflict("This payment link is not accepting payments.");
+      }
+      const field = link.customFields.find((entry) => entry.id === body.fieldId);
+      if (!field || field.type !== "file") {
+        throw ApiError.badRequest("This upload field does not belong to this payment link.");
+      }
+      if (!isSupportedUploadMimeType(body.contentType)) {
+        throw new ApiError(400, "file_type_not_allowed", "Only PDF files are supported.");
+      }
+      const allowed = allowedTypesForField(field, services.config.uploads.allowedMimeTypes);
+      if (!allowed.includes(body.contentType)) {
+        throw new ApiError(400, "file_type_not_allowed", "This file type is not accepted for this field.");
+      }
+      const maxBytes = maxBytesForField(field, services.config.uploads.maxFileSizeMb);
+      if (body.sizeBytes > maxBytes) {
+        throw new ApiError(413, "file_too_large", `The file is larger than the ${Math.max(1, Math.floor(maxBytes / (1024 * 1024)))} MB limit for this field.`);
+      }
+      const storagePath = buildCheckoutStoragePath({
+        ownerId,
+        paymentLinkId: link.id,
+        mime: body.contentType,
+      });
+      const expiresAt = new Date(Date.now() + services.config.uploads.retentionHours * 3_600_000).toISOString();
+      const upload = await store.createCheckoutUpload({
+        ownerId,
+        paymentLinkId: link.id,
+        fieldId: field.id,
+        storagePath,
+        originalName: sanitizeOriginalFileName(body.fileName),
+        contentType: body.contentType,
+        sizeBytes: body.sizeBytes,
+        expiresAt,
+      });
+      const signed = await storage.createSignedUpload(storagePath);
+      res.setHeader("Cache-Control", "no-store");
+      sendData(res, {
+        uploadId: upload.id,
+        bucket: signed.bucket,
+        path: signed.path,
+        token: signed.token,
+        uploadUrl: signed.uploadUrl,
+        expiresAt: upload.expiresAt,
+      }, 201);
+    },
+  );
+
+  router.post(
+    "/payment-links/:code/uploads/:uploadId/complete",
+    uploadRateLimiter(services.config),
+    async (req, res) => {
+      const store = requireStore(services);
+      const storage = requireCheckoutStorage(services);
+      const { code, uploadId } = parseParams(req, uploadCompleteParamsSchema);
+      const record = await store.getPublicPaymentLink(code);
+      if (!record) throw ApiError.notFound("This payment link is unavailable.");
+      const upload = await store.getCheckoutUpload(uploadId);
+      if (!upload || upload.paymentLinkId !== record.link.id || upload.ownerId !== record.ownerId) {
+        throw ApiError.notFound("Upload not found.");
+      }
+      if (upload.status === "verified") {
+        res.setHeader("Cache-Control", "no-store");
+        sendData(res, { uploadId: upload.id, status: "verified", contentType: upload.contentType, sizeBytes: upload.sizeBytes });
+        return;
+      }
+      if (upload.status !== "pending") {
+        throw ApiError.badRequest("This upload can no longer be used.");
+      }
+      if (new Date(upload.expiresAt).getTime() <= Date.now()) {
+        await store.markCheckoutUploadRejected(upload.id);
+        await storage.remove([upload.storagePath]).catch(() => undefined);
+        throw new ApiError(400, "upload_expired", "This upload has expired. Please upload the file again.");
+      }
+      const field = record.link.customFields.find((entry) => entry.id === upload.fieldId);
+      if (!field) {
+        throw ApiError.badRequest("This upload field no longer belongs to this payment link.");
+      }
+      let buffer: Buffer;
+      try {
+        buffer = await storage.download(upload.storagePath);
+      } catch {
+        throw ApiError.badRequest("The uploaded file could not be found. Please upload it again.");
+      }
+      const allowed = allowedTypesForField(field, services.config.uploads.allowedMimeTypes);
+      const maxBytes = maxBytesForField(field, services.config.uploads.maxFileSizeMb);
+      const validation = validateUploadContent({ buffer, allowedMimeTypes: allowed, maxBytes });
+      if (!validation.ok) {
+        await store.markCheckoutUploadRejected(upload.id);
+        await storage.remove([upload.storagePath]).catch(() => undefined);
+        const code = validation.code === "file_too_large" ? "file_too_large" : validation.code === "file_type_not_allowed" ? "file_type_not_allowed" : "invalid_file_content";
+        throw new ApiError(400, code as never, validation.message);
+      }
+      const checksumSha256 = createHash("sha256").update(buffer).digest("hex");
+      await store.markCheckoutUploadVerified({
+        id: upload.id,
+        contentType: validation.contentType,
+        sizeBytes: validation.sizeBytes,
+        checksumSha256,
+      });
+      res.setHeader("Cache-Control", "no-store");
+      sendData(res, {
+        uploadId: upload.id,
+        status: "verified",
+        contentType: validation.contentType,
+        sizeBytes: validation.sizeBytes,
+        originalName: upload.originalName,
+      });
+    },
+  );
+
   router.post("/fx/quotes", async (req, res) => {
     const store = requireStore(services);
     const currencyService = requireCurrencyService(services);
@@ -151,6 +285,7 @@ export function publicRouter(services: AppServices, _authenticate: RequestHandle
         email: body.email,
         phone: body.phone ?? null,
         customFields: body.customFields,
+        uploads: body.uploads,
       },
       idempotencyKey,
       quote,

@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { checkApiConfig } from "./src/lib/api/config-check.ts";
+import { resolveSiteUrl } from "./src/lib/site-url.ts";
 
 /**
  * Fail a Vercel production build when the shared API URL is missing or invalid.
@@ -15,6 +16,20 @@ const apiConfig = checkApiConfig({
 });
 const isVercelProduction =
   process.env.VERCEL === "1" && process.env.VERCEL_ENV === "production";
+
+const siteUrlConfig = resolveSiteUrl({
+  NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+});
+
+if (isVercelProduction && siteUrlConfig.status !== "configured") {
+  throw new Error(
+    [
+      "[shonax] Production site URL configuration is incomplete.",
+      "- NEXT_PUBLIC_SITE_URL is missing or invalid.",
+      "Set NEXT_PUBLIC_SITE_URL=https://shonax.vercel.app in the Vercel project, then redeploy. Shareable /pay/... links are built from this value.",
+    ].join("\n"),
+  );
+}
 
 if (isVercelProduction && apiConfig.problems.length > 0) {
   throw new Error(

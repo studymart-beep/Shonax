@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   CheckoutInitialization,
+  CheckoutUploadAuthorization,
   CurrencyCatalog,
   FxQuote,
   PaymentLinkField,
@@ -19,13 +20,25 @@ import { formatMinorCurrency } from "@/lib/dashboard/format";
 import { buttonClasses } from "@/components/ui/button";
 import { Notice } from "@/components/ui/feedback";
 import { TextField } from "@/components/ui/form-field";
-import { RefreshIcon } from "@/components/ui/icons";
+import { RefreshIcon, UploadIcon } from "@/components/ui/icons";
+import {
+  acceptForField,
+  guessMimeTypeFromName,
+  isFileField,
+} from "@/lib/payments/field-types";
 
 type CheckoutState =
   | { status: "idle" }
   | { status: "submitting" }
   | { status: "error"; message: string }
   | { status: "started"; reference: string; checkoutUrl: string | null };
+
+type FileFieldState = {
+  file?: File;
+  uploadId?: string;
+  status: "idle" | "uploading" | "verified" | "error";
+  message?: string;
+};
 
 type QuoteState =
   | { status: "idle" }
@@ -91,6 +104,7 @@ export function GuestCheckoutForm({
   );
   const [quoteState, setQuoteState] = useState<QuoteState>({ status: "idle" });
   const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [fileStates, setFileStates] = useState<Record<string, FileFieldState>>({});
 
   const loadQuote = useCallback(
     async (targetCurrency: string) => {
@@ -139,6 +153,75 @@ export function GuestCheckoutForm({
     return () => window.clearInterval(timer);
   }, [quoteState]);
 
+
+  async function uploadFileForField(field: PaymentLinkField, file: File): Promise<string> {
+    const mime = file.type || guessMimeTypeFromName(file.name);
+    const allowed = field.allowedFileTypes ?? [];
+    if (allowed.length > 0 && !allowed.includes(mime as never)) {
+      throw new Error(`"${field.label}" does not accept ${file.type || "this file"} files.`);
+    }
+    const maxMb = Math.min(field.maxFileSizeMb ?? 10, 10);
+    if (file.size > maxMb * 1024 * 1024) {
+      throw new Error(`"${field.label}" must be ${maxMb} MB or smaller.`);
+    }
+
+    setFileStates((current) => ({
+      ...current,
+      [field.id]: { file, status: "uploading", message: "Uploading securely…" },
+    }));
+
+    try {
+      const authorization = await publicApiFetch<CheckoutUploadAuthorization>(
+        `/api/v1/public/payment-links/${encodeURIComponent(linkCode)}/uploads`,
+        {
+          body: {
+            fieldId: field.id,
+            fileName: file.name,
+            contentType: mime,
+            sizeBytes: file.size,
+          },
+        },
+      );
+      if (!authorization.ok) throw new Error(authorization.message);
+
+      const uploadResponse = await fetch(authorization.data.uploadUrl, {
+        method: "PUT",
+        body: file,
+        headers: mime ? { "content-type": mime } : undefined,
+      });
+      if (!uploadResponse.ok) {
+        throw new Error("The file could not be uploaded. Please try again.");
+      }
+
+      const completion = await publicApiFetch<{ uploadId: string; status: string }>(
+        `/api/v1/public/payment-links/${encodeURIComponent(linkCode)}/uploads/${authorization.data.uploadId}/complete`,
+        { body: {} },
+      );
+      if (!completion.ok) throw new Error(completion.message);
+
+      setFileStates((current) => ({
+        ...current,
+        [field.id]: { file, uploadId: authorization.data.uploadId, status: "verified", message: "File uploaded securely." },
+      }));
+      return authorization.data.uploadId;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The file could not be uploaded.";
+      setFileStates((current) => ({
+        ...current,
+        [field.id]: { file, status: "error", message },
+      }));
+      throw error;
+    }
+  }
+
+  function handleFileChange(field: PaymentLinkField, file: File | null) {
+    if (!file) {
+      setFileStates((current) => ({ ...current, [field.id]: { status: "idle" } }));
+      return;
+    }
+    void uploadFileForField(field, file).catch(() => undefined);
+  }
+
   function handleCurrencyChange(next: string) {
     idempotencyKey.current = null;
     setCurrency(next);
@@ -176,10 +259,43 @@ export function GuestCheckoutForm({
     }
     setState({ status: "submitting" });
 
-    const customFieldResponses: Record<string, string> = {};
-    for (const field of customFields) {
-      const value = String(form.get(`customField:${field.id}`) ?? "").trim();
-      if (value) customFieldResponses[field.id] = value;
+    const customFieldResponses: Record<string, string | string[]> = {};
+    const uploads: Record<string, string> = {};
+
+    try {
+      for (const field of customFields) {
+        if (isFileField(field.type)) {
+          const existing = fileStates[field.id];
+          let uploadId = existing?.uploadId;
+          if (!uploadId && existing?.file) {
+            uploadId = await uploadFileForField(field, existing.file);
+          }
+          if (!uploadId) {
+            if (field.required) {
+              setState({ status: "error", message: `"${field.label}" requires a file upload.` });
+              return;
+            }
+            continue;
+          }
+          uploads[field.id] = uploadId;
+          continue;
+        }
+
+        if (field.type === "checkbox") {
+          const values = form.getAll(`customField:${field.id}`).map((v) => String(v).trim()).filter(Boolean);
+          if (values.length > 0) customFieldResponses[field.id] = values;
+          continue;
+        }
+
+        const value = String(form.get(`customField:${field.id}`) ?? "").trim();
+        if (value) customFieldResponses[field.id] = value;
+      }
+    } catch (error) {
+      setState({
+        status: "error",
+        message: error instanceof Error ? error.message : "A file upload failed. Please try again.",
+      });
+      return;
     }
 
     const result = await publicApiFetch<CheckoutInitialization>(
@@ -190,6 +306,7 @@ export function GuestCheckoutForm({
           email: String(form.get("email") ?? "").trim(),
           phone: String(form.get("phone") ?? "").trim() || undefined,
           customFields: customFieldResponses,
+          uploads,
           currency: quoteState.quote.currency,
           fxQuoteId: quoteState.quote.id,
         },
@@ -304,15 +421,12 @@ export function GuestCheckoutForm({
       ) : null}
 
       {customFields.map((field) => (
-        <TextField
+        <GuestCustomField
           key={field.id}
-          id={`pay-custom-${field.id}`}
-          name={`customField:${field.id}`}
-          type={field.type}
-          label={field.required ? field.label : `${field.label} (optional)`}
-          maxLength={500}
-          required={field.required}
+          field={field}
           disabled={state.status === "submitting"}
+          fileState={fileStates[field.id]}
+          onFileChange={(file) => handleFileChange(field, file)}
         />
       ))}
 
@@ -418,5 +532,158 @@ export function GuestCheckoutForm({
         this browser. SHONAX never stores your card details.
       </p>
     </form>
+  );
+}
+
+
+function GuestCustomField({
+  field,
+  disabled,
+  fileState,
+  onFileChange,
+}: {
+  field: PaymentLinkField;
+  disabled: boolean;
+  fileState?: FileFieldState;
+  onFileChange: (file: File | null) => void;
+}) {
+  const label = field.required ? field.label : `${field.label} (optional)`;
+  const inputClass =
+    "mt-1.5 h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60";
+  const help = field.description ? (
+    <p className="mt-1 text-xs leading-5 text-ink/55">{field.description}</p>
+  ) : null;
+
+  if (field.type === "textarea") {
+    return (
+      <div>
+        <label htmlFor={`pay-custom-${field.id}`} className="text-sm font-medium text-ink/70">
+          {label}
+        </label>
+        {help}
+        <textarea
+          id={`pay-custom-${field.id}`}
+          name={`customField:${field.id}`}
+          rows={4}
+          placeholder={field.placeholder}
+          maxLength={field.maxLength ?? 4000}
+          required={field.required}
+          disabled={disabled}
+          className="mt-1.5 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60"
+        />
+      </div>
+    );
+  }
+
+  if (field.type === "select") {
+    return (
+      <div>
+        <label htmlFor={`pay-custom-${field.id}`} className="text-sm font-medium text-ink/70">
+          {label}
+        </label>
+        {help}
+        <select
+          id={`pay-custom-${field.id}`}
+          name={`customField:${field.id}`}
+          required={field.required}
+          disabled={disabled}
+          defaultValue=""
+          className={inputClass}
+        >
+          <option value="" disabled>
+            {field.placeholder ?? "Choose an option"}
+          </option>
+          {(field.options ?? []).map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  }
+
+  if (field.type === "radio" || field.type === "checkbox") {
+    return (
+      <fieldset>
+        <legend className="text-sm font-medium text-ink/70">{label}</legend>
+        {help}
+        <div className="mt-2 space-y-2">
+          {(field.options ?? []).map((option) => (
+            <label key={option} className="flex items-center gap-2.5 text-sm text-ink/75">
+              <input
+                type={field.type}
+                name={`customField:${field.id}`}
+                value={option}
+                required={field.required && field.type === "radio"}
+                disabled={disabled}
+                className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+              />
+              {option}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
+
+  if (isFileField(field.type)) {
+    const maxMb = Math.min(field.maxFileSizeMb ?? 10, 10);
+    return (
+      <div>
+        <label htmlFor={`pay-custom-${field.id}`} className="text-sm font-medium text-ink/70">
+          {label}
+        </label>
+        {help}
+        <input
+          id={`pay-custom-${field.id}`}
+          type="file"
+          accept={acceptForField(field)}
+          disabled={disabled || fileState?.status === "uploading"}
+          onChange={(event) => onFileChange(event.target.files?.[0] ?? null)}
+          className="mt-1.5 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60"
+        />
+        <p className="mt-1 flex items-center gap-1.5 text-xs text-ink/55">
+          <UploadIcon className="h-3.5 w-3.5" />
+          {`PDF up to ${maxMb} MB.`}
+        </p>
+        {fileState?.file ? (
+          <p className={`mt-1 text-xs ${fileState.status === "error" ? "text-accent-strong" : "text-brand"}`}>
+            {fileState.file.name} — {fileState.message ?? fileState.status}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  const inputType =
+    field.type === "email"
+      ? "email"
+      : field.type === "tel"
+        ? "tel"
+        : field.type === "number"
+          ? "number"
+          : field.type === "date"
+            ? "date"
+            : "text";
+
+  return (
+    <div>
+      <TextField
+        id={`pay-custom-${field.id}`}
+        name={`customField:${field.id}`}
+        type={inputType}
+        label={label}
+        placeholder={field.placeholder}
+        maxLength={
+          field.type === "email" ? 254 : field.type === "tel" ? 40 : (field.maxLength ?? 500)
+        }
+        required={field.required}
+        disabled={disabled}
+        inputMode={field.type === "number" ? "decimal" : field.type === "tel" ? "tel" : undefined}
+        autoComplete={field.type === "email" ? "email" : field.type === "tel" ? "tel" : undefined}
+      />
+      {help}
+    </div>
   );
 }

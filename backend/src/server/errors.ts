@@ -20,7 +20,12 @@ export type ErrorCode =
   | "fx_rate_stale"
   | "fx_unavailable"
   | "amount_below_minimum"
-  | "internal_error";
+  | "internal_error"
+  | "file_too_large"
+  | "invalid_file_content"
+  | "file_type_not_allowed"
+  | "upload_expired"
+  | "upload_rate_limited";
 
 export class ApiError extends Error {
   constructor(

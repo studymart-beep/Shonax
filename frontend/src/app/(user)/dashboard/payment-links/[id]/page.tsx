@@ -2,16 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { PaymentStatus } from "@shonax/backend/contracts";
-import { disablePaymentLinkAction } from "@/app/actions/payment-links";
+import { headers } from "next/headers";
+import {
+  disablePaymentLinkAction,
+  reopenPaymentLinkAction,
+} from "@/app/actions/payment-links";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { buttonClasses } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { ShareButton } from "@/components/ui/share-button";
 import { Badge, Notice } from "@/components/ui/feedback";
 import {
   getPaymentLink,
   getPaymentLinkAudit,
   getPaymentLinkStats,
   listPaymentLinkPayments,
+  listPaymentLinkSubmissions,
 } from "@/lib/api/resources";
 import {
   formatDashboardDate,
@@ -19,8 +25,10 @@ import {
 } from "@/lib/dashboard/format";
 import {
   buildPaymentLinkUrl,
+  isoToDateTimeLocal,
   paymentLinkStatusLabel,
 } from "@/lib/payments/links";
+import { getConfiguredSiteUrl, siteUrlFromHeaders } from "@/lib/site-url";
 import {
   ROUTES,
   paymentLinkEditRoute,
@@ -46,6 +54,12 @@ function paymentStatusLabel(status: PaymentStatus): string {
   return status.replace(/_/g, " ");
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function auditLabel(action: string): string {
   return action
     .replace(/^payment_link\./, "")
@@ -55,11 +69,15 @@ function auditLabel(action: string): string {
 
 export default async function PaymentLinkDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ error?: string }>;
 }) {
   await requireVerifiedUser();
   const { id } = await params;
+  const query = searchParams ? await searchParams : {};
+  const pageError = query.error;
 
   const linkResult = await getPaymentLink(id);
   if (!linkResult.ok) {
@@ -81,15 +99,17 @@ export default async function PaymentLinkDetailPage({
   }
 
   const link = linkResult.data;
-  const [statsResult, paymentsResult, auditResult] = await Promise.all([
+  const [statsResult, paymentsResult, auditResult, submissionsResult] = await Promise.all([
     getPaymentLinkStats(id),
     listPaymentLinkPayments(id, { limit: 25 }),
     getPaymentLinkAudit(id),
+    listPaymentLinkSubmissions(id),
   ]);
+  const submissions = submissionsResult.ok ? submissionsResult.data : [];
   const stats = statsResult.ok ? statsResult.data : null;
   const payments = paymentsResult.ok ? paymentsResult.data : [];
   const audit = auditResult.ok ? auditResult.data : [];
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/+$/, "");
+  const siteUrl = getConfiguredSiteUrl() ?? siteUrlFromHeaders(await headers());
   const shareUrl = buildPaymentLinkUrl(siteUrl, link.code);
   const fieldLabels = new Map(
     link.customFields.map((field) => [field.id, field.label]),
@@ -130,13 +150,64 @@ export default async function PaymentLinkDetailPage({
                 <input type="hidden" name="id" value={link.id} />
                 <input type="hidden" name="returnTo" value={`/dashboard/payment-links/${link.id}`} />
                 <button type="submit" className={buttonClasses("secondary", "sm")}>
-                  Disable
+                  Disable link
+                </button>
+              </form>
+            ) : link.status === "disabled" ? (
+              <form action={reopenPaymentLinkAction}>
+                <input type="hidden" name="id" value={link.id} />
+                <input type="hidden" name="returnTo" value={`/dashboard/payment-links/${link.id}`} />
+                <button type="submit" className={buttonClasses("secondary", "sm")}>
+                  Reopen link
                 </button>
               </form>
             ) : null}
           </div>
         }
       />
+
+      {pageError ? (
+        <Notice tone="warning" title="Link could not be updated">
+          {pageError === "expired" || pageError === "expiry"
+            ? "This link has expired. Choose a new expiry date (or “Never expires”) below, then reopen it. No payment was changed."
+            : pageError === "file"
+              ? "That file could not be opened. It may belong to a different link or the secure link expired — try again."
+              : "Please try again. No payment was changed."}
+        </Notice>
+      ) : null}
+
+      {link.status === "expired" ? (
+        <section className="rounded-2xl border border-accent/30 bg-accent/[0.06] p-5 sm:p-6">
+          <h2 className="text-base font-semibold text-ink">This link has expired</h2>
+          <p className="mt-1 text-sm text-ink/60">
+            Set a new expiry date — or choose “Never expires” — before reopening.
+            The backend re-checks the expiry on reopen.
+          </p>
+          <form action={reopenPaymentLinkAction} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+            <input type="hidden" name="id" value={link.id} />
+            <input type="hidden" name="returnTo" value={`/dashboard/payment-links/${link.id}`} />
+            <div className="min-w-0 flex-1">
+              <label htmlFor="reopen-expires" className="text-xs font-medium text-ink/65">
+                New expiry
+              </label>
+              <input
+                id="reopen-expires"
+                name="expiresAt"
+                type="datetime-local"
+                min={isoToDateTimeLocal(new Date().toISOString())}
+                className="mt-1.5 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+              />
+            </div>
+            <label className="flex items-center gap-2 pb-2 text-sm text-ink/75">
+              <input type="checkbox" name="neverExpires" value="true" className="h-4 w-4 rounded border-line text-brand" />
+              Never expires
+            </label>
+            <button type="submit" className={buttonClasses("primary", "sm")}>
+              Reopen link
+            </button>
+          </form>
+        </section>
+      ) : null}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-line bg-white p-5">
@@ -190,17 +261,17 @@ export default async function PaymentLinkDetailPage({
             </p>
           </div>
           {shareUrl ? (
-            <CopyButton value={shareUrl} label="Copy payment link" />
+            <div className="flex flex-wrap items-center gap-2">
+              <CopyButton value={shareUrl} label="Copy link" copiedLabel="Link copied" />
+              <ShareButton url={shareUrl} title={link.title} text="Pay securely through SHONAX:" label="Share link" />
+            </div>
           ) : null}
         </div>
         <div className="mt-4 rounded-xl bg-ivory/70 px-4 py-3">
           <p className="break-all font-mono text-xs text-ink/70">
-            {shareUrl ?? `Set NEXT_PUBLIC_SITE_URL to build the /pay/${link.code} URL.`}
+            {shareUrl ?? `/pay/${link.code}`}
           </p>
         </div>
-        {!shareUrl ? (
-          <p className="mt-2 text-xs text-ink/50">Link code: {link.code}</p>
-        ) : null}
       </section>
 
       {stats && stats.collected.length > 0 ? (
@@ -318,6 +389,95 @@ export default async function PaymentLinkDetailPage({
           )
         ) : (
           <p className="p-6 text-sm text-ink/55">{paymentsResult.message}</p>
+        )}
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-line bg-white">
+        <div className="border-b border-line p-5 sm:p-6">
+          <h2 className="text-base font-semibold text-ink">Customer information submitted</h2>
+          <p className="mt-1 text-sm text-ink/60">
+            Answers are saved exactly as submitted, including pending and failed
+            checkouts. Editing the form later never rewrites these records.
+          </p>
+        </div>
+        {!submissionsResult.ok ? (
+          <p className="p-6 text-sm text-ink/55">{submissionsResult.message}</p>
+        ) : submissions.length === 0 ? (
+          <p className="p-6 text-sm text-ink/55">No checkout submissions yet.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {submissions.map((submission) => (
+              <li key={submission.id} className="p-5 sm:p-6">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-ink">
+                    {submission.customerName ?? "Guest customer"}
+                  </p>
+                  {submission.paymentStatus ? (
+                    <Badge tone={statusTone(submission.paymentStatus)}>
+                      {paymentStatusLabel(submission.paymentStatus)}
+                    </Badge>
+                  ) : (
+                    <Badge tone="muted">Submission saved</Badge>
+                  )}
+                  <span className="text-xs text-ink/50">
+                    {formatDashboardDate(submission.createdAt)}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-ink/55">
+                  {submission.customerEmail ?? submission.customerPhone ?? ""}
+                  {submission.paymentReference ? ` · ${submission.paymentReference}` : ""}
+                  {submission.amountMinor !== null && submission.currency
+                    ? ` · ${formatMinorCurrency(submission.amountMinor, submission.currency)}`
+                    : ""}
+                </p>
+                {submission.answers.length > 0 ? (
+                  <dl className="mt-3 space-y-1.5">
+                    {submission.answers.map((answer) => {
+                      const file =
+                        submission.files.find((entry) => entry.fieldId === answer.fieldId) ??
+                        submission.files.find((entry) => entry.id === answer.value);
+                      const displayValue = Array.isArray(answer.value)
+                        ? answer.value.join(", ")
+                        : answer.value ?? "—";
+                      return (
+                        <div key={answer.fieldId} className="text-sm text-ink/65">
+                          <dt className="inline font-medium text-ink/75">{answer.label}: </dt>
+                          <dd className="inline">
+                            {answer.type === "file"
+                              ? file
+                                ? `${file.originalName} (${file.contentType}, ${formatFileSize(file.sizeBytes)})`
+                                : "File submitted"
+                              : displayValue || "—"}
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                ) : null}
+                {submission.files.length > 0 ? (
+                  <ul className="mt-3 space-y-2">
+                    {submission.files.map((file) => (
+                      <li
+                        key={file.id}
+                        className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-ivory/40 px-3 py-2 text-xs text-ink/65"
+                      >
+                        <span className="min-w-0 flex-1 break-all">
+                          <span className="font-medium text-ink">{file.originalName}</span>{" "}
+                          · {file.contentType} · {formatFileSize(file.sizeBytes)}
+                        </span>
+                        <a
+                          href={`/dashboard/payment-links/${link.id}/files/${file.id}/download`}
+                          className={buttonClasses("secondary", "sm")}
+                        >
+                          View / Download
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

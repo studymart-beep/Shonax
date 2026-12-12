@@ -10,6 +10,7 @@ import { OpenErApiRateProvider } from "./payments/currency-provider.js";
 import { CurrencyService } from "./payments/currency-service.js";
 import { PaymentService } from "./payments/payment-service.js";
 import { DataStoreSettlementService } from "./payments/settlement.js";
+import { SupabaseCheckoutStorage } from "./storage/checkout-storage.js";
 
 function bootstrap(): AppServices {
   const config = loadConfig();
@@ -32,6 +33,9 @@ function bootstrap(): AppServices {
     logger,
   );
   const settlementService = store ? new DataStoreSettlementService(store) : null;
+  const storage = config.supabase.configured
+    ? new SupabaseCheckoutStorage(config, logger)
+    : null;
 
   return {
     config,
@@ -42,6 +46,7 @@ function bootstrap(): AppServices {
     paymentService,
     currencyService,
     settlementService,
+    storage,
   };
 }
 
@@ -49,6 +54,31 @@ try {
   const services = bootstrap();
   const app = createApp(services);
   const server = createServer(app);
+
+  // Abandoned guest checkouts leave pending uploads behind. Sweep expired
+  // pending objects periodically so private files do not accumulate forever.
+  if (services.store && services.storage) {
+    const cleanupExpiredUploads = async () => {
+      try {
+        const rows = await services.store!.listExpiredPendingUploads(
+          new Date().toISOString(),
+          100,
+        );
+        for (const row of rows) {
+          await services.storage!.remove([row.storagePath]).catch(() => undefined);
+          await services.store!.deleteCheckoutUpload(row.id).catch(() => undefined);
+        }
+        if (rows.length > 0) {
+          services.logger.info({ count: rows.length }, "Cleaned expired checkout uploads");
+        }
+      } catch (error) {
+        services.logger.warn({ err: error }, "Expired checkout upload cleanup failed");
+      }
+    };
+    void cleanupExpiredUploads();
+    const timer = setInterval(() => void cleanupExpiredUploads(), 60 * 60 * 1000);
+    timer.unref();
+  }
 
   server.listen(services.config.port, "0.0.0.0", () => {
     services.logger.info(

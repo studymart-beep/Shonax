@@ -19,6 +19,7 @@ import type { PaymentProvider } from "./payments/provider.js";
 import type { CurrencyService } from "./payments/currency-service.js";
 import { PaymentService } from "./payments/payment-service.js";
 import { DataStoreSettlementService } from "./payments/settlement.js";
+import type { CheckoutStorage } from "./storage/checkout-storage.js";
 import { sendError } from "./response.js";
 import { createApiRouter } from "./routes/index.js";
 
@@ -31,6 +32,7 @@ export type AppServices = {
   paymentService: PaymentService | null;
   currencyService: CurrencyService | null;
   settlementService: DataStoreSettlementService | null;
+  storage?: CheckoutStorage | null;
 };
 
 export function createApp(services: AppServices) {
@@ -153,6 +155,15 @@ export function requireCurrencyService(services: AppServices): CurrencyService {
     );
   }
   return services.currencyService;
+}
+
+export function requireCheckoutStorage(services: AppServices): CheckoutStorage {
+  if (!services.storage?.configured) {
+    throw ApiError.unavailable(
+      "Secure checkout file uploads are not configured on this backend deployment.",
+    );
+  }
+  return services.storage;
 }
 
 export function requireAuthUser(req: Request) {

@@ -1,5 +1,6 @@
 import type {
   AccountProfile,
+  CheckoutSubmission,
   AccountSettings,
   CurrencyCatalog,
   Customer,
@@ -124,6 +125,31 @@ export async function disablePaymentLink(id: string): Promise<ApiResult<{ id: st
   return serverApiFetch(`/api/v1/payment-links/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+export function listPaymentLinkSubmissions(
+  id: string,
+): Promise<ApiResult<CheckoutSubmission[]>> {
+  return serverApiFetch(`/api/v1/payment-links/${encodeURIComponent(id)}/submissions`);
+}
+
+export function reopenPaymentLink(
+  id: string,
+  body: { expiresAt?: string | null } = {},
+): Promise<ApiResult<PaymentLink>> {
+  return serverApiFetch(`/api/v1/payment-links/${encodeURIComponent(id)}/reopen`, {
+    method: "POST",
+    body,
+  });
+}
+
+export function getPaymentLinkFileDownload(
+  id: string,
+  fileId: string,
+): Promise<ApiResult<{ url: string; fileName: string; contentType: string; sizeBytes: number; expiresInSeconds: number }>> {
+  return serverApiFetch(
+    `/api/v1/payment-links/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/download`,
+  );
 }
 
 export function getPublicPaymentLink(

@@ -1,17 +1,39 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { PaymentLink, PaymentLinkField } from "@shonax/backend/contracts";
+import type {
+  CheckoutUploadMimeType,
+  PaymentLink,
+  PaymentLinkField,
+  PaymentLinkFieldType,
+} from "@shonax/backend/contracts";
 import {
   createPaymentLinkAction,
   updatePaymentLinkAction,
 } from "@/app/actions/payment-links";
 import { initialPaymentLinkFormState } from "@/lib/dashboard/payment-link-form-state";
 import { isoToDateTimeLocal } from "@/lib/payments/links";
+import {
+  FIELD_TYPE_OPTIONS,
+  UPLOAD_MIME_OPTIONS,
+  acceptForField,
+  createFieldId,
+  isFileField,
+  isOptionField,
+  isTextLikeField,
+} from "@/lib/payments/field-types";
 import { buttonClasses } from "@/components/ui/button";
 import { Notice } from "@/components/ui/feedback";
 import { TextField } from "@/components/ui/form-field";
-import { PlusIcon, XIcon } from "@/components/ui/icons";
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  EyeIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
+
+const MAX_FIELDS = 40;
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
@@ -20,6 +42,20 @@ function FieldError({ id, message }: { id: string; message?: string }) {
       {message}
     </p>
   );
+}
+
+const inputClass =
+  "mt-1.5 h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60";
+const textareaClass =
+  "mt-1.5 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60";
+
+function emptyField(createId: () => string): PaymentLinkField {
+  return {
+    id: createId(),
+    label: "",
+    type: "text",
+    required: false,
+  };
 }
 
 export function PaymentLinkForm({
@@ -37,25 +73,45 @@ export function PaymentLinkForm({
   const [customFields, setCustomFields] = useState<PaymentLinkField[]>(
     link?.customFields ?? [],
   );
+  const [neverExpires, setNeverExpires] = useState(!link?.expiresAt);
+  const [showPreview, setShowPreview] = useState(false);
 
-  function addCustomField() {
-    if (customFields.length >= 10) return;
-    setCustomFields((current) => [
-      ...current,
-      {
-        id: `field-${Date.now()}-${current.length}`,
-        label: "",
-        type: "text",
-        required: false,
-      },
-    ]);
+  function nextFieldId() {
+    return createFieldId((candidate) =>
+      customFields.some((field) => field.id === candidate),
+    );
+  }
+
+  function addCustomField(type: PaymentLinkFieldType = "text") {
+    if (customFields.length >= MAX_FIELDS) return;
+    const field = emptyField(nextFieldId);
+    field.type = type;
+    if (isOptionField(type)) field.options = ["Option 1"];
+    if (isFileField(type)) {
+      field.allowedFileTypes = ["application/pdf"];
+      field.maxFileSizeMb = 5;
+    }
+    setCustomFields((current) => [...current, field]);
   }
 
   function updateCustomField(index: number, patch: Partial<PaymentLinkField>) {
     setCustomFields((current) =>
-      current.map((field, position) =>
-        position === index ? { ...field, ...patch } : field,
-      ),
+      current.map((field, position) => {
+        if (position !== index) return field;
+        const next = { ...field, ...patch };
+        if (patch.type) {
+          if (!isOptionField(patch.type)) delete next.options;
+          else if (!next.options?.length) next.options = ["Option 1"];
+          if (!isFileField(patch.type)) {
+            delete next.allowedFileTypes;
+            delete next.maxFileSizeMb;
+          } else if (!next.allowedFileTypes?.length) {
+            next.allowedFileTypes = ["application/pdf"];
+            next.maxFileSizeMb = 5;
+          }
+        }
+        return next;
+      }),
     );
   }
 
@@ -63,6 +119,27 @@ export function PaymentLinkForm({
     setCustomFields((current) =>
       current.filter((_field, position) => position !== index),
     );
+  }
+
+  function moveCustomField(index: number, direction: -1 | 1) {
+    setCustomFields((current) => {
+      const target = index + direction;
+      if (target < 0 || target >= current.length) return current;
+      const next = [...current];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  }
+
+  function toggleAllowedType(index: number, mime: CheckoutUploadMimeType, checked: boolean) {
+    const field = customFields[index];
+    if (!field) return;
+    const current = field.allowedFileTypes ?? [];
+    const next = checked
+      ? [...new Set([...current, mime])]
+      : current.filter((entry) => entry !== mime);
+    updateCustomField(index, { allowedFileTypes: next });
   }
 
   return (
@@ -180,15 +257,28 @@ export function PaymentLinkForm({
           id="link-expires"
           name="expiresAt"
           type="datetime-local"
-          label="Expiry (optional)"
+          label="Expiry"
           defaultValue={isoToDateTimeLocal(link?.expiresAt ?? null)}
-          disabled={pending}
+          disabled={pending || neverExpires}
           aria-invalid={Boolean(state.fieldErrors.expiresAt)}
           aria-describedby={state.fieldErrors.expiresAt ? "link-expires-error" : undefined}
         />
         <FieldError id="link-expires-error" message={state.fieldErrors.expiresAt} />
+        <label className="mt-2 flex items-center gap-2 text-sm text-ink/75">
+          <input
+            type="checkbox"
+            name="neverExpires"
+            value="true"
+            checked={neverExpires}
+            onChange={(event) => setNeverExpires(event.target.checked)}
+            disabled={pending}
+            className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+          />
+          Never expires
+        </label>
         <p className="mt-1.5 text-xs leading-6 text-ink/55">
-          Expired links cannot create quotes or start checkout.
+          Expired links cannot create quotes or start checkout. Leave “Never expires”
+          on to keep the link open until you disable it.
         </p>
       </div>
 
@@ -237,7 +327,7 @@ export function PaymentLinkForm({
             <span>
               Phone number
               <span className="block text-xs text-ink/55">
-                Show an optional or required phone field at checkout.
+                Show a phone field at checkout.
               </span>
             </span>
           </label>
@@ -246,28 +336,24 @@ export function PaymentLinkForm({
 
       <fieldset className="rounded-2xl border border-line bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <legend className="text-sm font-semibold text-ink">Custom fields</legend>
-          <button
-            type="button"
-            onClick={addCustomField}
-            disabled={pending || customFields.length >= 10}
-            className={buttonClasses("secondary", "sm")}
-          >
-            <PlusIcon className="h-3.5 w-3.5" />
-            Add field
-          </button>
+          <legend className="text-sm font-semibold text-ink">
+            Customer Information / Checkout Form
+          </legend>
         </div>
         <p className="mt-2 text-xs leading-6 text-ink/55">
-          Extra details shown to the buyer. The shared backend validates up to
-          ten fields.
+          Add any fields your customers must complete before paying — for example a
+          registration number, school name, product choice, or a supporting
+          document (PDF) upload. Fields appear on the public checkout exactly as configured here.
+          You can use up to {MAX_FIELDS} fields.
         </p>
         <FieldError
           id="link-custom-fields-error"
           message={state.fieldErrors.customFields}
         />
+
         {customFields.length === 0 ? (
           <p className="mt-3 rounded-xl bg-ivory/70 px-3 py-2 text-xs text-ink/55">
-            No custom fields.
+            No custom fields yet. Add the details you need from customers.
           </p>
         ) : (
           <ul className="mt-3 space-y-3">
@@ -276,75 +362,316 @@ export function PaymentLinkForm({
                 key={field.id}
                 className="rounded-xl border border-line bg-ivory/40 p-3"
               >
-                <div className="grid gap-3 sm:grid-cols-[1fr_120px_auto] sm:items-end">
-                  <div>
-                    <label
-                      htmlFor={`custom-field-${index}`}
-                      className="text-xs font-medium text-ink/70"
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-ink/70">
+                    Field {index + 1}
+                  </p>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => moveCustomField(index, -1)}
+                      disabled={pending || index === 0}
+                      aria-label={`Move ${field.label || "field"} up`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-ink/60 disabled:opacity-40"
                     >
-                      Label
+                      <ChevronUpIcon className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveCustomField(index, 1)}
+                      disabled={pending || index === customFields.length - 1}
+                      aria-label={`Move ${field.label || "field"} down`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-ink/60 disabled:opacity-40"
+                    >
+                      <ChevronDownIcon className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeCustomField(index)}
+                      disabled={pending}
+                      aria-label={`Remove ${field.label || "custom field"}`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white px-2 text-ink/60 hover:text-accent-strong"
+                    >
+                      <TrashIcon className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-2 grid gap-3">
+                  <div>
+                    <label htmlFor={`custom-field-${index}`} className="text-xs font-medium text-ink/70">
+                      Field label
                     </label>
                     <input
                       id={`custom-field-${index}`}
                       value={field.label}
-                      onChange={(event) =>
-                        updateCustomField(index, { label: event.target.value })
-                      }
-                      maxLength={80}
+                      onChange={(event) => updateCustomField(index, { label: event.target.value })}
+                      maxLength={120}
                       disabled={pending}
-                      placeholder="e.g. Invoice number"
-                      className="mt-1.5 h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+                      placeholder="e.g. Registration number"
+                      className={inputClass}
                     />
                   </div>
                   <div>
-                    <label
-                      htmlFor={`custom-field-type-${index}`}
-                      className="text-xs font-medium text-ink/70"
-                    >
-                      Type
+                    <label htmlFor={`custom-field-desc-${index}`} className="text-xs font-medium text-ink/70">
+                      Instructions (optional)
                     </label>
-                    <select
-                      id={`custom-field-type-${index}`}
-                      value={field.type}
+                    <input
+                      id={`custom-field-desc-${index}`}
+                      value={field.description ?? ""}
                       onChange={(event) =>
-                        updateCustomField(index, {
-                          type: event.target.value as PaymentLinkField["type"],
-                        })
+                        updateCustomField(index, { description: event.target.value || undefined })
                       }
+                      maxLength={400}
                       disabled={pending}
-                      className="mt-1.5 h-10 w-full rounded-lg border border-line bg-white px-2 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
-                    >
-                      <option value="text">Text</option>
-                      <option value="email">Email</option>
-                      <option value="tel">Phone</option>
-                    </select>
+                      placeholder="Help text shown under the field"
+                      className={inputClass}
+                    />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => removeCustomField(index)}
-                    disabled={pending}
-                    aria-label={`Remove ${field.label || "custom field"}`}
-                    className="inline-flex h-10 items-center justify-center rounded-lg border border-line bg-white px-3 text-ink/60 hover:text-accent-strong"
-                  >
-                    <XIcon className="h-4 w-4" />
-                  </button>
+                  <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                    <div>
+                      <label htmlFor={`custom-field-type-${index}`} className="text-xs font-medium text-ink/70">
+                        Field type
+                      </label>
+                      <select
+                        id={`custom-field-type-${index}`}
+                        value={field.type}
+                        onChange={(event) =>
+                          updateCustomField(index, {
+                            type: event.target.value as PaymentLinkFieldType,
+                          })
+                        }
+                        disabled={pending}
+                        className={inputClass}
+                      >
+                        {FIELD_TYPE_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <label className="flex items-center gap-2 pb-2 text-xs text-ink/70">
+                      <input
+                        type="checkbox"
+                        checked={field.required}
+                        onChange={(event) =>
+                          updateCustomField(index, { required: event.target.checked })
+                        }
+                        disabled={pending}
+                        className="h-4 w-4 rounded border-line text-brand"
+                      />
+                      Required
+                    </label>
+                  </div>
+
+                  {isTextLikeField(field.type) ? (
+                    <div>
+                      <label htmlFor={`custom-field-ph-${index}`} className="text-xs font-medium text-ink/70">
+                        Placeholder (optional)
+                      </label>
+                      <input
+                        id={`custom-field-ph-${index}`}
+                        value={field.placeholder ?? ""}
+                        onChange={(event) =>
+                          updateCustomField(index, { placeholder: event.target.value || undefined })
+                        }
+                        maxLength={120}
+                        disabled={pending}
+                        placeholder="Shown in the empty field"
+                        className={inputClass}
+                      />
+                    </div>
+                  ) : null}
+
+                  {(field.type === "text" || field.type === "textarea" || field.type === "email" || field.type === "tel") ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor={`custom-field-minlen-${index}`} className="text-xs font-medium text-ink/70">
+                          Min characters
+                        </label>
+                        <input
+                          id={`custom-field-minlen-${index}`}
+                          type="number"
+                          min={0}
+                          value={field.minLength ?? ""}
+                          onChange={(event) =>
+                            updateCustomField(index, {
+                              minLength: event.target.value ? Number(event.target.value) : undefined,
+                            })
+                          }
+                          disabled={pending}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`custom-field-maxlen-${index}`} className="text-xs font-medium text-ink/70">
+                          Max characters
+                        </label>
+                        <input
+                          id={`custom-field-maxlen-${index}`}
+                          type="number"
+                          min={1}
+                          value={field.maxLength ?? ""}
+                          onChange={(event) =>
+                            updateCustomField(index, {
+                              maxLength: event.target.value ? Number(event.target.value) : undefined,
+                            })
+                          }
+                          disabled={pending}
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {field.type === "number" ? (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor={`custom-field-min-${index}`} className="text-xs font-medium text-ink/70">
+                          Minimum value
+                        </label>
+                        <input
+                          id={`custom-field-min-${index}`}
+                          type="number"
+                          value={field.min ?? ""}
+                          onChange={(event) =>
+                            updateCustomField(index, {
+                              min: event.target.value ? Number(event.target.value) : undefined,
+                            })
+                          }
+                          disabled={pending}
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`custom-field-max-${index}`} className="text-xs font-medium text-ink/70">
+                          Maximum value
+                        </label>
+                        <input
+                          id={`custom-field-max-${index}`}
+                          type="number"
+                          value={field.max ?? ""}
+                          onChange={(event) =>
+                            updateCustomField(index, {
+                              max: event.target.value ? Number(event.target.value) : undefined,
+                            })
+                          }
+                          disabled={pending}
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {isOptionField(field.type) ? (
+                    <div>
+                      <label htmlFor={`custom-field-options-${index}`} className="text-xs font-medium text-ink/70">
+                        Options — one per line
+                      </label>
+                      <textarea
+                        id={`custom-field-options-${index}`}
+                        rows={3}
+                        value={(field.options ?? []).join("\n")}
+                        onChange={(event) =>
+                          updateCustomField(index, {
+                            options: event.target.value.split("\n").map((line) => line.trim()).filter(Boolean),
+                          })
+                        }
+                        disabled={pending}
+                        placeholder={"Option 1\nOption 2"}
+                        className={textareaClass}
+                      />
+                    </div>
+                  ) : null}
+
+                  {isFileField(field.type) ? (
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-ink/70">Allowed file types</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {UPLOAD_MIME_OPTIONS.map((option) => (
+                          <label key={option.value} className="flex items-center gap-2 text-xs text-ink/75">
+                            <input
+                              type="checkbox"
+                              checked={(field.allowedFileTypes ?? []).includes(option.value)}
+                              onChange={(event) => toggleAllowedType(index, option.value, event.target.checked)}
+                              disabled={pending}
+                              className="h-4 w-4 rounded border-line text-brand"
+                            />
+                            {option.label}
+                          </label>
+                        ))}
+                      </div>
+                      <div>
+                        <label htmlFor={`custom-field-maxmb-${index}`} className="text-xs font-medium text-ink/70">
+                          Maximum file size (MB, 1–10)
+                        </label>
+                        <input
+                          id={`custom-field-maxmb-${index}`}
+                          type="number"
+                          min={1}
+                          max={10}
+                          value={field.maxFileSizeMb ?? 5}
+                          onChange={(event) =>
+                            updateCustomField(index, {
+                              maxFileSizeMb: event.target.value ? Number(event.target.value) : undefined,
+                            })
+                          }
+                          disabled={pending}
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-                <label className="mt-2 flex items-center gap-2 text-xs text-ink/70">
-                  <input
-                    type="checkbox"
-                    checked={field.required}
-                    onChange={(event) =>
-                      updateCustomField(index, { required: event.target.checked })
-                    }
-                    disabled={pending}
-                    className="h-3.5 w-3.5 rounded border-line text-brand"
-                  />
-                  Required
-                </label>
               </li>
             ))}
           </ul>
         )}
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => addCustomField("text")}
+            disabled={pending || customFields.length >= MAX_FIELDS}
+            className={buttonClasses("secondary", "sm")}
+          >
+            <PlusIcon className="h-3.5 w-3.5" />
+            Add Field
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPreview((value) => !value)}
+            disabled={pending || customFields.length === 0}
+            className={buttonClasses("ghost", "sm")}
+            aria-expanded={showPreview}
+          >
+            <EyeIcon className="h-4 w-4" />
+            {showPreview ? "Hide preview" : "Preview form"}
+          </button>
+        </div>
+
+        {showPreview && customFields.length > 0 ? (
+          <div className="mt-4 rounded-xl border border-line bg-ivory/60 p-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/55">
+              Customer preview
+            </p>
+            <div className="mt-3 space-y-4">
+              {customFields.map((field) => (
+                <div key={`preview-${field.id}`}>
+                  <p className="text-sm font-medium text-ink">
+                    {field.label || "Untitled field"}
+                    {!field.required ? " (optional)" : ""}
+                  </p>
+                  {field.description ? (
+                    <p className="mt-0.5 text-xs text-ink/55">{field.description}</p>
+                  ) : null}
+                  <PreviewField field={field} />
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </fieldset>
 
       {isEdit ? (
@@ -376,7 +703,7 @@ export function PaymentLinkForm({
               Apply amount or currency changes only to future payments
               <span className="block text-xs text-ink/55">
                 Required if this link already has verified payments. Past payment
-                rows are never rewritten.
+                rows and submitted customer information are never rewritten.
               </span>
             </span>
           </label>
@@ -405,5 +732,67 @@ export function PaymentLinkForm({
         </button>
       </div>
     </form>
+  );
+}
+
+function PreviewField({ field }: { field: PaymentLinkField }) {
+  const className =
+    "mt-1.5 h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink/60 disabled:opacity-70";
+  if (field.type === "textarea") {
+    return <textarea rows={3} disabled placeholder={field.placeholder} className={className} />;
+  }
+  if (field.type === "select") {
+    return (
+      <select disabled className={className}>
+        <option>{field.placeholder ?? "Choose an option"}</option>
+        {(field.options ?? []).map((option) => (
+          <option key={option}>{option}</option>
+        ))}
+      </select>
+    );
+  }
+  if (field.type === "radio" || field.type === "checkbox") {
+    return (
+      <div className="mt-1.5 space-y-1.5">
+        {(field.options ?? []).map((option) => (
+          <label key={option} className="flex items-center gap-2 text-sm text-ink/70">
+            <input
+              type={field.type === "radio" ? "radio" : "checkbox"}
+              disabled
+              className="h-4 w-4 rounded border-line"
+            />
+            {option}
+          </label>
+        ))}
+      </div>
+    );
+  }
+  if (isFileField(field.type)) {
+    return (
+      <input
+        type="file"
+        disabled
+        accept={acceptForField(field)}
+        className="mt-1.5 w-full text-sm text-ink/60"
+      />
+    );
+  }
+  const inputType =
+    field.type === "email"
+      ? "email"
+      : field.type === "tel"
+        ? "tel"
+        : field.type === "number"
+          ? "number"
+          : field.type === "date"
+            ? "date"
+            : "text";
+  return (
+    <input
+      type={inputType}
+      disabled
+      placeholder={field.placeholder}
+      className={className}
+    />
   );
 }

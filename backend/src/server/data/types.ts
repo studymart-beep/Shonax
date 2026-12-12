@@ -4,6 +4,8 @@ import type {
   AdminOverview,
   AdminUser,
   AuditLog,
+  CheckoutSubmission,
+  CheckoutUploadSummary,
   Commission,
   ComplianceRecord,
   Customer,
@@ -181,6 +183,50 @@ export type PublicPaymentLinkRecord = {
   ownerId: string;
 };
 
+export type CheckoutUploadRecord = {
+  id: string;
+  ownerId: string;
+  paymentLinkId: string;
+  submissionId: string | null;
+  paymentId: string | null;
+  fieldId: string;
+  storagePath: string;
+  originalName: string;
+  contentType: string;
+  sizeBytes: number;
+  status: "pending" | "verified" | "rejected";
+  checksumSha256: string | null;
+  createdAt: string;
+  verifiedAt: string | null;
+  expiresAt: string;
+};
+
+export type CreateCheckoutUploadInput = {
+  ownerId: string;
+  paymentLinkId: string;
+  fieldId: string;
+  storagePath: string;
+  originalName: string;
+  contentType: string;
+  sizeBytes: number;
+  expiresAt: string;
+};
+
+export type CheckoutSubmissionInput = {
+  ownerId: string;
+  paymentLinkId: string;
+  paymentId: string | null;
+  idempotencyKey: string | null;
+  formVersion: number;
+  fieldSnapshot: PaymentLinkField[];
+  answers: Record<string, string | string[]>;
+  customerName: string | null;
+  customerEmail: string;
+  customerPhone: string | null;
+  amountMinor: number;
+  currency: string;
+};
+
 export type ReportRange = {
   from: string;
   to: string;
@@ -234,6 +280,53 @@ export interface DataStore {
     linkId: string,
     limit: number,
   ): Promise<PaymentLinkAuditEntry[]>;
+
+  listPaymentLinkSubmissions(
+    ownerId: string,
+    linkId: string,
+    limit: number,
+  ): Promise<CheckoutSubmission[]>;
+
+  createCheckoutSubmission(input: CheckoutSubmissionInput): Promise<{
+    id: string;
+    created: boolean;
+  }>;
+  attachCheckoutSubmissionPayment(input: {
+    ownerId: string;
+    submissionId: string;
+    paymentId: string;
+  }): Promise<void>;
+
+  createCheckoutUpload(input: CreateCheckoutUploadInput): Promise<CheckoutUploadRecord>;
+  getCheckoutUpload(id: string): Promise<CheckoutUploadRecord | null>;
+  getOwnedCheckoutUpload(
+    ownerId: string,
+    linkId: string,
+    uploadId: string,
+  ): Promise<CheckoutUploadRecord | null>;
+  markCheckoutUploadVerified(input: {
+    id: string;
+    contentType: string;
+    sizeBytes: number;
+    checksumSha256: string;
+  }): Promise<void>;
+  markCheckoutUploadRejected(id: string): Promise<void>;
+  claimCheckoutUploads(input: {
+    ownerId: string;
+    linkId: string;
+    submissionId: string;
+    uploadIds: string[];
+  }): Promise<string[]>;
+  attachCheckoutUploadsToPayment(input: {
+    ownerId: string;
+    submissionId: string;
+    paymentId: string;
+  }): Promise<void>;
+  listExpiredPendingUploads(
+    before: string,
+    limit: number,
+  ): Promise<Array<Pick<CheckoutUploadRecord, "id" | "storagePath">>>;
+  deleteCheckoutUpload(id: string): Promise<void>;
 
   createFxQuote(input: CreateFxQuoteInput): Promise<FxQuoteRecord>;
   getFxQuote(id: string): Promise<FxQuoteRecord | null>;

@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import type { PaymentLinkWithStats } from "../../contracts/index.js";
 import type { AppServices } from "../app.js";
-import { auditActor, requireAuthUser, requireStore } from "../app.js";
+import { auditActor, requireAuthUser, requireCheckoutStorage, requireStore } from "../app.js";
 import { ApiError } from "../errors.js";
 import { parseBody, parseParams, parseQuery } from "../middleware/validate.js";
 import { isSupportedCurrency } from "../payments/currency-service.js";
@@ -23,6 +23,14 @@ function assertSupportedCurrency(currency: string): void {
       400,
       "currency_unsupported",
       `${currency} is not a supported pricing currency.`,
+    );
+  }
+}
+
+function assertCanActivate(link: { expiresAt: string | null }) {
+  if (link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now()) {
+    throw ApiError.conflict(
+      "This link has expired. Change the expiry date or set it to never expire before reopening.",
     );
   }
 }
@@ -137,6 +145,34 @@ export function paymentLinksRouter(
     });
   });
 
+
+  router.get("/:id/submissions", async (req, res) => {
+    const auth = requireAuthUser(req);
+    const store = requireStore(services);
+    const { id } = parseParams(req, idParamsSchema);
+    const link = await store.getPaymentLink(auth.userId, id);
+    if (!link) throw ApiError.notFound("Payment link not found.");
+    const submissions = await store.listPaymentLinkSubmissions(auth.userId, id, 50);
+    sendData(res, submissions);
+  });
+
+  router.get("/:id/files/:fileId/download", async (req, res) => {
+    const auth = requireAuthUser(req);
+    const store = requireStore(services);
+    const storage = requireCheckoutStorage(services);
+    const { id, fileId } = parseParams(req, z.object({ id: uuidSchema, fileId: uuidSchema }));
+    const link = await store.getPaymentLink(auth.userId, id);
+    if (!link) throw ApiError.notFound("Payment link not found.");
+    const upload = await store.getOwnedCheckoutUpload(auth.userId, id, fileId);
+    if (!upload) throw ApiError.notFound("File not found.");
+    const url = await storage.createSignedDownloadUrl(upload.storagePath, {
+      downloadName: upload.originalName,
+      expiresInSeconds: 300,
+    });
+    res.setHeader("Cache-Control", "no-store");
+    sendData(res, { url, fileName: upload.originalName, contentType: upload.contentType, sizeBytes: upload.sizeBytes, expiresInSeconds: 300 });
+  });
+
   router.get("/:id/audit", async (req, res) => {
     const auth = requireAuthUser(req);
     const store = requireStore(services);
@@ -166,6 +202,16 @@ export function paymentLinksRouter(
     if (!current) throw ApiError.notFound("Payment link not found.");
 
     if (body.currency !== undefined) assertSupportedCurrency(body.currency);
+
+    const effectiveExpiresAt = body.expiresAt !== undefined ? body.expiresAt : current.expiresAt;
+    const wantsActive = body.status === "active";
+    if (wantsActive) assertCanActivate({ expiresAt: effectiveExpiresAt });
+
+    if (body.expiresAt !== undefined && body.expiresAt !== null && new Date(body.expiresAt).getTime() <= Date.now() && !wantsActive) {
+      // Allow saving a past expiry while disabled; the link stays expired/disabled.
+    } else if (body.expiresAt !== undefined && body.expiresAt !== null && new Date(body.expiresAt).getTime() <= Date.now() && wantsActive) {
+      assertCanActivate({ expiresAt: body.expiresAt });
+    }
 
     const amountOrCurrencyChanged =
       (body.amountMinor !== undefined && body.amountMinor !== current.amountMinor) ||
@@ -207,6 +253,34 @@ export function paymentLinksRouter(
       },
     });
 
+    sendData(res, link);
+  });
+
+
+  router.post("/:id/reopen", async (req, res) => {
+    const auth = requireAuthUser(req);
+    const store = requireStore(services);
+    const { id } = parseParams(req, idParamsSchema);
+    const body = parseBody(req, z.object({
+      expiresAt: z.string().datetime({ offset: true }).nullable().optional(),
+    }));
+    const current = await store.getPaymentLink(auth.userId, id);
+    if (!current) throw ApiError.notFound("Payment link not found.");
+    const effectiveExpiresAt = body.expiresAt !== undefined ? body.expiresAt : current.expiresAt;
+    assertCanActivate({ expiresAt: effectiveExpiresAt });
+    const patch: Record<string, unknown> = { status: "active" };
+    if (body.expiresAt !== undefined && body.expiresAt !== current.expiresAt) {
+      patch.expiresAt = body.expiresAt;
+    }
+    const link = await store.updatePaymentLink(auth.userId, id, patch as never);
+    if (!link) throw ApiError.notFound("Payment link not found.");
+    await store.audit({
+      ...auditActor(req),
+      action: "payment_link.reopened",
+      resourceType: "payment_link",
+      resourceId: link.id,
+      metadata: { expiresAt: link.expiresAt, previousStatus: current.status },
+    });
     sendData(res, link);
   });
 

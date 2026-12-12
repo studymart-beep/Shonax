@@ -133,6 +133,7 @@ export function createTestContext(options?: {
     collectEmail: true,
     collectPhone: false,
     expiresAt: null,
+    formVersion: 1,
     createdAt: nowIso,
     updatedAt: nowIso,
     ...options?.link,
@@ -160,6 +161,11 @@ export function createTestContext(options?: {
   let latestSnapshot: StoredExchangeRateSnapshot | null = null;
   const events = new Set<string>();
   let paymentSequence = 0;
+  const uploads = new Map<string, import("../src/server/data/types.js").CheckoutUploadRecord>();
+  const submissions: Array<Record<string, unknown>> = [];
+  const createdPayments: Array<Record<string, unknown>> = [];
+  let uploadSequence = 0;
+  let submissionSequence = 0;
 
   const storeMethods: Record<string, (...args: unknown[]) => Promise<unknown>> = {
     checkHealth: async () => true,
@@ -226,6 +232,133 @@ export function createTestContext(options?: {
     listPaymentLinkStats: async () => ({}),
     listPaymentLinkPayments: async () => ({ items: [], total: 0 }),
     listPaymentLinkAudit: async () => [],
+    listPaymentLinkSubmissions: async (ownerId, linkId) => {
+      if (ownerId !== identities["customer-token"]!.id || linkId !== link.id) return [];
+      return submissions.map((row) => {
+        const payment = createdPayments.find((entry) => entry.id === row.paymentId);
+        return {
+          id: row.id,
+          paymentLinkId: link.id,
+          paymentId: row.paymentId ?? null,
+          paymentReference: (payment?.reference as string) ?? null,
+          paymentStatus: (payment?.status as string) ?? null,
+          customerName: row.customerName ?? null,
+          customerEmail: row.customerEmail ?? null,
+          customerPhone: row.customerPhone ?? null,
+          amountMinor: row.amountMinor ?? null,
+          currency: row.currency ?? null,
+          formVersion: row.formVersion ?? 1,
+          answers: (() => {
+            const snapshot = (row.fieldSnapshot as Array<Record<string, unknown>>) ?? [];
+            const rawAnswers = (row.answers as Record<string, unknown>) ?? {};
+            return snapshot.map((field) => ({
+              fieldId: field.id as string,
+              label: field.label as string,
+              type: field.type as string,
+              value: rawAnswers[field.id as string] ?? null,
+            }));
+          })(),
+          files: [...uploads.values()]
+            .filter((upload) => upload.submissionId === row.id && upload.status === "verified")
+            .map((upload) => ({
+              id: upload.id,
+              fieldId: upload.fieldId,
+              originalName: upload.originalName,
+              contentType: upload.contentType,
+              sizeBytes: upload.sizeBytes,
+              createdAt: upload.createdAt,
+            })),
+          createdAt: nowIso,
+        };
+      });
+    },
+    createCheckoutSubmission: async (input) => {
+      const record = input as Record<string, unknown>;
+      submissionSequence += 1;
+      const id = `20000000-0000-4000-8000-${String(submissionSequence).padStart(12, "0")}`;
+      submissions.push({
+        id,
+        paymentId: record.paymentId ?? null,
+        customerName: record.customerName,
+        customerEmail: record.customerEmail,
+        customerPhone: record.customerPhone,
+        amountMinor: record.amountMinor,
+        currency: record.currency,
+        formVersion: record.formVersion,
+        answers: record.answers,
+        fieldSnapshot: record.fieldSnapshot,
+      });
+      calls.createCheckoutSubmission = [...(calls.createCheckoutSubmission ?? []), [input]];
+      return { id, created: true };
+    },
+    attachCheckoutSubmissionPayment: async (input) => {
+      calls.attachCheckoutSubmissionPayment = [...(calls.attachCheckoutSubmissionPayment ?? []), [input]];
+      const row = submissions.find((entry) => entry.id === (input as { submissionId: string }).submissionId);
+      if (row) row.paymentId = (input as { paymentId: string }).paymentId;
+    },
+    createCheckoutUpload: async (input) => {
+      const record = input as Record<string, unknown>;
+      uploadSequence += 1;
+      const upload = {
+        id: `10000000-0000-4000-8000-${String(uploadSequence).padStart(12, "0")}`,
+        ownerId: record.ownerId as string,
+        paymentLinkId: record.paymentLinkId as string,
+        submissionId: null,
+        paymentId: null,
+        fieldId: record.fieldId as string,
+        storagePath: record.storagePath as string,
+        originalName: record.originalName as string,
+        contentType: record.contentType as string,
+        sizeBytes: record.sizeBytes as number,
+        status: "pending" as const,
+        checksumSha256: null,
+        createdAt: nowIso,
+        verifiedAt: null,
+        expiresAt: record.expiresAt as string,
+      };
+      uploads.set(upload.id, upload);
+      calls.createCheckoutUpload = [...(calls.createCheckoutUpload ?? []), [input]];
+      return upload;
+    },
+    getCheckoutUpload: async (id) => uploads.get(id as string) ?? null,
+    getOwnedCheckoutUpload: async (ownerId, linkId, uploadId) => {
+      const upload = uploads.get(uploadId as string);
+      if (!upload || upload.ownerId !== ownerId || upload.paymentLinkId !== linkId || upload.status !== "verified") return null;
+      return upload;
+    },
+    markCheckoutUploadVerified: async (input) => {
+      const record = input as { id: string; contentType: string; sizeBytes: number; checksumSha256: string };
+      const upload = uploads.get(record.id);
+      if (upload) {
+        upload.status = "verified";
+        upload.contentType = record.contentType;
+        upload.sizeBytes = record.sizeBytes;
+        upload.checksumSha256 = record.checksumSha256;
+      }
+      calls.markCheckoutUploadVerified = [...(calls.markCheckoutUploadVerified ?? []), [input]];
+    },
+    markCheckoutUploadRejected: async (id) => {
+      const upload = uploads.get(id as string);
+      if (upload) upload.status = "rejected";
+    },
+    claimCheckoutUploads: async (input) => {
+      const record = input as { uploadIds: string[]; submissionId: string; ownerId: string; linkId: string };
+      const claimed: string[] = [];
+      for (const id of record.uploadIds) {
+        const upload = uploads.get(id);
+        if (upload && upload.ownerId === record.ownerId && upload.paymentLinkId === record.linkId && upload.status === "verified" && (!upload.submissionId || upload.submissionId === record.submissionId)) {
+          upload.submissionId = record.submissionId;
+          claimed.push(id);
+        }
+      }
+      calls.claimCheckoutUploads = [...(calls.claimCheckoutUploads ?? []), [input]];
+      return claimed;
+    },
+    attachCheckoutUploadsToPayment: async (input) => {
+      calls.attachCheckoutUploadsToPayment = [...(calls.attachCheckoutUploadsToPayment ?? []), [input]];
+    },
+    listExpiredPendingUploads: async () => [],
+    deleteCheckoutUpload: async (id) => { uploads.delete(id as string); },
     findOrCreateCustomer: async () => "dddddddd-dddd-dddd-dddd-dddddddddddd",
     createPayment: async (input) => {
       paymentSequence += 1;
@@ -254,6 +387,7 @@ export function createTestContext(options?: {
         verifiedAt: null,
       };
       calls.createPayment = [...(calls.createPayment ?? []), [input]];
+      createdPayments.push(created as unknown as Record<string, unknown>);
       return created;
     },
     createFxQuote: async (input) => {
@@ -420,6 +554,26 @@ export function createTestContext(options?: {
     () => now,
   );
 
+  const storageBuffers = new Map<string, Buffer>();
+  const storage: import("../src/server/storage/checkout-storage.js").CheckoutStorage = {
+    configured: true,
+    bucket: "checkout-uploads",
+    async createSignedUpload(path) {
+      return { bucket: "checkout-uploads", path, token: "test-token", uploadUrl: `https://storage.example.com/${path}?token=test-token` };
+    },
+    async download(path) {
+      const buffer = storageBuffers.get(path);
+      if (!buffer) throw new Error("not found");
+      return buffer;
+    },
+    async remove(paths) {
+      for (const path of paths) storageBuffers.delete(path);
+    },
+    async createSignedDownloadUrl(path, opts) {
+      return `https://storage.example.com/${path}?download=${encodeURIComponent(opts?.downloadName ?? "file")}&sig=test`;
+    },
+  };
+
   const services: AppServices = {
     config,
     logger,
@@ -429,6 +583,7 @@ export function createTestContext(options?: {
     paymentService,
     currencyService,
     settlementService: null,
+    storage,
   };
 
   return {
@@ -443,5 +598,9 @@ export function createTestContext(options?: {
     currencyService,
     config,
     identities,
+    uploads,
+    submissions,
+    storageBuffers,
+    storage,
   };
 }

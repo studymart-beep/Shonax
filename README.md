@@ -28,6 +28,9 @@ is deployed once.
   per-link stats and currency-separated collected totals
 - Payment-link detail (`/dashboard/payment-links/[id]`) with payments and audit
   trail, plus a full edit form and disable action
+- Advanced checkout form builder (`Customer Information / Checkout Form`): 11 field
+  types including dropdowns, checkboxes and secure PDF document uploads, previewed
+  before publishing and rendered automatically on the public checkout
 - Guest payment pages at `/pay/[linkCode]` with Paystack currency selection,
   a live server-locked FX quote, and `/pay/result?reference=...` verification
 - Server-side calls to the shared API with the signed-in Supabase access token

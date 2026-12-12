@@ -6,6 +6,9 @@ import type {
   AdminOverview,
   AdminUser,
   AuditLog,
+  CheckoutSubmission,
+  CheckoutSubmissionAnswer,
+  CheckoutUploadSummary,
   Commission,
   ComplianceRecord,
   Customer,
@@ -15,6 +18,7 @@ import type {
   PaymentLink,
   PaymentLinkAuditEntry,
   PaymentLinkField,
+  PaymentLinkFieldType,
   PaymentLinkStats,
   PaymentStatus,
   Payout,
@@ -31,6 +35,9 @@ import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import type {
   AuditInput,
+  CheckoutSubmissionInput,
+  CheckoutUploadRecord,
+  CreateCheckoutUploadInput,
   CreateFxQuoteInput,
   CreatePaymentInput,
   CustomerInput,
@@ -97,16 +104,72 @@ function mapPaymentLinkStatus(
 
 function mapCustomFields(value: unknown): PaymentLinkField[] {
   if (!Array.isArray(value)) return [];
+  const allowedTypes: PaymentLinkFieldType[] = [
+    "text",
+    "textarea",
+    "email",
+    "tel",
+    "number",
+    "date",
+    "select",
+    "radio",
+    "checkbox",
+    "file",
+  ];
   return value
     .filter((entry): entry is Row => Boolean(entry) && typeof entry === "object")
-    .map((entry, index) => ({
-      id: text(entry.id) || `field-${index + 1}`,
-      label: text(entry.label),
-      type: ["text", "email", "tel"].includes(text(entry.type))
-        ? (text(entry.type) as PaymentLinkField["type"])
-        : "text",
-      required: Boolean(entry.required),
-    }))
+    .map((entry, index) => {
+      const type = allowedTypes.includes(entry.type as PaymentLinkFieldType)
+        ? (entry.type as PaymentLinkFieldType)
+        : "text";
+      const field: PaymentLinkField = {
+        id:
+          typeof entry.id === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(entry.id)
+            ? entry.id
+            : `field-${index + 1}`,
+        label: text(entry.label),
+        type,
+        required: Boolean(entry.required),
+      };
+      if (typeof entry.description === "string" && entry.description.trim()) {
+        field.description = entry.description.trim().slice(0, 400);
+      }
+      if (typeof entry.placeholder === "string" && entry.placeholder.trim()) {
+        field.placeholder = entry.placeholder.trim().slice(0, 120);
+      }
+      if (Array.isArray(entry.options)) {
+        const options = entry.options
+          .filter((option): option is string => typeof option === "string")
+          .map((option) => option.trim())
+          .filter(Boolean)
+          .slice(0, 50);
+        if (options.length > 0) field.options = options;
+      }
+      if (Array.isArray(entry.allowedFileTypes)) {
+        const allowed = entry.allowedFileTypes.filter(
+          (mime): mime is NonNullable<PaymentLinkField["allowedFileTypes"]>[number] =>
+            typeof mime === "string" &&
+            ["application/pdf"].includes(mime),
+        );
+        if (allowed.length > 0) field.allowedFileTypes = allowed;
+      }
+      if (typeof entry.maxFileSizeMb === "number" && Number.isFinite(entry.maxFileSizeMb)) {
+        field.maxFileSizeMb = Math.min(10, Math.max(1, Math.round(entry.maxFileSizeMb)));
+      }
+      if (typeof entry.minLength === "number" && Number.isFinite(entry.minLength)) {
+        field.minLength = Math.max(0, Math.round(entry.minLength));
+      }
+      if (typeof entry.maxLength === "number" && Number.isFinite(entry.maxLength)) {
+        field.maxLength = Math.min(4_000, Math.max(1, Math.round(entry.maxLength)));
+      }
+      if (typeof entry.min === "number" && Number.isFinite(entry.min)) {
+        field.min = entry.min;
+      }
+      if (typeof entry.max === "number" && Number.isFinite(entry.max)) {
+        field.max = entry.max;
+      }
+      return field;
+    })
     .filter((field) => field.label.length > 0);
 }
 
@@ -312,7 +375,7 @@ export class SupabaseDataStore implements DataStore {
     let query = this.client
       .from("payment_links")
       .select(
-        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, created_at, updated_at",
+        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
         { count: "exact" },
       )
       .eq("owner_id", ownerId)
@@ -347,7 +410,7 @@ export class SupabaseDataStore implements DataStore {
     const { data, error } = await this.client
       .from("payment_links")
       .select(
-        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, created_at, updated_at",
+        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
       )
       .eq("owner_id", ownerId)
       .eq("id", id)
@@ -379,7 +442,7 @@ export class SupabaseDataStore implements DataStore {
         expires_at: input.expiresAt,
       })
       .select(
-        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, created_at, updated_at",
+        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
       )
       .single<Row>();
 
@@ -405,7 +468,17 @@ export class SupabaseDataStore implements DataStore {
     if (patch.amountMinor !== undefined) update.amount_minor = patch.amountMinor;
     if (patch.currency !== undefined) update.currency = patch.currency;
     if (patch.status !== undefined) update.status = patch.status;
-    if (patch.customFields !== undefined) update.custom_fields = patch.customFields;
+    if (patch.customFields !== undefined) {
+      update.custom_fields = patch.customFields;
+      const { data: current, error: currentError } = await this.client
+        .from("payment_links")
+        .select("form_version")
+        .eq("owner_id", ownerId)
+        .eq("id", id)
+        .maybeSingle<{ form_version: number | null }>();
+      if (currentError) this.fail("updatePaymentLink.formVersion", currentError);
+      update.form_version = (current?.form_version ?? 1) + 1;
+    }
     if (patch.collectName !== undefined) update.collect_name = patch.collectName;
     if (patch.collectEmail !== undefined) update.collect_email = patch.collectEmail;
     if (patch.collectPhone !== undefined) update.collect_phone = patch.collectPhone;
@@ -421,7 +494,7 @@ export class SupabaseDataStore implements DataStore {
       .eq("owner_id", ownerId)
       .eq("id", id)
       .select(
-        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, created_at, updated_at",
+        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
       )
       .maybeSingle<Row>();
 
@@ -446,7 +519,7 @@ export class SupabaseDataStore implements DataStore {
     const { data, error } = await this.client
       .from("payment_links")
       .select(
-        "id, owner_id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, created_at, updated_at",
+        "id, owner_id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
       )
       .eq("code", code)
       .maybeSingle<Row>();
@@ -648,6 +721,294 @@ export class SupabaseDataStore implements DataStore {
           : {},
       createdAt: iso(row.created_at),
     }));
+  }
+
+  async listPaymentLinkSubmissions(
+    ownerId: string,
+    linkId: string,
+    limit: number,
+  ): Promise<CheckoutSubmission[]> {
+    const { data, error } = await this.client
+      .from("checkout_submissions")
+      .select(
+        "id, payment_link_id, payment_id, customer_name, customer_email, customer_phone, amount_minor, currency, form_version, field_snapshot, answers, created_at",
+      )
+      .eq("owner_id", ownerId)
+      .eq("payment_link_id", linkId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) this.fail("listPaymentLinkSubmissions", error);
+
+    const rows = (data ?? []) as Row[];
+    if (rows.length === 0) return [];
+
+    const paymentIds = rows
+      .map((row) => nullableText(row.payment_id))
+      .filter((value): value is string => Boolean(value));
+    const submissionIds = rows.map((row) => text(row.id));
+
+    const paymentStatus = new Map<
+      string,
+      { reference: string; status: PaymentStatus }
+    >();
+    if (paymentIds.length > 0) {
+      const { data: paymentRows, error: paymentError } = await this.client
+        .from("payments")
+        .select("id, reference, status")
+        .eq("owner_id", ownerId)
+        .in("id", paymentIds);
+      if (paymentError) this.fail("listPaymentLinkSubmissions.payments", paymentError);
+      for (const row of (paymentRows ?? []) as Row[]) {
+        paymentStatus.set(text(row.id), {
+          reference: text(row.reference),
+          status: mapPaymentStatus(row.status),
+        });
+      }
+    }
+
+    const filesBySubmission = new Map<string, CheckoutUploadSummary[]>();
+    const { data: fileRows, error: fileError } = await this.client
+      .from("checkout_uploads")
+      .select(
+        "id, submission_id, field_id, original_name, content_type, size_bytes, created_at",
+      )
+      .eq("owner_id", ownerId)
+      .eq("payment_link_id", linkId)
+      .eq("status", "verified")
+      .in("submission_id", submissionIds)
+      .order("created_at", { ascending: true });
+    if (fileError) this.fail("listPaymentLinkSubmissions.files", fileError);
+    for (const row of (fileRows ?? []) as Row[]) {
+      const submissionId = nullableText(row.submission_id);
+      if (!submissionId) continue;
+      const list = filesBySubmission.get(submissionId) ?? [];
+      list.push(mapUploadSummary(row));
+      filesBySubmission.set(submissionId, list);
+    }
+
+    return rows.map((row) => {
+      const paymentId = nullableText(row.payment_id);
+      const payment = paymentId ? paymentStatus.get(paymentId) : undefined;
+      const snapshot = mapFieldSnapshot(row.field_snapshot);
+      const answers = mapSubmissionAnswers(row.answers, snapshot);
+      return {
+        id: text(row.id),
+        paymentLinkId: text(row.payment_link_id),
+        paymentId,
+        paymentReference: payment?.reference ?? null,
+        paymentStatus: payment?.status ?? null,
+        customerName: nullableText(row.customer_name),
+        customerEmail: nullableText(row.customer_email),
+        customerPhone: nullableText(row.customer_phone),
+        amountMinor:
+          row.amount_minor === null || row.amount_minor === undefined
+            ? null
+            : number(row.amount_minor),
+        currency: nullableText(row.currency),
+        formVersion: number(row.form_version) || 1,
+        answers,
+        files: filesBySubmission.get(text(row.id)) ?? [],
+        createdAt: iso(row.created_at),
+      };
+    });
+  }
+
+  async createCheckoutSubmission(
+    input: CheckoutSubmissionInput,
+  ): Promise<{ id: string; created: boolean }> {
+    const { data, error } = await this.client
+      .from("checkout_submissions")
+      .insert({
+        owner_id: input.ownerId,
+        payment_link_id: input.paymentLinkId,
+        payment_id: input.paymentId,
+        idempotency_key: input.idempotencyKey,
+        form_version: input.formVersion,
+        field_snapshot: input.fieldSnapshot,
+        answers: input.answers,
+        customer_name: input.customerName,
+        customer_email: input.customerEmail,
+        customer_phone: input.customerPhone,
+        amount_minor: input.amountMinor,
+        currency: input.currency,
+      })
+      .select("id")
+      .single<{ id: string }>();
+
+    if (error) {
+      if (error.code === "23505" && input.idempotencyKey) {
+        const { data: existing, error: findError } = await this.client
+          .from("checkout_submissions")
+          .select("id")
+          .eq("owner_id", input.ownerId)
+          .eq("idempotency_key", input.idempotencyKey)
+          .maybeSingle<{ id: string }>();
+        if (findError) this.fail("createCheckoutSubmission.find", findError);
+        if (existing) return { id: existing.id, created: false };
+      }
+      this.fail("createCheckoutSubmission", error);
+    }
+
+    return { id: data.id, created: true };
+  }
+
+  async attachCheckoutSubmissionPayment(input: {
+    ownerId: string;
+    submissionId: string;
+    paymentId: string;
+  }): Promise<void> {
+    const { error } = await this.client
+      .from("checkout_submissions")
+      .update({ payment_id: input.paymentId })
+      .eq("owner_id", input.ownerId)
+      .eq("id", input.submissionId);
+
+    if (error) this.fail("attachCheckoutSubmissionPayment", error);
+  }
+
+  async createCheckoutUpload(
+    input: CreateCheckoutUploadInput,
+  ): Promise<CheckoutUploadRecord> {
+    const { data, error } = await this.client
+      .from("checkout_uploads")
+      .insert({
+        owner_id: input.ownerId,
+        payment_link_id: input.paymentLinkId,
+        field_id: input.fieldId,
+        storage_path: input.storagePath,
+        original_name: input.originalName,
+        content_type: input.contentType,
+        size_bytes: input.sizeBytes,
+        status: "pending",
+        expires_at: input.expiresAt,
+      })
+      .select("*")
+      .single<Row>();
+
+    if (error) this.fail("createCheckoutUpload", error);
+    return mapCheckoutUpload(data);
+  }
+
+  async getCheckoutUpload(id: string): Promise<CheckoutUploadRecord | null> {
+    const { data, error } = await this.client
+      .from("checkout_uploads")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle<Row>();
+
+    if (error) this.fail("getCheckoutUpload", error);
+    return data ? mapCheckoutUpload(data) : null;
+  }
+
+  async getOwnedCheckoutUpload(
+    ownerId: string,
+    linkId: string,
+    uploadId: string,
+  ): Promise<CheckoutUploadRecord | null> {
+    const { data, error } = await this.client
+      .from("checkout_uploads")
+      .select("*")
+      .eq("owner_id", ownerId)
+      .eq("payment_link_id", linkId)
+      .eq("id", uploadId)
+      .eq("status", "verified")
+      .maybeSingle<Row>();
+
+    if (error) this.fail("getOwnedCheckoutUpload", error);
+    return data ? mapCheckoutUpload(data) : null;
+  }
+
+  async markCheckoutUploadVerified(input: {
+    id: string;
+    contentType: string;
+    sizeBytes: number;
+    checksumSha256: string;
+  }): Promise<void> {
+    const { error } = await this.client
+      .from("checkout_uploads")
+      .update({
+        status: "verified",
+        content_type: input.contentType,
+        size_bytes: input.sizeBytes,
+        checksum_sha256: input.checksumSha256,
+        verified_at: new Date().toISOString(),
+      })
+      .eq("id", input.id);
+
+    if (error) this.fail("markCheckoutUploadVerified", error);
+  }
+
+  async markCheckoutUploadRejected(id: string): Promise<void> {
+    const { error } = await this.client
+      .from("checkout_uploads")
+      .update({ status: "rejected" })
+      .eq("id", id);
+
+    if (error) this.fail("markCheckoutUploadRejected", error);
+  }
+
+  async claimCheckoutUploads(input: {
+    ownerId: string;
+    linkId: string;
+    submissionId: string;
+    uploadIds: string[];
+  }): Promise<string[]> {
+    if (input.uploadIds.length === 0) return [];
+
+    const { data, error } = await this.client
+      .from("checkout_uploads")
+      .update({ submission_id: input.submissionId })
+      .eq("owner_id", input.ownerId)
+      .eq("payment_link_id", input.linkId)
+      .eq("status", "verified")
+      .in("id", input.uploadIds)
+      .or(`submission_id.is.null,submission_id.eq.${input.submissionId}`)
+      .select("id");
+
+    if (error) this.fail("claimCheckoutUploads", error);
+    return ((data ?? []) as Row[]).map((row) => text(row.id));
+  }
+
+  async attachCheckoutUploadsToPayment(input: {
+    ownerId: string;
+    submissionId: string;
+    paymentId: string;
+  }): Promise<void> {
+    const { error } = await this.client
+      .from("checkout_uploads")
+      .update({ payment_id: input.paymentId })
+      .eq("owner_id", input.ownerId)
+      .eq("submission_id", input.submissionId);
+
+    if (error) this.fail("attachCheckoutUploadsToPayment", error);
+  }
+
+  async listExpiredPendingUploads(
+    before: string,
+    limit: number,
+  ): Promise<Array<Pick<CheckoutUploadRecord, "id" | "storagePath">>> {
+    const { data, error } = await this.client
+      .from("checkout_uploads")
+      .select("id, storage_path")
+      .eq("status", "pending")
+      .lt("expires_at", before)
+      .order("expires_at", { ascending: true })
+      .limit(limit);
+
+    if (error) this.fail("listExpiredPendingUploads", error);
+    return ((data ?? []) as Row[]).map((row) => ({
+      id: text(row.id),
+      storagePath: text(row.storage_path),
+    }));
+  }
+
+  async deleteCheckoutUpload(id: string): Promise<void> {
+    const { error } = await this.client
+      .from("checkout_uploads")
+      .delete()
+      .eq("id", id);
+    if (error) this.fail("deleteCheckoutUpload", error);
   }
 
   async createFxQuote(input: CreateFxQuoteInput): Promise<FxQuoteRecord> {
@@ -1579,6 +1940,7 @@ function mapPaymentLink(row: Row): PaymentLink {
     collectEmail: row.collect_email === undefined ? true : Boolean(row.collect_email),
     collectPhone: Boolean(row.collect_phone),
     expiresAt,
+    formVersion: number(row.form_version) || 1,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -1623,6 +1985,73 @@ function mapCustomFieldResponses(value: unknown): Record<string, string> {
     if (typeof entry === "string") result[key] = entry;
   }
   return result;
+}
+
+function mapCheckoutUpload(row: Row): CheckoutUploadRecord {
+  return {
+    id: text(row.id),
+    ownerId: text(row.owner_id),
+    paymentLinkId: text(row.payment_link_id),
+    submissionId: nullableText(row.submission_id),
+    paymentId: nullableText(row.payment_id),
+    fieldId: text(row.field_id),
+    storagePath: text(row.storage_path),
+    originalName: text(row.original_name),
+    contentType: text(row.content_type),
+    sizeBytes: number(row.size_bytes),
+    status: ["pending", "verified", "rejected"].includes(text(row.status))
+      ? (text(row.status) as CheckoutUploadRecord["status"])
+      : "pending",
+    checksumSha256: nullableText(row.checksum_sha256),
+    createdAt: iso(row.created_at),
+    verifiedAt: nullableText(row.verified_at),
+    expiresAt: iso(row.expires_at),
+  };
+}
+
+function mapUploadSummary(row: Row): CheckoutUploadSummary {
+  return {
+    id: text(row.id),
+    fieldId: text(row.field_id),
+    originalName: text(row.original_name),
+    contentType: text(row.content_type),
+    sizeBytes: number(row.size_bytes),
+    createdAt: iso(row.created_at),
+  };
+}
+
+function mapFieldSnapshot(value: unknown): PaymentLinkField[] {
+  return mapCustomFields(value);
+}
+
+function mapSubmissionAnswers(
+  value: unknown,
+  fields: PaymentLinkField[],
+): CheckoutSubmissionAnswer[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return fields.map((field) => ({
+      fieldId: field.id,
+      label: field.label,
+      type: field.type,
+      value: null,
+    }));
+  }
+
+  const answers = value as Row;
+  return fields.map((field) => {
+    const raw = answers[field.id];
+    let answer: string | string[] | null = null;
+    if (typeof raw === "string") answer = raw;
+    else if (Array.isArray(raw)) {
+      answer = raw.filter((entry): entry is string => typeof entry === "string");
+    }
+    return {
+      fieldId: field.id,
+      label: field.label,
+      type: field.type,
+      value: answer,
+    };
+  });
 }
 
 function mapStoredPayment(row: Row): StoredPayment {

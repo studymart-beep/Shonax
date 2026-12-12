@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { disablePaymentLinkAction } from "@/app/actions/payment-links";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { buttonClasses } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { ShareButton } from "@/components/ui/share-button";
 import { Badge, Notice } from "@/components/ui/feedback";
 import { LinkIcon, PlusIcon } from "@/components/ui/icons";
 import { listPaymentLinks } from "@/lib/api/resources";
 import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
 import { buildPaymentLinkUrl, paymentLinkStatusLabel } from "@/lib/payments/links";
+import { getConfiguredSiteUrl, siteUrlFromHeaders } from "@/lib/site-url";
 import {
   ROUTES,
   paymentLinkDetailRoute,
@@ -64,7 +67,7 @@ export default async function PaymentLinksPage({
   const links = result.ok ? result.data : [];
   const total = result.ok ? (result.pagination?.total ?? links.length) : links.length;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/+$/, "");
+  const siteUrl = getConfiguredSiteUrl() ?? siteUrlFromHeaders(await headers());
   const filtered = Boolean(q || status);
 
   return (
@@ -256,12 +259,20 @@ export default async function PaymentLinksPage({
                           <span className="min-w-0 break-all font-mono text-[11px] text-ink/65">
                             {shareUrl}
                           </span>
-                          <CopyButton value={shareUrl} label="Copy link" className="ml-auto" />
+                          <span className="ml-auto flex shrink-0 items-start gap-1">
+                            <CopyButton value={shareUrl} label="Copy link" copiedLabel="Link copied" iconOnly />
+                            <ShareButton
+                              url={shareUrl}
+                              title={link.title}
+                              text="Pay securely through SHONAX:"
+                              label="Share link"
+                              iconOnly
+                            />
+                          </span>
                         </div>
                       ) : (
                         <p className="mt-3 text-[11px] text-ink/50">
-                          Set <code>NEXT_PUBLIC_SITE_URL</code> to show a shareable
-                          link here.
+                          Link code: <span className="font-mono">{link.code}</span>
                         </p>
                       )}
                     </div>

@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  CHECKOUT_UPLOAD_MIME_TYPES,
+  PAYMENT_LINK_FIELD_TYPES,
+} from "../../contracts/index.js";
 
 export const uuidSchema = z.string().uuid("must be a valid UUID");
 
@@ -36,12 +40,102 @@ export const accountSettingsSchema = z.object({
   notificationsEnabled: z.boolean().optional(),
 });
 
-const paymentLinkFieldSchema = z.object({
-  id: z.string().trim().min(1).max(40),
-  label: z.string().trim().min(1).max(80),
-  type: z.enum(["text", "email", "tel"]),
-  required: z.boolean(),
-});
+const paymentLinkFieldTypeSchema = z.enum(PAYMENT_LINK_FIELD_TYPES);
+const uploadMimeSchema = z.enum(CHECKOUT_UPLOAD_MIME_TYPES);
+
+const optionListSchema = z
+  .array(z.string().trim().min(1).max(100))
+  .max(50)
+  .transform((options) => [...new Set(options)]);
+
+const paymentLinkFieldSchema = z
+  .object({
+    id: z
+      .string()
+      .trim()
+      .min(1)
+      .max(60)
+      .regex(/^[A-Za-z0-9_-]+$/, "field ids may contain letters, numbers, _ and -"),
+    label: z.string().trim().min(1).max(120),
+    type: paymentLinkFieldTypeSchema,
+    required: z.boolean(),
+    description: z.string().trim().max(400).optional(),
+    placeholder: z.string().trim().max(120).optional(),
+    options: optionListSchema.optional(),
+    allowedFileTypes: z.array(uploadMimeSchema).min(1).max(4).optional(),
+    maxFileSizeMb: z.number().int().min(1).max(10).optional(),
+    minLength: z.number().int().min(0).max(4_000).optional(),
+    maxLength: z.number().int().min(1).max(4_000).optional(),
+    min: z.number().finite().optional(),
+    max: z.number().finite().optional(),
+  })
+  .superRefine((field, context) => {
+    const optionType =
+      field.type === "select" || field.type === "radio" || field.type === "checkbox";
+
+    if (optionType && (!field.options || field.options.length === 0)) {
+      context.addIssue({
+        code: "custom",
+        path: ["options"],
+        message: "Add at least one option for dropdown, multiple-choice and checkbox fields.",
+      });
+    }
+
+    if (!optionType && field.options && field.options.length > 0) {
+      context.addIssue({
+        code: "custom",
+        path: ["options"],
+        message: "Options are only valid for dropdown, multiple-choice and checkbox fields.",
+      });
+    }
+
+    if (field.type !== "file") {
+      if (field.allowedFileTypes || field.maxFileSizeMb !== undefined) {
+        context.addIssue({
+          code: "custom",
+          path: ["allowedFileTypes"],
+          message: "File settings are only valid for upload fields.",
+        });
+      }
+    }
+
+    if (
+      field.minLength !== undefined &&
+      field.maxLength !== undefined &&
+      field.minLength > field.maxLength
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["minLength"],
+        message: "The minimum length cannot exceed the maximum length.",
+      });
+    }
+
+    if (field.min !== undefined && field.max !== undefined && field.min > field.max) {
+      context.addIssue({
+        code: "custom",
+        path: ["min"],
+        message: "The minimum value cannot exceed the maximum value.",
+      });
+    }
+  });
+
+export const paymentLinkFieldsSchema = z
+  .array(paymentLinkFieldSchema)
+  .max(40)
+  .superRefine((fields, context) => {
+    const ids = new Set<string>();
+    for (const [index, field] of fields.entries()) {
+      if (ids.has(field.id)) {
+        context.addIssue({
+          code: "custom",
+          path: [index, "id"],
+          message: "Field IDs must be unique.",
+        });
+      }
+      ids.add(field.id);
+    }
+  });
 
 const imageUrlSchema = z
   .string()
@@ -62,7 +156,7 @@ export const paymentLinkCreateSchema = z.object({
   amountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   currency: currencySchema,
   status: z.enum(["active", "disabled"]).default("active"),
-  customFields: z.array(paymentLinkFieldSchema).max(10).default([]),
+  customFields: paymentLinkFieldsSchema.default([]),
   collectName: z.boolean().default(true),
   collectEmail: z.boolean().default(true),
   collectPhone: z.boolean().default(false),
@@ -85,7 +179,7 @@ export const paymentLinkUpdateSchema = z
     amountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
     currency: currencySchema.optional(),
     status: z.enum(["active", "disabled"]).optional(),
-    customFields: z.array(paymentLinkFieldSchema).max(10).optional(),
+    customFields: paymentLinkFieldsSchema.optional(),
     collectName: z.boolean().optional(),
     collectEmail: z.boolean().optional(),
     collectPhone: z.boolean().optional(),
@@ -99,10 +193,28 @@ export const checkoutSchema = z.object({
   email: z.string().trim().email().max(254),
   phone: z.string().trim().max(40).optional(),
   customFields: z
-    .record(z.string().trim().min(1).max(40), z.string().max(500))
+    .record(
+      z.string().trim().min(1).max(60),
+      z.union([z.string().max(4_000), z.array(z.string().max(200)).max(50)]),
+    )
+    .default({}),
+  uploads: z
+    .record(z.string().trim().min(1).max(60), uuidSchema)
     .default({}),
   currency: currencySchema,
   fxQuoteId: uuidSchema,
+});
+
+export const uploadAuthorizationSchema = z.object({
+  fieldId: z.string().trim().min(1).max(60),
+  fileName: z.string().trim().min(1).max(180),
+  contentType: z.string().trim().min(1).max(120).transform((value) => value.toLowerCase()),
+  sizeBytes: z.number().int().min(1).max(25 * 1024 * 1024),
+});
+
+export const uploadCompleteParamsSchema = z.object({
+  code: z.string().trim().min(3).max(80).regex(/^[A-Za-z0-9_-]+$/),
+  uploadId: uuidSchema,
 });
 
 export const fxQuoteSchema = z.object({

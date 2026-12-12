@@ -94,11 +94,47 @@ export type AccountSettings = {
 
 export type PaymentLinkStatus = "active" | "disabled" | "expired";
 
+export const PAYMENT_LINK_FIELD_TYPES = [
+  "text",
+  "textarea",
+  "email",
+  "tel",
+  "number",
+  "date",
+  "select",
+  "radio",
+  "checkbox",
+  "file",
+] as const;
+
+export type PaymentLinkFieldType = (typeof PAYMENT_LINK_FIELD_TYPES)[number];
+
+/** MIME types SHONAX accepts for custom checkout document uploads (PDF only). */
+export const CHECKOUT_UPLOAD_MIME_TYPES = ["application/pdf"] as const;
+
+export type CheckoutUploadMimeType = (typeof CHECKOUT_UPLOAD_MIME_TYPES)[number];
+
 export type PaymentLinkField = {
   id: string;
   label: string;
-  type: "text" | "email" | "tel";
+  type: PaymentLinkFieldType;
   required: boolean;
+  /** Optional helper text shown under the field at checkout. */
+  description?: string;
+  /** Placeholder for text-like fields. */
+  placeholder?: string;
+  /** Choices for select, radio and checkbox fields. */
+  options?: string[];
+  /** Allowed MIME types for file fields. */
+  allowedFileTypes?: CheckoutUploadMimeType[];
+  /** Maximum upload size in megabytes for file fields. */
+  maxFileSizeMb?: number;
+  /** Optional text validation limits. */
+  minLength?: number;
+  maxLength?: number;
+  /** Optional numeric validation limits. */
+  min?: number;
+  max?: number;
 };
 
 export type PaymentLink = {
@@ -115,6 +151,7 @@ export type PaymentLink = {
   collectEmail: boolean;
   collectPhone: boolean;
   expiresAt: string | null;
+  formVersion: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -135,6 +172,48 @@ export type PublicPaymentLink = {
   businessName: string;
   checkoutAvailable: boolean;
   providerConfigured: boolean;
+};
+
+export type CheckoutUploadAuthorization = {
+  uploadId: string;
+  bucket: string;
+  path: string;
+  token: string;
+  uploadUrl: string;
+  expiresAt: string;
+};
+
+export type CheckoutUploadSummary = {
+  id: string;
+  fieldId: string;
+  originalName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: string;
+};
+
+export type CheckoutSubmissionAnswer = {
+  fieldId: string;
+  label: string;
+  type: PaymentLinkFieldType;
+  value: string | string[] | null;
+};
+
+export type CheckoutSubmission = {
+  id: string;
+  paymentLinkId: string;
+  paymentId: string | null;
+  paymentReference: string | null;
+  paymentStatus: PaymentStatus | null;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  amountMinor: number | null;
+  currency: string | null;
+  formVersion: number;
+  answers: CheckoutSubmissionAnswer[];
+  files: CheckoutUploadSummary[];
+  createdAt: string;
 };
 
 export type CurrencyTotal = {
@@ -283,6 +362,7 @@ export type ReportSummary = {
 
 export type CheckoutInitialization = {
   paymentId: string;
+  submissionId: string | null;
   reference: string;
   status: PaymentStatus;
   provider: string;

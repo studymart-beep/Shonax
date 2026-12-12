@@ -16,11 +16,14 @@ import { calculateCommissionMinor } from "./commission.js";
 import type { PaymentProvider } from "./provider.js";
 import { generatePaymentReference } from "./references.js";
 
+export type CheckoutAnswerValue = string | string[];
+
 export type GuestCheckoutInput = {
   name: string;
   email: string;
   phone: string | null;
-  customFields: Record<string, string>;
+  customFields: Record<string, CheckoutAnswerValue>;
+  uploads: Record<string, string>;
 };
 
 function linkHasExpired(expiresAt: string | null): boolean {
@@ -29,16 +32,33 @@ function linkHasExpired(expiresAt: string | null): boolean {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^[+()\d\s.-]{5,40}$/;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function isFileType(type: PaymentLinkField["type"]): boolean {
+  return type === "file";
+}
+
+function optionValues(field: PaymentLinkField): Set<string> {
+  return new Set((field.options ?? []).map((option) => option.trim()));
+}
+
+function answerLength(field: PaymentLinkField, value: string): number {
+  return value.trim().length;
+}
 
 /**
  * Validate buyer answers against the link's own field definitions. Unknown
  * keys are rejected so a browser cannot smuggle arbitrary data into a payment,
  * and required fields are enforced before a provider charge is created.
+ *
+ * File fields never accept inline values; they must be supplied through the
+ * verified upload id map instead.
  */
-function validateCustomFieldResponses(
+export function validateCustomFieldResponses(
   fields: PaymentLinkField[],
-  responses: Record<string, string>,
-): Record<string, string> {
+  responses: Record<string, CheckoutAnswerValue>,
+  uploads: Record<string, string> = {},
+): { answers: Record<string, CheckoutAnswerValue>; fileUploadIds: string[] } {
   const definitions = new Map(fields.map((field) => [field.id, field]));
 
   for (const key of Object.keys(responses)) {
@@ -49,10 +69,70 @@ function validateCustomFieldResponses(
     }
   }
 
-  const cleaned: Record<string, string> = {};
-  for (const field of fields) {
-    const value = (responses[field.id] ?? "").trim();
+  for (const key of Object.keys(uploads)) {
+    if (!definitions.has(key)) {
+      throw ApiError.badRequest(
+        "One or more upload fields do not belong to this payment link.",
+      );
+    }
+  }
 
+  const cleaned: Record<string, CheckoutAnswerValue> = {};
+  const fileUploadIds: string[] = [];
+
+  for (const field of fields) {
+    if (isFileType(field.type)) {
+      if (responses[field.id] !== undefined) {
+        throw ApiError.badRequest(
+          `"${field.label}" must be submitted as a secure upload.`,
+        );
+      }
+      const uploadId = uploads[field.id];
+      if (uploadId) fileUploadIds.push(uploadId);
+      continue;
+    }
+
+    if (uploads[field.id]) {
+      throw ApiError.badRequest(`"${field.label}" does not accept file uploads.`);
+    }
+
+    const raw = responses[field.id];
+    const isMulti = field.type === "checkbox";
+    const list = Array.isArray(raw)
+      ? raw.map((entry) => entry.trim()).filter(Boolean)
+      : typeof raw === "string" && raw.trim()
+        ? [raw.trim()]
+        : [];
+
+    if (isMulti) {
+      if (Array.isArray(raw) === false && raw !== undefined) {
+        throw ApiError.badRequest(`"${field.label}" must be a list of selections.`);
+      }
+      if (list.length === 0) {
+        if (field.required) {
+          throw ApiError.badRequest(`"${field.label}" is required.`);
+        }
+        continue;
+      }
+
+      const allowed = optionValues(field);
+      const unique = [...new Set(list)];
+      for (const value of unique) {
+        if (!allowed.has(value)) {
+          throw ApiError.badRequest(
+            `"${value}" is not a valid option for "${field.label}".`,
+          );
+        }
+      }
+      cleaned[field.id] = unique;
+      continue;
+    }
+
+    if (Array.isArray(raw)) {
+      throw ApiError.badRequest(`"${field.label}" accepts a single value.`);
+    }
+
+    const value = list[0] ?? "";
     if (!value) {
       if (field.required) {
         throw ApiError.badRequest(`"${field.label}" is required.`);
@@ -60,8 +140,20 @@ function validateCustomFieldResponses(
       continue;
     }
 
-    if (value.length > 500) {
-      throw ApiError.badRequest(`"${field.label}" must be 500 characters or fewer.`);
+    const maxLength =
+      field.maxLength ??
+      (field.type === "textarea" ? 4_000 : field.type === "email" ? 254 : field.type === "tel" ? 40 : 500);
+
+    if (answerLength(field, value) > maxLength) {
+      throw ApiError.badRequest(
+        `"${field.label}" must be ${maxLength} characters or fewer.`,
+      );
+    }
+
+    if (field.minLength !== undefined && answerLength(field, value) < field.minLength) {
+      throw ApiError.badRequest(
+        `"${field.label}" must be at least ${field.minLength} characters.`,
+      );
     }
 
     if (field.type === "email" && !EMAIL_PATTERN.test(value)) {
@@ -72,10 +164,37 @@ function validateCustomFieldResponses(
       throw ApiError.badRequest(`"${field.label}" must be a valid phone number.`);
     }
 
+    if (field.type === "number") {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed)) {
+        throw ApiError.badRequest(`"${field.label}" must be a number.`);
+      }
+      if (field.min !== undefined && parsed < field.min) {
+        throw ApiError.badRequest(`"${field.label}" must be at least ${field.min}.`);
+      }
+      if (field.max !== undefined && parsed > field.max) {
+        throw ApiError.badRequest(`"${field.label}" must be at most ${field.max}.`);
+      }
+    }
+
+    if (field.type === "date") {
+      if (!DATE_PATTERN.test(value) || Number.isNaN(new Date(`${value}T00:00:00Z`).getTime())) {
+        throw ApiError.badRequest(`"${field.label}" must be a valid date.`);
+      }
+    }
+
+    if (field.type === "select" || field.type === "radio") {
+      if (!optionValues(field).has(value)) {
+        throw ApiError.badRequest(
+          `"${value}" is not a valid option for "${field.label}".`,
+        );
+      }
+    }
+
     cleaned[field.id] = value;
   }
 
-  return cleaned;
+  return { answers: cleaned, fileUploadIds };
 }
 
 export type WebhookResult = {
@@ -141,10 +260,87 @@ export class PaymentService {
       }
     }
 
-    const customFieldResponses = validateCustomFieldResponses(
+    const validated = validateCustomFieldResponses(
       link.customFields,
       input.customFields,
+      input.uploads,
     );
+
+    const fileFields = link.customFields.filter((field) =>
+      isFileType(field.type),
+    );
+    const verifiedUploadIds: string[] = [];
+    const fileAnswers: Record<string, string> = {};
+
+    for (const field of fileFields) {
+      const uploadId = input.uploads[field.id];
+      if (!uploadId) {
+        if (field.required) {
+          throw ApiError.badRequest(`"${field.label}" requires a file upload.`);
+        }
+        continue;
+      }
+
+      const upload = await this.store.getCheckoutUpload(uploadId);
+      if (
+        !upload ||
+        upload.ownerId !== ownerId ||
+        upload.paymentLinkId !== link.id ||
+        upload.fieldId !== field.id ||
+        upload.status !== "verified"
+      ) {
+        throw ApiError.badRequest(
+          `The upload for "${field.label}" is invalid or has not been verified.`,
+        );
+      }
+
+      if (upload.expiresAt && new Date(upload.expiresAt).getTime() <= Date.now()) {
+        throw ApiError.badRequest(
+          `The upload for "${field.label}" expired. Please upload the file again.`,
+        );
+      }
+
+      verifiedUploadIds.push(upload.id);
+      fileAnswers[field.id] = upload.id;
+    }
+
+    if (validated.fileUploadIds.length !== verifiedUploadIds.length) {
+      throw ApiError.badRequest("One or more uploads are not valid for this link.");
+    }
+
+    const submissionAnswers: Record<string, CheckoutAnswerValue> = {
+      ...validated.answers,
+      ...fileAnswers,
+    };
+
+    const submission = await this.store.createCheckoutSubmission({
+      ownerId,
+      paymentLinkId: link.id,
+      paymentId: null,
+      idempotencyKey,
+      formVersion: link.formVersion,
+      fieldSnapshot: link.customFields,
+      answers: submissionAnswers,
+      customerName: input.name || null,
+      customerEmail: input.email,
+      customerPhone: input.phone,
+      amountMinor: link.amountMinor,
+      currency: link.currency,
+    });
+
+    if (submission.created && verifiedUploadIds.length > 0) {
+      const claimed = await this.store.claimCheckoutUploads({
+        ownerId,
+        linkId: link.id,
+        submissionId: submission.id,
+        uploadIds: verifiedUploadIds,
+      });
+      if (claimed.length !== verifiedUploadIds.length) {
+        throw ApiError.conflict(
+          "One or more uploaded files were already used for another checkout. Please upload them again.",
+        );
+      }
+    }
 
     const customerId = await this.store.findOrCreateCustomer(ownerId, {
       ownerId,
@@ -174,8 +370,27 @@ export class PaymentService {
       customerPhone: input.phone,
       description: link.title,
       idempotencyKey,
-      customFieldResponses,
+      customFieldResponses: Object.fromEntries(
+        Object.entries(validated.answers).map(([fieldId, value]) => [
+          fieldId,
+          Array.isArray(value) ? value.join(", ") : value,
+        ]),
+      ),
     });
+
+    await this.store.attachCheckoutSubmissionPayment({
+      ownerId,
+      submissionId: submission.id,
+      paymentId: payment.id,
+    });
+
+    if (verifiedUploadIds.length > 0) {
+      await this.store.attachCheckoutUploadsToPayment({
+        ownerId,
+        submissionId: submission.id,
+        paymentId: payment.id,
+      });
+    }
 
     if (
       payment.currency !== quote.currency ||
@@ -206,7 +421,7 @@ export class PaymentService {
     }
 
     if (payment.checkoutUrl && payment.providerPaymentId) {
-      return this.checkoutResult(payment, quote);
+      return this.checkoutResult(payment, quote, null, submission.id);
     }
 
     if (!this.config.payments.successUrl) {
@@ -232,7 +447,7 @@ export class PaymentService {
         checkoutUrl: initialized.checkoutUrl,
       });
 
-      return this.checkoutResult(payment, quote, initialized.checkoutUrl);
+      return this.checkoutResult(payment, quote, initialized.checkoutUrl, submission.id);
     } catch (error) {
       this.logger.error(
         { err: error, paymentId: payment.id },
@@ -246,9 +461,11 @@ export class PaymentService {
     payment: StoredPayment,
     quote: FxQuoteRecord,
     checkoutUrl: string | null = payment.checkoutUrl,
+    submissionId: string | null = null,
   ) {
     return {
       paymentId: payment.id,
+      submissionId,
       reference: payment.reference,
       status: payment.status,
       provider: payment.provider,

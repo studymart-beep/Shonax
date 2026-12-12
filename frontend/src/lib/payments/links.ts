@@ -1,13 +1,12 @@
 import type { PaymentLinkStatus } from "@shonax/backend/contracts";
+import { buildPublicPayUrl } from "../site-url";
 
 /** Build the public checkout URL without duplicating slashes. */
 export function buildPaymentLinkUrl(
   siteUrl: string | null | undefined,
   code: string,
 ): string | null {
-  const base = (siteUrl ?? "").trim().replace(/\/+$/, "");
-  if (!base) return null;
-  return `${base}/pay/${encodeURIComponent(code)}`;
+  return buildPublicPayUrl(siteUrl, code);
 }
 
 export function paymentLinkStatusLabel(status: PaymentLinkStatus): string {

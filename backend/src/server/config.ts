@@ -71,6 +71,26 @@ const envSchema = z.object({
 
   DATABASE_HEALTH_TIMEOUT_MS: z.coerce.number().int().min(500).default(5_000),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).default(10_000),
+
+  SUPABASE_CHECKOUT_BUCKET: z.string().trim().default("checkout-uploads"),
+  CHECKOUT_UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(25).default(10),
+  CHECKOUT_UPLOAD_ALLOWED_TYPES: z
+    .string()
+    .trim()
+    .default("application/pdf"),
+  CHECKOUT_UPLOAD_URL_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .max(3_600)
+    .default(900),
+  CHECKOUT_UPLOAD_RETENTION_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(168)
+    .default(24),
+  PUBLIC_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
 });
 
 export type AppConfig = {
@@ -121,6 +141,14 @@ export type AppConfig = {
   defaultTimezone: string;
   databaseHealthTimeoutMs: number;
   shutdownTimeoutMs: number;
+  uploads: {
+    bucket: string;
+    maxFileSizeMb: number;
+    allowedMimeTypes: string[];
+    urlTtlSeconds: number;
+    retentionHours: number;
+    publicRateLimitMax: number;
+  };
 };
 
 export class ConfigurationError extends Error {
@@ -190,6 +218,30 @@ function parseCurrencyList(value: string, label: string): string[] {
   }
 
   return [...new Set(currencies)];
+}
+
+function parseMimeList(value: string): string[] {
+  const allowed = new Set(["application/pdf"]);
+  const mimes = value
+    .split(",")
+    .map((mime) => mime.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (mimes.length === 0) {
+    throw new ConfigurationError(
+      "CHECKOUT_UPLOAD_ALLOWED_TYPES must include at least one supported MIME type.",
+    );
+  }
+
+  for (const mime of mimes) {
+    if (!allowed.has(mime)) {
+      throw new ConfigurationError(
+        `CHECKOUT_UPLOAD_ALLOWED_TYPES contains an unsupported MIME type: ${mime}`,
+      );
+    }
+  }
+
+  return [...new Set(mimes)];
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -328,6 +380,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     defaultTimezone: value.DEFAULT_TIMEZONE,
     databaseHealthTimeoutMs: value.DATABASE_HEALTH_TIMEOUT_MS,
     shutdownTimeoutMs: value.SHUTDOWN_TIMEOUT_MS,
+    uploads: {
+      bucket: value.SUPABASE_CHECKOUT_BUCKET,
+      maxFileSizeMb: value.CHECKOUT_UPLOAD_MAX_MB,
+      allowedMimeTypes: parseMimeList(value.CHECKOUT_UPLOAD_ALLOWED_TYPES),
+      urlTtlSeconds: value.CHECKOUT_UPLOAD_URL_TTL_SECONDS,
+      retentionHours: value.CHECKOUT_UPLOAD_RETENTION_HOURS,
+      publicRateLimitMax: value.PUBLIC_UPLOAD_RATE_LIMIT_MAX,
+    },
   };
 }
 
@@ -343,5 +403,6 @@ export function describeConfig(config: AppConfig) {
     fxProvider: config.fx.provider,
     apiDocsEnabled: config.apiDocsEnabled,
     corsOriginCount: config.corsOrigins.length,
+    uploadBucket: config.uploads.bucket,
   };
 }
