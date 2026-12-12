@@ -4,9 +4,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ROUTES, safeRedirectPath } from "@/lib/routes";
-import { buttonClasses } from "@/components/ui/button";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getAuthErrorMessage } from "@/lib/supabase/messages";
+import {
+  ArrowRightIcon,
+  EyeIcon,
+  EyeOffIcon,
+  LockIcon,
+  MailIcon,
+  ShieldCheckIcon,
+} from "@/components/ui/icons";
+
+const inputClass =
+  "h-12 w-full rounded-xl border border-ink/15 bg-white pl-12 text-[15px] text-ink shadow-sm outline-none transition-colors placeholder:text-ink/40 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-ivory/70";
 
 export function LoginForm({
   nextPath,
@@ -57,17 +67,15 @@ export function LoginForm({
     }
   }
 
-  const inputClass =
-    "mt-2 h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink shadow-sm outline-none transition-colors placeholder:text-ink/45 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-ivory/70";
-
   return (
-    <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_24px_70px_-48px_rgba(16,61,50,0.45)] sm:p-8">
-      <h2 className="text-xl font-semibold tracking-[-0.02em] text-brand">
-        Welcome back
-      </h2>
-      <p className="mt-2 text-sm leading-6 text-ink/65">
-        Sign in to manage your SHONAX workspace.
+    <div className="h-full rounded-[1.25rem] border border-line/70 bg-white p-6 shadow-[0_24px_70px_-48px_rgba(16,61,50,0.45)] sm:p-10">
+      <h1 className="text-3xl font-extrabold tracking-[-0.03em] text-brand sm:text-4xl">
+        Welcome Back
+      </h1>
+      <p className="mt-2.5 text-base text-ink/75">
+        Sign in to your SHONAX account.
       </p>
+      <span aria-hidden="true" className="mt-4 block h-1 w-14 rounded-full bg-accent" />
 
       {error ? (
         <div
@@ -78,24 +86,30 @@ export function LoginForm({
         </div>
       ) : null}
 
-      <form className="mt-6 space-y-5" onSubmit={onSubmit} noValidate>
+      <form className="mt-7 space-y-4" onSubmit={onSubmit} noValidate>
         <div>
-          <label htmlFor="login-email" className="text-sm font-medium text-ink/70">
-            Email address
-          </label>
-          <input
-            id="login-email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@company.com"
-            aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
-            disabled={pending}
-            className={inputClass}
-          />
+          <div className="relative">
+            <label htmlFor="login-email" className="sr-only">
+              Email Address
+            </label>
+            <MailIcon
+              aria-hidden="true"
+              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand"
+            />
+            <input
+              id="login-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Email Address"
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+              disabled={pending}
+              className={`${inputClass} pr-4`}
+            />
+          </div>
           {fieldErrors.email ? (
             <p id="login-email-error" className="mt-1.5 text-xs text-accent-strong">
               {fieldErrors.email}
@@ -104,33 +118,43 @@ export function LoginForm({
         </div>
 
         <div>
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor="login-password" className="text-sm font-medium text-ink/70">
+          <div className="relative">
+            <label htmlFor="login-password" className="sr-only">
               Password
             </label>
+            <LockIcon
+              aria-hidden="true"
+              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand"
+            />
+            <input
+              id="login-password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password"
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+              disabled={pending}
+              className={`${inputClass} pr-12`}
+            />
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              className="text-xs font-medium text-brand hover:text-brand-strong"
+              aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
               aria-controls="login-password"
+              disabled={pending}
+              className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink/60 transition-colors hover:text-brand disabled:opacity-50"
             >
-              {showPassword ? "Hide password" : "Show password"}
+              {showPassword ? (
+                <EyeIcon className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <EyeOffIcon className="h-5 w-5" aria-hidden="true" />
+              )}
             </button>
           </div>
-          <input
-            id="login-password"
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Your password"
-            aria-invalid={Boolean(fieldErrors.password)}
-            aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
-            disabled={pending}
-            className={inputClass}
-          />
           {fieldErrors.password ? (
             <p id="login-password-error" className="mt-1.5 text-xs text-accent-strong">
               {fieldErrors.password}
@@ -138,35 +162,56 @@ export function LoginForm({
           ) : null}
         </div>
 
-        <div className="flex items-center justify-end">
+        <div className="flex justify-end pt-1">
           <Link
             href={ROUTES.forgotPassword}
-            className="text-sm font-medium text-brand hover:text-brand-strong"
+            className="text-sm font-semibold text-brand underline decoration-brand/40 underline-offset-4 transition-colors hover:text-brand-strong"
           >
-            Forgot password?
+            Forgot your password?
           </Link>
         </div>
 
         <button
           type="submit"
           disabled={pending}
-          className={buttonClasses("primary", "md", "w-full")}
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-6 text-base font-semibold text-white shadow-sm transition-colors hover:bg-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 sm:h-[3.25rem]"
         >
-          {pending ? "Signing in…" : "Sign in"}
+          {pending ? (
+            "Signing in…"
+          ) : (
+            <>
+              Sign In
+              <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
+            </>
+          )}
         </button>
       </form>
 
-      <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-line bg-ivory/60 px-3.5 py-3 text-xs leading-5 text-ink/65">
-        <span aria-hidden="true" className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
-        <p>Sessions are stored with Supabase SSR cookies and validated by the server before protected pages render.</p>
+      <div className="mt-7 flex items-center gap-4">
+        <span aria-hidden="true" className="h-px flex-1 bg-ink/10" />
+        <p className="text-sm text-ink/60">Don&apos;t have an account?</p>
+        <span aria-hidden="true" className="h-px flex-1 bg-ink/10" />
       </div>
-
-      <p className="mt-6 text-center text-sm text-ink/65">
-        Don&apos;t have an account?{" "}
-        <Link href={ROUTES.signup} className="font-semibold text-brand hover:text-brand-strong">
-          Create an account
+      <p className="mt-3 text-center">
+        <Link
+          href={ROUTES.signup}
+          className="text-sm font-semibold text-brand underline decoration-brand/40 underline-offset-4 transition-colors hover:text-brand-strong"
+        >
+          Create an Account
         </Link>
       </p>
+
+      <div className="mt-7 flex items-center gap-3 rounded-xl bg-[#e7f4ec] px-4 py-3.5">
+        <ShieldCheckIcon className="h-6 w-6 shrink-0 text-brand" aria-hidden="true" />
+        <div>
+          <p className="text-sm font-semibold text-ink">
+            Your information is safe with us.
+          </p>
+          <p className="mt-0.5 text-xs text-ink/65">
+            We use advanced security to protect your data.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

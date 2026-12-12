@@ -96,30 +96,38 @@ export function ProfileForm({
         </div>
       </div>
 
-      {isBusiness ? (
-        <div>
-          <TextField
-            id="settings-business-name"
-            name="business_name"
-            label="Business name"
-            autoComplete="organization"
-            defaultValue={profile.business_name ?? ""}
-            maxLength={120}
-            required
-            disabled={pending}
-            aria-invalid={Boolean(state.fieldErrors.business_name)}
-            aria-describedby={
-              state.fieldErrors.business_name
-                ? "settings-business-name-error"
-                : undefined
-            }
-          />
-          <FieldError
-            id="settings-business-name-error"
-            message={state.fieldErrors.business_name}
-          />
-        </div>
-      ) : null}
+      <div>
+        <TextField
+          id="settings-business-name"
+          name="business_name"
+          label={isBusiness ? "Business name" : "Business name (optional)"}
+          autoComplete="organization"
+          defaultValue={profile.business_name ?? ""}
+          maxLength={120}
+          required={isBusiness}
+          disabled={pending}
+          aria-invalid={Boolean(state.fieldErrors.business_name)}
+          aria-describedby={
+            state.fieldErrors.business_name
+              ? "settings-business-name-error"
+              : "settings-business-name-help"
+          }
+        />
+        <FieldError
+          id="settings-business-name-error"
+          message={state.fieldErrors.business_name}
+        />
+        {!state.fieldErrors.business_name ? (
+          <p
+            id="settings-business-name-help"
+            className="mt-1.5 text-[11px] leading-5 text-ink/60"
+          >
+            {isBusiness
+              ? "The business name shown for this business account."
+              : "Operating a business? Add your business name here now or complete it later at any time — you can keep using SHONAX as an Individual in the meantime."}
+          </p>
+        ) : null}
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
@@ -145,7 +153,9 @@ export function ProfileForm({
             disabled
           />
           <p className="mt-1.5 text-[11px] leading-5 text-ink/60">
-            Account type is set during registration and cannot be changed here.
+            {isBusiness
+              ? "Account type is set during registration and cannot be changed here."
+              : "New accounts start as Individual. Adding a business name above does not change your account type."}
           </p>
         </div>
       </div>

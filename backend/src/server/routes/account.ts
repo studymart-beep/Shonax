@@ -50,10 +50,12 @@ export function accountRouter(services: AppServices, requireAuth: RequestHandler
       );
     }
 
-    const businessName =
-      existing.accountType === "business" ? (body.businessName ?? null) : null;
+    // Every account registers as Individual; an Individual may optionally
+    // add a business name later (Settings/profile). accountType itself is
+    // never writable through this endpoint (not part of the schema above).
+    const businessName = body.businessName?.trim() ? body.businessName.trim() : null;
 
-    if (existing.accountType === "business" && !businessName?.trim()) {
+    if (existing.accountType === "business" && !businessName) {
       throw ApiError.validation("A business account requires a business name.", {
         businessName: "Business name is required.",
       });

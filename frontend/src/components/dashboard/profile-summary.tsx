@@ -61,7 +61,7 @@ export function ProfileSummary({
             {accountType ?? "—"}
           </dd>
         </div>
-        {accountType === "business" ? (
+        {accountType === "business" || profile?.business_name?.trim() ? (
           <div className="flex items-start justify-between gap-4">
             <dt className="text-ink/55">Business name</dt>
             <dd className="max-w-[62%] break-words text-right font-medium text-ink">

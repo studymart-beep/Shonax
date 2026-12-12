@@ -1,39 +1,118 @@
 import Link from "next/link";
 import { ROUTES } from "@/lib/routes";
-import { PoweredByRoyce, ShonaxLogo } from "@/components/brand/logo";
+import { ShonaxLogo } from "@/components/brand/logo";
 import { SkipLink } from "@/components/ui/skip-link";
+import { ArrowRightIcon } from "@/components/ui/icons";
+
+const NAV_LINKS = [
+  { label: "Home", href: ROUTES.home },
+  { label: "Features", href: `${ROUTES.home}#features` },
+  { label: "About", href: `${ROUTES.home}#how-it-works` },
+  { label: "Contact", href: `${ROUTES.home}#faq` },
+];
+
+const FOOTER_LINKS = [
+  { label: "Privacy Policy", href: `${ROUTES.home}#faq` },
+  { label: "Terms of Service", href: `${ROUTES.home}#faq` },
+  { label: "Help & Support", href: ROUTES.dashboardHelp },
+];
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-ivory">
+    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-[#fdfaf0]">
       <SkipLink />
-      <header className="border-b border-line">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
-          <Link href={ROUTES.home} className="rounded-md" aria-label="SHONAX home">
-            <ShonaxLogo />
-          </Link>
-          <div className="flex items-center gap-5">
+
+      {/* Decorative ribbons, matching the approved auth references */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <svg
+          viewBox="0 0 700 260"
+          preserveAspectRatio="none"
+          className="absolute -bottom-16 -right-24 h-64 w-[44rem] max-w-none text-accent/25"
+        >
+          <path
+            d="M0 210 C 200 80 440 40 700 110 L700 260 L0 260 Z"
+            fill="currentColor"
+          />
+        </svg>
+        <svg
+          viewBox="0 0 700 260"
+          preserveAspectRatio="none"
+          className="absolute -bottom-24 -right-10 h-64 w-[44rem] max-w-none text-brand/15"
+        >
+          <path
+            d="M0 230 C 220 110 460 70 700 140 L700 260 L0 260 Z"
+            fill="currentColor"
+          />
+        </svg>
+      </div>
+
+      <div className="relative z-10 flex min-h-full flex-1 flex-col">
+        <header className="border-b border-black/5">
+          <div className="mx-auto flex h-20 w-full max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
+            <Link href={ROUTES.home} className="rounded-md" aria-label="SHONAX home">
+              <ShonaxLogo />
+            </Link>
+
+            <nav aria-label="Site" className="hidden items-center gap-9 md:flex">
+              {NAV_LINKS.map((link) => (
+                <Link
+                  key={link.label}
+                  href={link.href}
+                  className="text-[15px] font-medium text-ink/80 transition-colors hover:text-brand"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+
+            <Link
+              href={ROUTES.signup}
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-strong"
+            >
+              Get Started
+              <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </header>
+
+        <main id="main" className="flex-1">
+          {children}
+        </main>
+
+        <footer className="bg-brand text-white">
+          <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-5 py-6 sm:px-8 md:flex-row md:items-center">
             <Link
               href={ROUTES.home}
-              className="text-sm font-medium text-ink/65 transition-colors hover:text-brand"
+              className="inline-flex shrink-0 rounded-md"
+              aria-label="SHONAX home"
             >
-              Back to website
+              <ShonaxLogo tone="light" />
             </Link>
-            <PoweredByRoyce className="hidden sm:inline-flex" />
+
+            <span aria-hidden="true" className="hidden h-8 w-px bg-white/20 md:block" />
+
+            <nav aria-label="Legal" className="flex flex-wrap items-center gap-x-8 gap-y-2">
+              {FOOTER_LINKS.map((link) => (
+                <Link
+                  key={link.label}
+                  href={link.href}
+                  className="text-sm text-white/75 transition-colors hover:text-white"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+
+            <p className="text-sm text-white/75 md:ml-auto">
+              Powered by{" "}
+              <span className="font-bold text-accent">Royce</span>
+            </p>
           </div>
-        </div>
-      </header>
-
-      <main id="main" className="flex-1">
-        {children}
-      </main>
-
-      <footer className="border-t border-line py-6">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-5 text-xs text-ink/70 sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <p>&copy; SHONAX. All rights reserved.</p>
-          <p>Payments Made Simple.</p>
-        </div>
-      </footer>
+        </footer>
+      </div>
     </div>
   );
 }

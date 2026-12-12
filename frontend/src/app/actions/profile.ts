@@ -67,14 +67,15 @@ export async function updateProfileAction(
     fieldErrors.phone = "Phone number must be 40 characters or fewer.";
   }
 
-  if (profile.account_type === "business") {
-    if (!businessName) {
-      fieldErrors.business_name =
-        "Business name is required for a business account.";
-    } else if (businessName.length > 120) {
-      fieldErrors.business_name =
-        "Business name must be 120 characters or fewer.";
-    }
+  // Business accounts must name their business. Individual accounts may
+  // optionally add one later in Settings (registration always creates
+  // Individual profiles); the length cap applies either way.
+  if (businessName.length > 120) {
+    fieldErrors.business_name =
+      "Business name must be 120 characters or fewer.";
+  } else if (profile.account_type === "business" && !businessName) {
+    fieldErrors.business_name =
+      "Business name is required for a business account.";
   }
 
   if (Object.keys(fieldErrors).length > 0) {
@@ -92,8 +93,7 @@ export async function updateProfileAction(
       .update({
         full_name: fullName,
         phone,
-        business_name:
-          profile.account_type === "business" ? businessName || null : null,
+        business_name: businessName || null,
       })
       .eq("id", user.id)
       .select("id")

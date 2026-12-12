@@ -362,6 +362,17 @@ export function EyeIcon(props: IconProps) {
   );
 }
 
+export function EyeOffIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M10.73 5.08A10.74 10.74 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.83 2.86" />
+      <path d="M14.08 14.16a3 3 0 0 1-4.24-4.24" />
+      <path d="M17.48 17.5a10.75 10.75 0 0 1-5.48 1.5c-6.5 0-10-7-10-7a13.57 13.57 0 0 1 4.08-4.77" />
+      <path d="m2 2 20 20" />
+    </Icon>
+  );
+}
+
 export function UploadIcon(props: IconProps) {
   return (
     <Icon {...props}>
