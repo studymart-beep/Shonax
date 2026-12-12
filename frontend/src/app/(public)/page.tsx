@@ -1,357 +1,374 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ROUTES } from "@/lib/routes";
-import { Badge, Notice } from "@/components/ui/feedback";
 import { buttonClasses } from "@/components/ui/button";
 import {
   ArrowRightIcon,
-  BuildingIcon,
+  BarChartIcon,
+  BoltIcon,
   CheckIcon,
-  LayersIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ClipboardListIcon,
+  GlobeIcon,
+  LinkIcon,
   LockIcon,
+  PlayIcon,
+  ShareIcon,
   ShieldCheckIcon,
   UserRoundIcon,
 } from "@/components/ui/icons";
-import { PoweredByRoyce } from "@/components/brand/logo";
+import { DashboardPreview } from "@/components/public/dashboard-preview";
 
 export const metadata: Metadata = {
   title: { absolute: "SHONAX — Payments Made Simple." },
   description:
-    "SHONAX is a payment collection platform with a focused workspace for managing collections, customers, and operations.",
+    "Create payment links, build custom forms, accept payments in multiple currencies and track performance in real-time with SHONAX. Payments Made Simple.",
 };
 
-const trustCards = [
+const features = [
   {
-    icon: ShieldCheckIcon,
-    title: "Server-side access controls",
-    body: "Protected areas resolve the session and required role on the server before rendering.",
+    icon: LinkIcon,
+    title: "Payment Links",
+    body: "Create and share payment links in seconds.",
   },
   {
-    icon: LayersIcon,
-    title: "Built for clear operations",
-    body: "Collections, customers, and account actions are organized into a focused workspace.",
+    icon: ClipboardListIcon,
+    title: "Custom Forms",
+    body: "Build tailored forms for your customers.",
   },
   {
-    icon: BuildingIcon,
-    title: "Ready for business use",
-    body: "A clean foundation designed to grow with real payment and account workflows.",
+    icon: GlobeIcon,
+    title: "Multi-Currency",
+    body: "Accept payments in multiple currencies.",
+  },
+  {
+    icon: LockIcon,
+    title: "Bank-Level Security",
+    body: "Your data and payments are always protected.",
+  },
+  {
+    icon: BarChartIcon,
+    title: "Real-Time Analytics",
+    body: "Track performance with detailed insights.",
   },
 ];
 
-function WorkspacePreview() {
+const steps = [
+  {
+    icon: UserRoundIcon,
+    title: "Create Your Account",
+    body: "Sign up in minutes and set up your payment page.",
+  },
+  {
+    icon: ShareIcon,
+    title: "Share Your Link",
+    body: "Share your payment link with customers.",
+  },
+  {
+    icon: CheckIcon,
+    title: "Get Paid",
+    body: "Receive payments securely and track your results.",
+  },
+];
+
+const faqs = [
+  {
+    question: "How does SHONAX work?",
+    answer:
+      "Create your SHONAX account, set up a payment link or custom form in your dashboard, and share the link with your customers. They open the link and complete payment through a guest checkout — no SHONAX account is needed on their side.",
+  },
+  {
+    question: "Can I accept live payments today?",
+    answer:
+      "Your account, payment links and custom forms can be set up today. Live payment processing is being finalized with our payment provider, and live charges are only enabled once verification is complete — no payment is processed or marked successful until then.",
+  },
+  {
+    question: "Which currencies does SHONAX support?",
+    answer:
+      "SHONAX is built for multi-currency payments, including major currencies such as USD, NGN and GBP, depending on the payment provider configuration available at checkout. The currency and amount are always confirmed on the payment page before your customer pays.",
+  },
+  {
+    question: "How is my account and data protected?",
+    answer:
+      "Accounts are secured with verified Supabase authentication, and protected areas of SHONAX check your session and role on the server before anything is rendered. Connections are encrypted with HTTPS throughout.",
+  },
+  {
+    question: "Do my customers need to register to pay?",
+    answer:
+      "No. Customers pay through guest checkout on your payment link, so they can complete payment quickly without creating an account.",
+  },
+  {
+    question: "What can I manage from my dashboard?",
+    answer:
+      "Payment links, custom forms, customers, transactions and real-time analytics — everything is organized in one focused workspace so you can follow every payment from creation to completion.",
+  },
+];
+
+function SectionEyebrow({ label }: { label: string }) {
   return (
-    <div className="relative mx-auto w-full max-w-md lg:max-w-none">
-      <div
-        aria-hidden="true"
-        className="absolute -right-8 -top-8 h-40 w-40 rounded-full bg-accent/15 blur-3xl"
-      />
-      <div className="relative overflow-hidden rounded-[2rem] border border-ink/10 bg-white p-3 shadow-[0_36px_100px_-52px_rgba(16,61,50,0.6)] sm:p-4">
-        <div className="rounded-[1.5rem] border border-line bg-ivory/70 p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/65">
-              <span className="h-2 w-2 rounded-full bg-accent" />
-              Workspace overview
-            </div>
-            <Badge>Simple &amp; clear</Badge>
-          </div>
-
-          <div className="mt-5 space-y-3">
-            <div className="rounded-2xl border border-line bg-white p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                    <UserRoundIcon className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-semibold text-ink">
-                      Your workspace
-                    </p>
-                    <p className="mt-0.5 text-xs leading-5 text-ink/65">
-                      Day-to-day collection operations in one place.
-                    </p>
-                  </div>
-                </div>
-                <Badge tone="muted">Ready</Badge>
-              </div>
-            </div>
-
-            <div className="rounded-2xl bg-brand p-4 text-white">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-accent">
-                    <ShieldCheckIcon className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-semibold">Secure by design</p>
-                    <p className="mt-0.5 text-xs leading-5 text-white/65">
-                      Access checks happen on the server.
-                    </p>
-                  </div>
-                </div>
-                <Badge tone="dark">Protected</Badge>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-brand/10 bg-white px-3.5 py-3 text-xs leading-5 text-ink/65">
-            <LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-            <p>Built with server-side access controls from the start.</p>
-          </div>
-        </div>
-      </div>
-    </div>
+    <p className="flex items-center justify-center gap-3 text-sm font-semibold text-brand sm:text-base">
+      <span aria-hidden="true" className="h-0.5 w-8 rounded-full bg-accent sm:w-12" />
+      {label}
+      <span aria-hidden="true" className="h-0.5 w-8 rounded-full bg-accent sm:w-12" />
+    </p>
   );
 }
+
+const heroTrust = [
+  { icon: ShieldCheckIcon, label: "Secure & Reliable" },
+  { icon: BoltIcon, label: "Instant Setup" },
+  { icon: BarChartIcon, label: "Real-Time Analytics" },
+];
 
 export default function HomePage() {
   return (
     <>
-      <section className="relative overflow-hidden border-b border-line bg-ivory">
+      {/* ---------- Hero ---------- */}
+      <section className="relative overflow-hidden bg-[linear-gradient(180deg,#fdfbf2_0%,#faf6e9_72%,#f8f7f2_100%)]">
+        {/* Decorative shapes, matching the reference artwork */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(244,119,53,0.1),transparent_38%),radial-gradient(circle_at_bottom_left,rgba(16,61,50,0.06),transparent_42%)]"
+          className="pointer-events-none absolute -right-44 -top-64 h-[30rem] w-[30rem] rounded-full bg-brand sm:-right-32"
         />
-        <div className="relative mx-auto grid w-full max-w-7xl items-center gap-14 px-5 py-16 sm:px-8 sm:py-24 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:py-28">
-          <div>
-            <span className="inline-flex items-center gap-2 rounded-full border border-brand/10 bg-white px-3 py-1.5 text-xs font-semibold text-brand shadow-sm">
-              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-              Payment collection platform
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 top-[42%] hidden h-72 w-72 rounded-full bg-accent lg:block"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-40 bottom-24 h-48 w-48 rounded-full bg-[#e4efe0]"
+        />
+        <svg
+          aria-hidden="true"
+          focusable="false"
+          viewBox="0 0 1440 90"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute bottom-0 left-0 h-14 w-full text-[#e6f0e1] sm:h-20"
+        >
+          <path
+            d="M0 52 C 320 108 760 -12 1080 38 C 1240 62 1360 66 1440 40 L1440 90 L0 90 Z"
+            fill="currentColor"
+          />
+        </svg>
+
+        <div className="relative mx-auto grid w-full max-w-7xl items-center gap-14 px-5 pb-24 pt-12 sm:px-8 sm:pb-28 sm:pt-16 lg:grid-cols-[1.02fr_0.98fr] lg:gap-12 lg:pb-32 lg:pt-20">
+          <div className="max-w-xl">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#dcebd9] px-4 py-2 text-xs font-semibold text-brand shadow-sm sm:text-sm">
+              <BoltIcon className="h-4 w-4 text-accent" />
+              Smart Payment Solutions
             </span>
 
-            <h1 className="mt-7 max-w-2xl text-[2.9rem] font-semibold leading-[0.98] tracking-[-0.055em] text-brand sm:text-6xl lg:text-7xl">
-              Payments Made Simple<span className="text-accent">.</span>
-            </h1>
+            <div className="relative mt-6">
+              <h1 className="text-[2.75rem] font-extrabold leading-[1.04] tracking-tight text-brand sm:text-6xl lg:text-[4.35rem]">
+                Collect Payments
+                <span className="block">
+                  with <span className="text-accent">Ease.</span>
+                </span>
+              </h1>
+              <svg
+                aria-hidden="true"
+                focusable="false"
+                viewBox="0 0 24 24"
+                className="absolute -top-3 right-2 hidden h-8 w-8 text-accent sm:block lg:right-auto lg:left-[19rem] lg:top-24"
+              >
+                <path
+                  d="M12 1c1.2 5.8 3.4 8 10 10-6.6 2-8.8 4.2-10 10-1.2-5.8-3.4-8-10-10 6.6-2 8.8-4.2 10-10Z"
+                  fill="currentColor"
+                />
+              </svg>
+            </div>
 
-            <p className="mt-6 max-w-xl text-base leading-8 text-ink/70 sm:text-lg">
-              SHONAX brings collections, customers and operational oversight
-              into one focused platform — built to make everyday payment work
-              clear and manageable.
+            <p className="mt-5 max-w-md text-base leading-8 text-ink/75 sm:text-lg">
+              Create payment links, build custom forms, accept payments
+              securely, and grow your business with SHONAX.
             </p>
 
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link
                 href={ROUTES.signup}
-                className={buttonClasses("primary", "lg")}
+                className={`${buttonClasses("primary", "lg")} shadow-[0_18px_35px_-16px_rgba(16,61,50,0.65)]`}
               >
-                Create your account
-                <ArrowRightIcon className="h-4 w-4" />
+                Create Your Payment Link
+                <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <Link
-                href={ROUTES.login}
+              <a
+                href="#how-it-works"
                 className={buttonClasses("secondary", "lg")}
               >
-                Sign in
-              </Link>
+                <PlayIcon className="h-4 w-4 text-brand" />
+                See How It Works
+              </a>
             </div>
 
-            <div className="mt-7 flex items-start gap-2.5 text-xs leading-5 text-ink/65">
-              <LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-              <p>
-                A focused workspace with server-side access controls prepared
-                from the start.
-              </p>
-            </div>
+            <ul className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+              {heroTrust.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <li
+                    key={item.label}
+                    className="flex items-center gap-2 text-sm font-semibold text-ink/80"
+                  >
+                    <Icon
+                      className={`h-5 w-5 ${
+                        item.label === "Instant Setup"
+                          ? "text-accent"
+                          : "text-brand"
+                      }`}
+                    />
+                    {item.label}
+                  </li>
+                );
+              })}
+            </ul>
 
-            <p className="mt-5 text-xs text-ink/65">
-              User accounts are secured by Supabase · Payment providers are not
-              connected yet.
+            <p className="mt-6 flex max-w-md items-start gap-2 text-xs leading-5 text-ink/60">
+              <LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand/70" />
+              Accounts are available now — live payment processing is being
+              finalized with our payment provider.
             </p>
           </div>
 
-          <WorkspacePreview />
+          <div className="pb-8 pt-2 lg:pb-10">
+            <DashboardPreview />
+          </div>
         </div>
       </section>
 
-      <section id="platform" className="border-b border-line bg-white py-20 sm:py-24">
+      {/* ---------- Features ---------- */}
+      <section id="features" className="scroll-mt-24 bg-[#fbf8ee] py-16 sm:py-20">
         <div className="mx-auto w-full max-w-7xl px-5 sm:px-8">
-          <div className="max-w-2xl">
-            <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-ink/65">
-              <span className="h-px w-6 bg-accent" />
-              Built for clarity
-            </p>
-            <h2 className="mt-4 text-3xl font-semibold tracking-[-0.035em] text-brand sm:text-4xl">
-              A focused workspace for everyday collections.
-            </h2>
-            <p className="mt-4 text-base leading-8 text-ink/70">
-              SHONAX keeps the essentials clear so you can manage customers,
-              collections, and account activity from one professional workspace.
-            </p>
-          </div>
+          <SectionEyebrow label="Powerful Features" />
+          <h2 className="mx-auto mt-3 max-w-2xl text-center text-3xl font-extrabold tracking-tight text-brand sm:text-4xl">
+            Everything You Need to Collect Payments
+          </h2>
 
-          <div className="mt-12 grid gap-5 lg:grid-cols-2">
-            <article className="flex flex-col rounded-3xl border border-line bg-ivory p-6 sm:p-8">
-              <div className="flex items-center justify-between gap-4">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-white">
-                  <UserRoundIcon className="h-6 w-6" />
-                </span>
-                <Badge tone="neutral">Your workspace</Badge>
-              </div>
-              <h3 className="mt-6 text-2xl font-semibold tracking-[-0.02em] text-brand">
-                Simple, organized, and ready to grow.
-              </h3>
-              <p className="mt-3 text-sm leading-7 text-ink/70">
-                A clean space for day-to-day collection operations, designed to
-                stay clear and out of the way.
-              </p>
-              <ul className="mt-6 space-y-3">
-                {[
-                  "Create and share payment links",
-                  "Track successful and pending payments",
-                  "Manage payment records and download reports",
-                ].map((item) => (
-                  <li
-                    key={item}
-                    className="flex items-start gap-2.5 text-sm text-ink/70"
-                  >
-                    <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-              <Link
-                href={ROUTES.login}
-                className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-brand hover:text-brand-strong"
-              >
-                Sign in to your workspace
-                <ArrowRightIcon className="h-4 w-4" />
-              </Link>
-            </article>
-
-            <article className="flex flex-col rounded-3xl bg-brand p-6 text-white sm:p-8">
-              <div className="flex items-center justify-between gap-4">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-accent">
-                  <ShieldCheckIcon className="h-6 w-6" />
-                </span>
-                <Badge tone="dark">Trusted foundation</Badge>
-              </div>
-              <h3 className="mt-6 text-2xl font-semibold tracking-[-0.02em]">
-                Professional from the ground up.
-              </h3>
-              <p className="mt-3 text-sm leading-7 text-white/65">
-                SHONAX is built with clear structure and server-side controls so
-                the platform can grow safely as features are connected.
-              </p>
-              <ul className="mt-6 space-y-3">
-                {[
-                  "Collect payments online",
-                  "Accept payments from customers without requiring them to register",
-                  "Secure, server-side access controls",
-                ].map((item) => (
-                  <li
-                    key={item}
-                    className="flex items-start gap-2.5 text-sm text-white/70"
-                  >
-                    <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-              <Link
-                href={ROUTES.signup}
-                className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-white hover:text-accent"
-              >
-                Create your account
-                <ArrowRightIcon className="h-4 w-4" />
-              </Link>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section id="security" className="bg-ivory py-20 sm:py-24">
-        <div className="mx-auto grid w-full max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
-          <div>
-            <p className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.16em] text-ink/65">
-              <span className="h-px w-6 bg-accent" />
-              Security by design
-            </p>
-            <h2 className="mt-4 text-3xl font-semibold tracking-[-0.035em] text-brand sm:text-4xl">
-              Access control belongs on the server.
-            </h2>
-            <p className="mt-4 text-base leading-8 text-ink/70">
-              The interface should guide people, not protect data. SHONAX&apos;s
-              foundation places access checks in protected server-side code and
-              treats visual hiding as a design choice — never a security
-              control.
-            </p>
-
-            <Notice
-              tone="info"
-              title="Account access is live · payments are not connected yet"
-              className="mt-7"
-            >
-              User accounts use verified Supabase authentication. Payment
-              providers are not integrated yet, so no payment is processed or
-              claimed as successful from this site.
-            </Notice>
-          </div>
-
-          <div className="space-y-4">
-            {trustCards.map((card) => {
-              const Icon = card.icon;
+          <div className="mt-11 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+            {features.map((feature) => {
+              const Icon = feature.icon;
               return (
-                <div
-                  key={card.title}
-                  className="flex gap-4 rounded-2xl border border-line bg-white p-5 sm:p-6"
+                <article
+                  key={feature.title}
+                  className="group rounded-3xl bg-white p-6 text-center shadow-[0_14px_35px_-22px_rgba(16,61,50,0.35)] ring-1 ring-line/70 transition-shadow hover:shadow-[0_22px_45px_-22px_rgba(16,61,50,0.45)]"
                 >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                    <Icon className="h-5 w-5" />
+                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#dff0e2] text-brand transition-colors group-hover:bg-brand group-hover:text-white">
+                    <Icon className="h-6 w-6" />
                   </span>
-                  <div>
-                    <h3 className="text-base font-semibold text-ink">
-                      {card.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-7 text-ink/70">
-                      {card.body}
-                    </p>
-                  </div>
-                </div>
+                  <h3 className="mt-4 text-base font-bold tracking-tight text-ink">
+                    {feature.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-6 text-ink/65">
+                    {feature.body}
+                  </p>
+                </article>
               );
             })}
           </div>
         </div>
       </section>
 
-      <section className="relative overflow-hidden bg-brand py-16 text-white sm:py-20">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-dot-grid-dark opacity-30"
-        />
-        <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-8 px-5 sm:px-8 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">
-              Start with the foundation
-            </p>
-            <h2 className="mt-4 text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
-              Ready to build on a clearer platform?
-            </h2>
-            <p className="mt-4 text-sm leading-7 text-white/70 sm:text-base">
-              Create your account and explore the SHONAX workspace. Payment
-              providers will be connected when they are approved.
-            </p>
-          </div>
+      {/* ---------- How it works ---------- */}
+      <section
+        id="how-it-works"
+        className="scroll-mt-24 bg-[#fbf8ee] pb-20 pt-4 sm:pb-24"
+      >
+        <div className="mx-auto w-full max-w-7xl px-5 sm:px-8">
+          <SectionEyebrow label="How It Works" />
+          <h2 className="mt-3 text-center text-3xl font-extrabold tracking-tight text-brand sm:text-4xl">
+            Get Started in 3 Simple Steps
+          </h2>
 
-          <div className="flex flex-col gap-3 sm:flex-row lg:shrink-0">
+          <ol className="mt-12 flex flex-col items-center gap-8 lg:flex-row lg:items-center lg:justify-center lg:gap-6">
+            {steps.map((step, index) => {
+              const Icon = step.icon;
+              return (
+                <li key={step.title} className="contents">
+                  <div className="flex w-full max-w-sm items-center gap-4 lg:max-w-xs">
+                    <span className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-[#fbf3d3] text-brand sm:h-24 sm:w-24">
+                      <Icon className="h-9 w-9 sm:h-11 sm:w-11" strokeWidth={1.6} />
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-brand text-xs font-bold text-white shadow-md"
+                      >
+                        {index + 1}
+                      </span>
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-base font-bold tracking-tight text-ink sm:text-lg">
+                        <span className="sr-only">Step {index + 1}: </span>
+                        {step.title}
+                      </h3>
+                      <p className="mt-1 text-sm leading-6 text-ink/65">
+                        {step.body}
+                      </p>
+                    </div>
+                  </div>
+                  {index < steps.length - 1 ? (
+                    <span
+                      aria-hidden="true"
+                      className="flex h-10 w-10 shrink-0 rotate-90 items-center justify-center rounded-full text-brand/60 lg:rotate-0"
+                    >
+                      <ChevronRightIcon className="h-6 w-6" strokeWidth={2.2} />
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="mt-12 flex justify-center">
             <Link
               href={ROUTES.signup}
-              className={buttonClasses("dark", "lg")}
+              className={`${buttonClasses("primary", "lg")} shadow-[0_18px_35px_-16px_rgba(16,61,50,0.65)]`}
             >
-              Create your account
-              <ArrowRightIcon className="h-4 w-4" />
-            </Link>
-            <Link
-              href={ROUTES.login}
-              className={buttonClasses("darkSecondary", "lg")}
-            >
-              Sign in
+              Create Your Account
+              <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
         </div>
-        <div className="relative mx-auto mt-8 w-full max-w-7xl px-5 sm:px-8">
-          <div className="flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-white/65 sm:flex-row sm:items-center sm:justify-between">
-            <p>Payments Made Simple.</p>
-            <PoweredByRoyce tone="light" />
+      </section>
+
+      {/* ---------- FAQ ---------- */}
+      <section id="faq" className="scroll-mt-24 bg-[#fbf8ee] pb-20 sm:pb-24">
+        <div className="mx-auto w-full max-w-3xl px-5 sm:px-8">
+          <SectionEyebrow label="Frequently Asked Questions" />
+          <h2 className="mt-3 text-center text-3xl font-extrabold tracking-tight text-brand sm:text-4xl">
+            Questions, Answered
+          </h2>
+
+          <div className="mt-10 space-y-3.5">
+            {faqs.map((faq, index) => (
+              <details
+                key={faq.question}
+                open={index === 0}
+                className="group rounded-2xl bg-white shadow-[0_12px_30px_-22px_rgba(16,61,50,0.35)] ring-1 ring-line/70"
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-left text-[0.95rem] font-semibold text-ink transition-colors hover:text-brand sm:px-6 sm:text-base [&::-webkit-details-marker]:hidden">
+                  {faq.question}
+                  <span
+                    aria-hidden="true"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand transition-transform duration-200 group-open:rotate-180"
+                  >
+                    <ChevronDownIcon className="h-4 w-4" />
+                  </span>
+                </summary>
+                <p className="px-5 pb-5 text-sm leading-7 text-ink/70 sm:px-6 sm:text-[0.95rem]">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
           </div>
+
+          <p className="mt-8 text-center text-sm text-ink/60">
+            Already have an account?{" "}
+            <Link
+              href={ROUTES.login}
+              className="font-semibold text-brand underline-offset-4 hover:underline"
+            >
+              Log in to your dashboard
+            </Link>
+            .
+          </p>
         </div>
       </section>
     </>

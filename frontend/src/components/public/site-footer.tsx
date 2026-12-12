@@ -1,72 +1,93 @@
 import Link from "next/link";
 import { ROUTES } from "@/lib/routes";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import { PoweredByRoyce, ShonaxLogo } from "@/components/brand/logo";
 
-const columns = [
-  {
-    title: "Product",
-    links: [
-      { label: "Platform", href: "#platform" },
-      { label: "Security", href: "#security" },
-    ],
-  },
-  {
-    title: "Get started",
-    links: [
-      { label: "Create an account", href: ROUTES.signup },
-      { label: "Sign in", href: ROUTES.login },
-    ],
-  },
+const quickLinks = [
+  { label: "Features", href: "#features" },
+  { label: "How It Works", href: "#how-it-works" },
+  { label: "FAQ", href: "#faq" },
+];
+
+const accountLinks = [
+  { label: "Create an Account", href: ROUTES.signup },
+  { label: "Log In", href: ROUTES.login },
+  { label: "Forgot Password", href: ROUTES.forgotPassword },
 ];
 
 export function SiteFooter() {
   return (
-    <footer className="mt-auto bg-brand text-white">
-      <div className="mx-auto w-full max-w-7xl px-5 py-12 sm:px-8 sm:py-16">
-        <div className="grid gap-10 lg:grid-cols-[1.4fr_1fr] lg:gap-16">
-          <div className="max-w-md">
+    <footer data-surface="dark" className="mt-auto bg-brand text-white">
+      <div className="mx-auto w-full max-w-7xl px-5 pb-8 pt-14 sm:px-8 sm:pt-16">
+        <div className="flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between lg:gap-14">
+          <div className="max-w-sm">
             <Link
               href={ROUTES.home}
-              className="inline-flex rounded-md"
+              className="inline-flex rounded-xl"
               aria-label="SHONAX home"
             >
-              <ShonaxLogo tone="light" />
+              <ShonaxLogo tone="light" size="lg" />
             </Link>
-            <p className="mt-5 text-sm leading-7 text-white/70">
-              Payments Made Simple. SHONAX brings collections, customers and
-              operational oversight into one focused platform.
+            <p className="mt-4 text-sm font-medium text-white/80">
+              Collect. Manage. Grow.
             </p>
-            <PoweredByRoyce tone="light" className="mt-6" />
+            <p className="mt-2 text-sm leading-7 text-white/60">
+              Payments Made Simple. Create payment links, build custom forms
+              and follow every payment from one focused workspace.
+            </p>
+            <PoweredByRoyce tone="light" className="mt-5" />
           </div>
 
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-2">
-            {columns.map((column) => (
-              <div key={column.title}>
-                <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/65">
-                  {column.title}
-                </h2>
-                <ul className="mt-4 space-y-3">
-                  {column.links.map((link) => (
-                    <li key={link.label}>
-                      <Link
-                        href={link.href}
-                        className="text-sm text-white/70 transition-colors hover:text-white"
-                      >
-                        {link.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+          <nav
+            aria-label="Footer"
+            className="grid grid-cols-2 gap-10 sm:gap-16"
+          >
+            <div>
+              <h2 className="text-sm font-semibold text-white">Quick Links</h2>
+              <ul className="mt-4 space-y-3">
+                {quickLinks.map((link) => (
+                  <li key={link.label}>
+                    <a
+                      href={link.href}
+                      className="text-sm text-white/65 transition-colors hover:text-white"
+                    >
+                      {link.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-white">Account</h2>
+              <ul className="mt-4 space-y-3">
+                {accountLinks.map((link) => (
+                  <li key={link.label}>
+                    <Link
+                      href={link.href}
+                      className="text-sm text-white/65 transition-colors hover:text-white"
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </nav>
+
+          <div className="lg:pt-2">
+            <Link
+              href={ROUTES.signup}
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-accent px-6 text-sm font-semibold text-white shadow-[0_16px_30px_-14px_rgba(244,119,53,0.9)] transition-colors hover:bg-accent-strong"
+            >
+              Get Started Today
+              <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
+            </Link>
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-white/55 sm:flex-row sm:items-center sm:justify-between">
-          <p>
-            &copy; SHONAX. All rights reserved.
-          </p>
-          <p>User accounts are secured with Supabase · Payment providers are not connected yet.</p>
+        <div className="mt-12 flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-white/55 sm:flex-row sm:items-center sm:justify-between">
+          <p>&copy; 2025 SHONAX. All rights reserved.</p>
+          <p>Secure. Reliable. Built for Growth.</p>
         </div>
       </div>
     </footer>

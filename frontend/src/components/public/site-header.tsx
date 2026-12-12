@@ -1,60 +1,64 @@
 import Link from "next/link";
 import { ROUTES } from "@/lib/routes";
 import { buttonClasses } from "@/components/ui/button";
-import { MenuIcon } from "@/components/ui/icons";
+import { ArrowRightIcon, MenuIcon } from "@/components/ui/icons";
 import { ShonaxLogo } from "@/components/brand/logo";
 
 const navigation = [
-  { label: "Platform", href: "#platform" },
-  { label: "Security", href: "#security" },
+  { label: "Features", href: "#features" },
+  { label: "How It Works", href: "#how-it-works" },
+  { label: "FAQ", href: "#faq" },
 ];
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-50 border-b border-line bg-ivory/95 backdrop-blur-sm">
+    <header className="border-b border-line/70 bg-[#fbf8ee]/95">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
         <Link
           href={ROUTES.home}
           className="rounded-md"
           aria-label="SHONAX home"
         >
-          <ShonaxLogo />
+          <ShonaxLogo priority />
         </Link>
 
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-8 md:flex"
+          className="hidden items-center gap-9 md:flex"
         >
           {navigation.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="text-sm font-medium text-ink/70 transition-colors hover:text-brand"
+              className="text-sm font-medium text-ink/75 transition-colors hover:text-brand"
             >
               {item.label}
             </a>
           ))}
         </nav>
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-3 md:flex">
           <Link
             href={ROUTES.login}
-            className={buttonClasses("ghost", "sm")}
+            className={buttonClasses("secondary", "md")}
           >
-            Log in
+            Log In
           </Link>
           <Link
             href={ROUTES.signup}
-            className={buttonClasses("primary", "sm")}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-white shadow-[0_12px_24px_-12px_rgba(244,119,53,0.8)] transition-colors hover:bg-accent-strong"
           >
-            Sign up
+            Get Started
+            <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
 
         <details className="group relative md:hidden">
-          <summary className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full border border-ink/10 bg-white text-brand [&::-webkit-details-marker]:hidden">
+          <summary
+            className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-brand/15 bg-white text-brand shadow-sm [&::-webkit-details-marker]:hidden"
+            aria-label="Toggle navigation menu"
+          >
             <MenuIcon className="h-5 w-5" />
-            <span className="sr-only">Open menu</span>
           </summary>
 
           <div className="absolute right-0 top-full mt-2 w-64 rounded-2xl border border-line bg-white p-2 shadow-[0_24px_60px_-30px_rgba(16,61,50,0.45)]">
@@ -63,7 +67,7 @@ export function SiteHeader() {
                 <a
                   key={item.href}
                   href={item.href}
-                  className="rounded-xl px-3 py-2.5 text-sm font-medium text-ink/70 hover:bg-ivory hover:text-brand"
+                  className="rounded-xl px-3 py-2.5 text-sm font-medium text-ink/75 hover:bg-ivory hover:text-brand"
                 >
                   {item.label}
                 </a>
@@ -72,15 +76,16 @@ export function SiteHeader() {
             <div className="mt-2 grid gap-2 border-t border-line p-2 pt-4">
               <Link
                 href={ROUTES.login}
-                className={buttonClasses("secondary", "sm", "w-full")}
+                className={buttonClasses("secondary", "md", "w-full")}
               >
-                Log in
+                Log In
               </Link>
               <Link
                 href={ROUTES.signup}
-                className={buttonClasses("primary", "sm", "w-full")}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-white transition-colors hover:bg-accent-strong"
               >
-                Sign up
+                Get Started
+                <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
           </div>
