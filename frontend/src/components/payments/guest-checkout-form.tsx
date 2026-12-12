@@ -648,7 +648,7 @@ function GuestCustomField({
           {`PDF up to ${maxMb} MB.`}
         </p>
         {fileState?.file ? (
-          <p className={`mt-1 text-xs ${fileState.status === "error" ? "text-accent-strong" : "text-brand"}`}>
+          <p className={`mt-1 break-all text-xs ${fileState.status === "error" ? "text-accent-strong" : "text-brand"}`}>
             {fileState.file.name} — {fileState.message ?? fileState.status}
           </p>
         ) : null}

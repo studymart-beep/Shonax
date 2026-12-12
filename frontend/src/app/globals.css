@@ -31,6 +31,10 @@
     background-color: var(--color-ivory);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    /* Guard against page-level horizontal scrolling from decorative
+       absolutely-positioned elements on small screens. `clip` (unlike
+       `hidden`) creates no scroll container, so sticky sidebars still work. */
+    overflow-x: clip;
   }
 
   ::selection {

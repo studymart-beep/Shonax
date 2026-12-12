@@ -60,7 +60,42 @@ export default async function TransactionsPage() {
           </p>
         </section>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+        <>
+          <ul className="space-y-2.5 md:hidden">
+            {transactions.map((transaction) => (
+              <li
+                key={transaction.id}
+                className="rounded-xl border border-line bg-ivory/40 p-3.5"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="min-w-0 break-all font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-ink/55">
+                    {transaction.reference}
+                  </p>
+                  <span
+                    className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ring-1 ring-inset ${statusStyles[transaction.status]}`}
+                  >
+                    {transaction.status}
+                  </span>
+                </div>
+                <p className="mt-1 break-words text-sm font-semibold text-ink">
+                  {transaction.customerName}
+                </p>
+                <p className="mt-1 line-clamp-2 break-words text-xs leading-5 text-ink/60">
+                  {transaction.description}
+                </p>
+                <div className="mt-3 flex items-end justify-between gap-3">
+                  <p className="text-sm font-semibold text-brand">
+                    {formatMinorCurrency(transaction.amountMinor, transaction.currency)}
+                  </p>
+                  <p className="text-[11px] text-ink/60">
+                    {formatDashboardDate(transaction.createdAt)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden overflow-x-auto rounded-2xl border border-line bg-white md:block">
           <table className="w-full min-w-[720px] text-left text-sm">
             <thead>
               <tr className="border-b border-line bg-ivory/40 text-[10px] uppercase tracking-[0.12em] text-ink/55">
@@ -101,7 +136,8 @@ export default async function TransactionsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
 
       {result.ok && transactions.length > 0 ? (

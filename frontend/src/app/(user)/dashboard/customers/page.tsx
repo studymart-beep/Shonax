@@ -53,7 +53,36 @@ export default async function CustomersPage() {
           </p>
         </section>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+        <>
+          <ul className="space-y-2.5 md:hidden">
+            {customers.map((customer) => (
+              <li
+                key={customer.id}
+                className="rounded-xl border border-line bg-ivory/40 p-3.5"
+              >
+                <p className="break-words text-sm font-semibold text-ink">
+                  {customer.name}
+                </p>
+                <p className="mt-0.5 break-all text-xs text-ink/60">
+                  {customer.email ?? "—"}
+                </p>
+                <p className="mt-1 text-xs text-ink/60">
+                  {customer.phone ?? "—"} · {customer.paymentCount}{" "}
+                  {customer.paymentCount === 1 ? "payment" : "payments"}
+                </p>
+                <div className="mt-3 flex items-end justify-between gap-3">
+                  <p className="text-sm font-semibold text-brand">
+                    {formatMinorCurrency(customer.totalPaidMinor, customer.currency)}
+                  </p>
+                  <p className="text-[11px] text-ink/60">
+                    Since {formatDashboardDate(customer.createdAt)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden overflow-x-auto rounded-2xl border border-line bg-white md:block">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead>
               <tr className="border-b border-line bg-ivory/40 text-[10px] uppercase tracking-[0.12em] text-ink/55">
@@ -88,7 +117,8 @@ export default async function CustomersPage() {
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

@@ -312,7 +312,74 @@ export default async function PaymentLinkDetailPage({
           payments.length === 0 ? (
             <p className="p-6 text-sm text-ink/55">No payments yet.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              <ul className="space-y-2.5 p-4 sm:p-5 md:hidden">
+                {payments.map((payment) => (
+                  <li
+                    key={payment.id}
+                    className="rounded-xl border border-line bg-ivory/40 p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="break-words text-sm font-semibold text-ink">
+                          {payment.customerName ?? "Guest customer"}
+                        </p>
+                        <p className="mt-0.5 break-all text-xs text-ink/50">
+                          {payment.customerEmail ?? payment.customerPhone ?? "—"}
+                        </p>
+                      </div>
+                      <Badge tone={statusTone(payment.status)}>
+                        {paymentStatusLabel(payment.status)}
+                      </Badge>
+                    </div>
+                    {Object.entries(payment.customFields).length > 0 ? (
+                      <dl className="mt-2 space-y-1">
+                        {Object.entries(payment.customFields).map(
+                          ([fieldId, value]) => (
+                            <div key={fieldId} className="break-words text-xs text-ink/55">
+                              <dt className="inline font-medium text-ink/60">
+                                {fieldLabels.get(fieldId) ?? fieldId}:{" "}
+                              </dt>
+                              <dd className="inline">{value}</dd>
+                            </div>
+                          ),
+                        )}
+                      </dl>
+                    ) : null}
+                    <p className="mt-2 break-all font-mono text-[11px] text-ink/60">
+                      {payment.reference}
+                    </p>
+                    <div className="mt-3 flex items-end justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-ink">
+                          {formatMinorCurrency(payment.amountMinor, payment.currency)}
+                        </p>
+                        {payment.baseCurrency &&
+                        payment.baseAmountMinor !== null &&
+                        payment.baseCurrency !== payment.currency ? (
+                          <p className="text-xs text-ink/50">
+                            {formatMinorCurrency(
+                              payment.baseAmountMinor,
+                              payment.baseCurrency,
+                            )}{" "}
+                            base
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="text-right text-[11px] text-ink/60">
+                        <p>{formatDashboardDate(payment.createdAt)}</p>
+                        <p>
+                          {payment.verifiedAt
+                            ? `Verified ${formatDashboardDate(payment.verifiedAt)}`
+                            : "Not verified yet"}
+                        </p>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="hidden overflow-x-auto md:block">
               <table className="min-w-full text-left text-sm">
                 <thead className="bg-ivory/60 text-[11px] uppercase tracking-[0.1em] text-ink/55">
                   <tr>
@@ -385,7 +452,8 @@ export default async function PaymentLinkDetailPage({
                   ))}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )
         ) : (
           <p className="p-6 text-sm text-ink/55">{paymentsResult.message}</p>

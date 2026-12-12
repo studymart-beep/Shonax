@@ -35,7 +35,7 @@ export default function AdminLoginPage() {
       />
 
       <header className="relative border-b border-white/10">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+        <div className="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-2 sm:px-8">
           <div className="flex items-center gap-3">
             <Link
               href={ROUTES.adminLogin}

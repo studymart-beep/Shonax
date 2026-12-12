@@ -180,11 +180,11 @@ export default async function GuestPaymentPage({ params }: PageProps) {
               />
             ) : null}
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink/65">
+              <div className="min-w-0">
+                <p className="break-words text-xs font-semibold uppercase tracking-[0.14em] text-ink/65">
                   {link.businessName}
                 </p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-brand">
+                <h2 className="mt-2 break-words text-2xl font-semibold tracking-[-0.02em] text-brand">
                   {link.title}
                 </h2>
                 {link.description ? (
@@ -237,22 +237,22 @@ export default async function GuestPaymentPage({ params }: PageProps) {
               <h3 className="text-base font-semibold text-ink">Payment summary</h3>
               <div className="mt-5 space-y-4 border-t border-line pt-5 text-sm">
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-ink/65">Payment for</span>
-                  <span className="font-medium text-ink">{link.title}</span>
+                  <span className="shrink-0 text-ink/65">Payment for</span>
+                  <span className="min-w-0 break-words text-right font-medium text-ink">{link.title}</span>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-ink/65">Listed amount</span>
-                  <span className="text-lg font-semibold text-brand">
+                  <span className="shrink-0 text-ink/65">Listed amount</span>
+                  <span className="min-w-0 text-right text-lg font-semibold text-brand">
                     {formatMinorCurrency(link.amountMinor, link.currency)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-ink/65">Pricing currency</span>
+                  <span className="shrink-0 text-ink/65">Pricing currency</span>
                   <span className="font-medium text-ink">{link.currency}</span>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-ink/65">Reference</span>
-                  <span className="font-mono text-xs text-ink">{reference}</span>
+                  <span className="shrink-0 text-ink/65">Reference</span>
+                  <span className="min-w-0 break-all text-right font-mono text-xs text-ink">{reference}</span>
                 </div>
               </div>
               <div className="mt-6 rounded-2xl bg-ivory p-4">
