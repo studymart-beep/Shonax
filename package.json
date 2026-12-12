@@ -18,7 +18,9 @@
     "build:api": "npm run build --workspace=@shonax/backend",
     "start:api": "npm run start --workspace=@shonax/backend",
     "typecheck:api": "npm run typecheck --workspace=@shonax/backend",
+    "typecheck:frontend": "npm run typecheck --workspace=@shonax/frontend",
     "test:api": "npm run test --workspace=@shonax/backend",
+    "test:frontend": "npm run test --workspace=@shonax/frontend",
     "lint": "npm run lint --workspace=@shonax/frontend && npm run lint --workspace=@shonax/admin",
     "lint:frontend": "npm run lint --workspace=@shonax/frontend",
     "lint:admin": "npm run lint --workspace=@shonax/admin"

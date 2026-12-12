@@ -1,4 +1,30 @@
 import type { NextConfig } from "next";
+import { checkApiConfig } from "./src/lib/api/config-check.ts";
+
+/**
+ * Fail a Vercel production build when the shared API URL is missing or invalid.
+ *
+ * `frontend/scripts/check-api-config.ts` runs through `prebuild`, but Vercel's
+ * Next.js preset does not always execute npm lifecycle scripts. Enforcing the
+ * same check while loading the Next config guarantees a deployment cannot be
+ * published with Dashboard/Customers/Payment Links permanently disconnected.
+ */
+const apiConfig = checkApiConfig({
+  SHONAX_API_URL: process.env.SHONAX_API_URL,
+  NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+});
+const isVercelProduction =
+  process.env.VERCEL === "1" && process.env.VERCEL_ENV === "production";
+
+if (isVercelProduction && apiConfig.problems.length > 0) {
+  throw new Error(
+    [
+      "[shonax] Production API configuration is incomplete.",
+      ...apiConfig.problems.map((problem) => `- ${problem}`),
+      "Set SHONAX_API_URL and NEXT_PUBLIC_API_URL in the Vercel project, then redeploy.",
+    ].join("\n"),
+  );
+}
 
 const nextConfig: NextConfig = {
   cacheComponents: true,

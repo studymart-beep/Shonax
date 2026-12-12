@@ -79,16 +79,32 @@ Required frontend environment variables are documented in
 [`admin/.env.example`](admin/.env.example). Never add the Supabase service-role
 key or payment provider secrets to either frontend.
 
+The customer app resolves its backend base from `SHONAX_API_URL` first, then
+`NEXT_PUBLIC_API_URL`. The same two names are the only supported backend URL
+variables; there is no third alias. `SHONAX_API_URL` is read at server runtime.
+`NEXT_PUBLIC_API_URL` is inlined into the browser bundle at build time and is
+used by guest checkout, so it must be set before the production build starts and
+the app must be redeployed after changing it.
+
 ## Checks
 
 ```bash
 npm run lint
 npm run typecheck:api
+npm run typecheck:frontend
 npm run test:api
+npm run test:frontend
 npm run build:api
 npm run build:frontend
 npm run build:admin
 ```
+
+`build:frontend` runs a pre-build configuration check. The Next.js config also
+runs the same check while a Vercel production build loads, because Vercel does
+not always invoke npm `prebuild` scripts. A Vercel production build now fails
+when the shared API URL is missing or invalid instead of publishing a dashboard
+that can only show "not configured". Local builds only warn so the app can still
+compile without a live backend.
 
 ## Deployment
 
@@ -97,8 +113,26 @@ npm run build:admin
 - Backend: Render web service using the repository root; follow
   [`backend/README.md`](backend/README.md)
 
+Customer app Vercel environment variables (Production and Preview):
+
+| Variable | Value |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://rnbjsgogyflojsmoojbd.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anon/publishable key |
+| `SHONAX_API_URL` | `https://shonax.onrender.com` |
+| `NEXT_PUBLIC_API_URL` | `https://shonax.onrender.com` |
+| `NEXT_PUBLIC_SITE_URL` | `https://shonax.vercel.app` |
+
 The backend URL is configured through environment variables, not hardcoded in
-either app.
+either app. Changing `NEXT_PUBLIC_API_URL` requires a new build/deployment; the
+server-only `SHONAX_API_URL` is read at runtime.
+
+If Dashboard, Customers or Payment Links show "The shared payment API is not
+configured for this deployment yet.", the customer Vercel project is missing
+`SHONAX_API_URL` and `NEXT_PUBLIC_API_URL`. Confirm both variables are enabled
+for the environment being viewed (Production and Preview), then trigger a new
+deployment. Adding or changing environment variables does not modify an existing
+deployment automatically.
 
 ## Brand tokens
 

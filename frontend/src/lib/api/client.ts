@@ -5,6 +5,11 @@ import type {
 } from "@shonax/backend/contracts";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import {
+  API_CONFIG_MESSAGES,
+  resolveApiBaseUrl,
+  type ApiBaseUrlConfig,
+} from "./config";
 
 export type ApiFailureReason =
   | "not_configured"
@@ -32,22 +37,38 @@ export type ApiResult<T> =
     };
 
 /**
- * Server-side API base URL.
+ * Server-side API configuration.
  *
  * SHONAX_API_URL is preferred and never exposed to the browser. The public URL
  * is accepted as a fallback for simple deployments where the same base is safe
  * to publish. The production backend URL is not hardcoded.
  */
+export function getApiConfig(): ApiBaseUrlConfig {
+  return resolveApiBaseUrl({
+    SHONAX_API_URL: process.env.SHONAX_API_URL,
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+  });
+}
+
 export function getApiBaseUrl(): string | null {
-  const value =
-    process.env.SHONAX_API_URL?.trim() ||
-    process.env.NEXT_PUBLIC_API_URL?.trim() ||
-    "";
-  return value.replace(/\/+$/, "") || null;
+  return getApiConfig().baseUrl;
 }
 
 export function isBackendConfigured(): boolean {
   return Boolean(getApiBaseUrl());
+}
+
+function configFailure(config: ApiBaseUrlConfig): ApiResult<never> {
+  return failure(
+    "not_configured",
+    null,
+    config.status === "invalid"
+      ? "backend_invalid_url"
+      : "backend_not_configured",
+    config.status === "invalid"
+      ? API_CONFIG_MESSAGES.invalid
+      : API_CONFIG_MESSAGES.missing,
+  );
 }
 
 async function getAccessToken(): Promise<string | null> {
@@ -96,14 +117,10 @@ export async function serverApiFetch<T>(
     timeoutMs?: number;
   } = {},
 ): Promise<ApiResult<T>> {
-  const baseUrl = getApiBaseUrl();
+  const apiConfig = getApiConfig();
+  const baseUrl = apiConfig.baseUrl;
   if (!baseUrl) {
-    return failure(
-      "not_configured",
-      null,
-      "backend_not_configured",
-      "The SHONAX API is not configured for this deployment.",
-    );
+    return configFailure(apiConfig);
   }
 
   const token = await getAccessToken();
@@ -178,14 +195,10 @@ export async function serverApiFetch<T>(
 export async function serverPublicApiFetch<T>(
   path: string,
 ): Promise<ApiResult<T>> {
-  const baseUrl = getApiBaseUrl();
+  const apiConfig = getApiConfig();
+  const baseUrl = apiConfig.baseUrl;
   if (!baseUrl) {
-    return failure(
-      "not_configured",
-      null,
-      "backend_not_configured",
-      "The SHONAX API is not configured for this deployment.",
-    );
+    return configFailure(apiConfig);
   }
 
   let response: Response;
@@ -236,14 +249,10 @@ export async function serverPublicApiFetch<T>(
 export async function serverApiDownload(
   path: string,
 ): Promise<ApiResult<{ body: string; contentType: string }>> {
-  const baseUrl = getApiBaseUrl();
+  const apiConfig = getApiConfig();
+  const baseUrl = apiConfig.baseUrl;
   if (!baseUrl) {
-    return failure(
-      "not_configured",
-      null,
-      "backend_not_configured",
-      "The SHONAX API is not configured for this deployment.",
-    );
+    return configFailure(apiConfig);
   }
 
   const token = await getAccessToken();

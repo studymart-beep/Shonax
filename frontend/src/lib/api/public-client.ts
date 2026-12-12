@@ -1,14 +1,25 @@
 "use client";
 
 import type { ApiErrorBody, ApiSuccess } from "@shonax/backend/contracts";
+import { resolveApiBaseUrl, type ApiBaseUrlConfig } from "./config";
 
 export type PublicApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number | null; code: string | null; message: string };
 
+/**
+ * Browser configuration may only read the public variable. It is inlined at
+ * build time, so a production build must have NEXT_PUBLIC_API_URL set before
+ * `next build` runs.
+ */
+export function getPublicApiConfig(): ApiBaseUrlConfig {
+  return resolveApiBaseUrl({
+    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+  });
+}
+
 export function getPublicApiBaseUrl(): string | null {
-  const value = process.env.NEXT_PUBLIC_API_URL?.trim() ?? "";
-  return value.replace(/\/+$/, "") || null;
+  return getPublicApiConfig().baseUrl;
 }
 
 /**
@@ -23,13 +34,20 @@ export async function publicApiFetch<T>(
     headers?: Record<string, string>;
   } = {},
 ): Promise<PublicApiResult<T>> {
-  const baseUrl = getPublicApiBaseUrl();
+  const apiConfig = getPublicApiConfig();
+  const baseUrl = apiConfig.baseUrl;
   if (!baseUrl) {
     return {
       ok: false,
       status: null,
-      code: "backend_not_configured",
-      message: "Online payments are not configured for this deployment yet.",
+      code:
+        apiConfig.status === "invalid"
+          ? "backend_invalid_url"
+          : "backend_not_configured",
+      message:
+        apiConfig.status === "invalid"
+          ? "The secure payment service URL is not valid on this deployment. No amount has been charged."
+          : "Online payments are not configured for this deployment yet.",
     };
   }
 
