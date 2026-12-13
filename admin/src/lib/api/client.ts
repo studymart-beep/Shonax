@@ -33,7 +33,14 @@ export function getAdminApiBaseUrl(): string | null {
     process.env.SHONAX_API_URL?.trim() ||
     process.env.NEXT_PUBLIC_API_URL?.trim() ||
     "";
-  return value.replace(/\/+$/, "") || null;
+  // Strip trailing slashes, then a trailing "/api/v1" suffix if present,
+  // so paths like "/api/v1/admin/overview" are never double-prefixed
+  // when the configured base already includes the API prefix.
+  const stripped = value
+    .replace(/\/+$/, "")
+    .replace(/\/api\/v1$/, "")
+    .replace(/\/+$/, "");
+  return stripped || null;
 }
 
 export function isAdminApiConfigured(): boolean {

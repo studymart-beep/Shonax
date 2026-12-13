@@ -237,7 +237,15 @@ export async function savePayoutAccountAction(
 
   revalidatePath(ROUTES.dashboardSettings);
 
-  const verifiedName = result.data.payout?.verifiedAccountName;
+  const payout = result.data.payout;
+  const verifiedName = payout?.verifiedAccountName;
+  // Only claim settlement readiness when the backend confirms a
+  // connected subaccount; otherwise verification is still pending.
+  if (!payout?.settlementReady) {
+    return success(
+      "Settlement account saved. Verification is still pending — you can receive settlements once it completes.",
+    );
+  }
   return success(
     verifiedName
       ? `Settlement account connected for ${verifiedName}. Your account is ready to receive settlements.`

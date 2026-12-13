@@ -18,6 +18,45 @@ import {
 const idParamsSchema = z.object({ id: uuidSchema });
 const ownerParamsSchema = z.object({ ownerId: uuidSchema });
 
+/** Normalize provider refund statuses onto the refunds schema values. */
+function normalizeRefundStatus(status: string): string {
+  switch (status.toLowerCase()) {
+    case "success":
+    case "succeeded":
+      return "succeeded";
+    case "failed":
+    case "error":
+      return "failed";
+    case "cancelled":
+    case "canceled":
+      return "cancelled";
+    default:
+      return "pending";
+  }
+}
+
+/**
+ * Reflect a succeeded refund on the payment: fully refunded when the
+ * cumulative succeeded refunds cover the payment, otherwise partially.
+ */
+async function applyRefundToPayment(services: AppServices, paymentId: string) {
+  const store = requireStore(services);
+  const payment = await store.getPaymentById(paymentId);
+  if (!payment) return;
+
+  const refundedTotal = await store.sumRefundsForPayment(payment.id, ["succeeded"]);
+  const status =
+    refundedTotal >= payment.amountMinor ? "refunded" : "partially_refunded";
+
+  await store.markPaymentVerified({
+    paymentId: payment.id,
+    status,
+    providerPaymentId: payment.providerPaymentId,
+    providerStatus: `refund:${status}`,
+    paymentMethod: payment.paymentMethod ?? undefined,
+  });
+}
+
 export function adminRouter(services: AppServices, requireAdmin: RequestHandler) {
   const router = Router();
   router.use(requireAdmin);
@@ -131,6 +170,35 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     const store = requireStore(services);
     const options = parseQuery(req, paginationSchema);
     const result = await store.adminListRefunds(options);
+
+    // Best-effort reconciliation: refresh pending refunds that already
+    // have a provider reference so their stored status (and the payment's
+    // refunded state) eventually converges without manual intervention.
+    // Failures here never fail the list request.
+    if (services.provider.getRefundStatus && services.provider.configured) {
+      for (const refund of result.items) {
+        if (refund.status !== "pending" || !refund.providerRefundId) continue;
+        try {
+          const current = await services.provider.getRefundStatus(
+            refund.providerRefundId,
+          );
+          const normalized = normalizeRefundStatus(current.status);
+          if (normalized !== refund.status) {
+            await store.adminUpdateRefund(refund.id, {
+              status: normalized,
+              providerRefundId: current.providerRefundId || refund.providerRefundId,
+            });
+            refund.status = normalized;
+            if (normalized === "succeeded") {
+              await applyRefundToPayment(services, refund.paymentId);
+            }
+          }
+        } catch {
+          // Leave the stored status untouched; next list refresh retries.
+        }
+      }
+    }
+
     sendData(res, result.items, 200, {
       limit: options.limit,
       offset: options.offset,
@@ -157,17 +225,19 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     if (!["successful", "partially_refunded"].includes(payment.status)) {
       throw ApiError.conflict("Only a successfully verified payment can be refunded.");
     }
-    if (body.amountMinor > payment.amountMinor) {
-      throw ApiError.validation("Refund amount exceeds the payment amount.");
+
+    // Cumulative cap: prior pending/succeeded refunds count against the
+    // payment amount, not just this single request.
+    const alreadyRefunded = await store.sumRefundsForPayment(payment.id);
+    if (alreadyRefunded + body.amountMinor > payment.amountMinor) {
+      throw ApiError.validation(
+        "Refund amount exceeds the refundable amount remaining for this payment.",
+      );
     }
 
-    const result = await services.provider.refund({
-      providerPaymentId: payment.providerPaymentId,
-      amountMinor: body.amountMinor,
-      currency: payment.currency,
-      reason: body.reason ?? null,
-    });
-
+    // Record first (pending), then call the provider. If the process dies
+    // between the two, the pending record is reconciled on the next admin
+    // list instead of silently losing the refund attempt.
     const refundId = await store.adminCreateRefund({
       paymentId: payment.id,
       ownerId: payment.ownerId,
@@ -175,9 +245,32 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       currency: payment.currency,
       reason: body.reason ?? null,
       actorId: auth.userId,
-      providerRefundId: result.providerRefundId,
-      status: result.status,
+      providerRefundId: null,
+      status: "pending",
     });
+
+    let result: { providerRefundId: string; status: string };
+    try {
+      result = await services.provider.refund({
+        providerPaymentId: payment.providerPaymentId,
+        amountMinor: body.amountMinor,
+        currency: payment.currency,
+        reason: body.reason ?? null,
+      });
+    } catch (error) {
+      await store.adminUpdateRefund(refundId, { status: "failed" }).catch(() => undefined);
+      throw error;
+    }
+
+    const normalizedStatus = normalizeRefundStatus(result.status);
+    await store.adminUpdateRefund(refundId, {
+      providerRefundId: result.providerRefundId || null,
+      status: normalizedStatus,
+    });
+
+    if (normalizedStatus === "succeeded") {
+      await applyRefundToPayment(services, payment.id);
+    }
 
     await store.audit({
       ...auditActor(req),
@@ -187,7 +280,7 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       metadata: { paymentId: payment.id, amountMinor: body.amountMinor },
     });
 
-    sendData(res, { id: refundId, providerStatus: result.status }, 201);
+    sendData(res, { id: refundId, providerStatus: normalizedStatus }, 201);
   });
 
   router.get("/disputes", async (req, res) => {

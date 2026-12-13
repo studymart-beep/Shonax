@@ -23,6 +23,8 @@ export const ROUTES = {
   dashboardSettings: "/dashboard/settings",
   dashboardNotifications: "/dashboard/notifications",
   dashboardHelp: "/dashboard/help",
+  privacy: "/privacy",
+  terms: "/terms",
   authCallback: "/auth/callback",
 } as const;
 

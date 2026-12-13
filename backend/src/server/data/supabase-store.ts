@@ -344,11 +344,14 @@ function mapCustomFields(value: unknown): PaymentLinkField[] {
 
 export class SupabaseDataStore implements DataStore {
   private readonly client: SupabaseClient;
+  /** Env commission fallback used only when no platform_settings row exists. */
+  private readonly commissionRateBpsFallback: number;
 
   constructor(
     config: AppConfig,
     private readonly logger: Logger,
   ) {
+    this.commissionRateBpsFallback = config.commissionRateBps;
     if (!config.supabase.url || !config.supabase.serviceRoleKey) {
       throw new Error("SupabaseDataStore requires server credentials.");
     }
@@ -433,39 +436,34 @@ export class SupabaseDataStore implements DataStore {
     return mapAccountSettings(data ?? null);
   }
 
-  async getPayoutAccount(userId: string): Promise<{ hasAccount: boolean | null; payout: PayoutAccount | null } | null> {
-    try {
-      const { data, error } = await this.client
-        .from("payout_accounts")
-        .select("id, bank_name, account_number, verified_account_name, subaccount_code, created_at, updated_at")
-        .eq("owner_id", userId)
-        .maybeSingle<Row>();
+  async getPayoutAccount(userId: string): Promise<{ hasAccount: boolean; payout: PayoutAccount | null }> {
+    const { data, error } = await this.client
+      .from("payout_accounts")
+      .select("id, bank_name, account_number, verified_account_name, subaccount_code, created_at, updated_at")
+      .eq("owner_id", userId)
+      .maybeSingle<Row>();
 
-      if (error) {
-        this.logger.error({ err: error, context: "getPayoutAccount" }, "Database operation failed");
-        return null;
-      }
+    // A database failure must surface as 503 database_unavailable (via
+    // fail()), never as "merchant has no payout account".
+    if (error) this.fail("getPayoutAccount", error);
 
-      if (!data) {
-        return { hasAccount: null, payout: null };
-      }
-
-      return {
-        hasAccount: true,
-        payout: {
-          id: text(data.id),
-          bankName: text(data.bank_name),
-          accountNumber: text(data.account_number),
-          verifiedAccountName: text(data.verified_account_name),
-          subaccountCode: text(data.subaccount_code),
-          settlementReady: Boolean(text(data.subaccount_code)?.trim()),
-          createdAt: nullableText(data.created_at),
-          updatedAt: nullableText(data.updated_at),
-        },
-      };
-    } catch {
-      return { hasAccount: null, payout: null };
+    if (!data) {
+      return { hasAccount: false, payout: null };
     }
+
+    return {
+      hasAccount: true,
+      payout: {
+        id: text(data.id),
+        bankName: text(data.bank_name),
+        accountNumber: text(data.account_number),
+        verifiedAccountName: text(data.verified_account_name),
+        subaccountCode: text(data.subaccount_code),
+        settlementReady: Boolean(text(data.subaccount_code)?.trim()),
+        createdAt: nullableText(data.created_at),
+        updatedAt: nullableText(data.updated_at),
+      },
+    };
   }
 
   async upsertPayoutAccount(
@@ -1689,6 +1687,78 @@ export class SupabaseDataStore implements DataStore {
     if (error) this.fail("createCommission", error);
   }
 
+  async recordSettlementForPayment(input: {
+    paymentId: string;
+    ownerId: string;
+    reference: string;
+    amountMinor: number;
+    currency: string;
+    provider: string;
+    commissionBps: number;
+  }): Promise<void> {
+    if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) return;
+
+    // Deterministic reference makes retries idempotent (unique constraint).
+    const reference = `po_${input.reference}`;
+    const { data, error } = await this.client
+      .from("payouts")
+      .upsert(
+        {
+          owner_id: input.ownerId,
+          reference,
+          amount_minor: input.amountMinor,
+          currency: input.currency,
+          status: "pending",
+          provider: input.provider,
+          provider_payout_id: null,
+          metadata: {
+            paymentId: input.paymentId,
+            paymentReference: input.reference,
+            commissionBps: input.commissionBps,
+            source: "provider_split",
+          },
+        },
+        { onConflict: "reference", ignoreDuplicates: true },
+      )
+      .select("id")
+      .maybeSingle<{ id: string }>();
+
+    if (error) this.fail("recordSettlementForPayment", error);
+
+    let payoutId = data?.id;
+    if (!payoutId) {
+      const { data: existing, error: findError } = await this.client
+        .from("payouts")
+        .select("id")
+        .eq("reference", reference)
+        .maybeSingle<{ id: string }>();
+      if (findError) this.fail("recordSettlementForPayment.find", findError);
+      payoutId = existing?.id;
+    }
+    if (!payoutId) return;
+
+    const { error: itemError } = await this.client.from("payout_items").upsert(
+      {
+        payout_id: payoutId,
+        payment_id: input.paymentId,
+        amount_minor: input.amountMinor,
+      },
+      { onConflict: "payment_id", ignoreDuplicates: true },
+    );
+    if (itemError) this.fail("recordSettlementForPayment.item", itemError);
+  }
+
+  async getPaymentById(paymentId: string): Promise<StoredPayment | null> {
+    const { data, error } = await this.client
+      .from("payments")
+      .select("*")
+      .eq("id", paymentId)
+      .maybeSingle<Row>();
+
+    if (error) this.fail("getPaymentById", error);
+    return data ? mapStoredPayment(data) : null;
+  }
+
   async recordProviderEvent(
     input: ProviderEventInput,
   ): Promise<ProviderEventRecord> {
@@ -1708,13 +1778,18 @@ export class SupabaseDataStore implements DataStore {
       if (error.code === "23505") {
         const { data: existing, error: findError } = await this.client
           .from("payment_provider_events")
-          .select("id")
+          .select("id, processed_at, processing_error")
           .eq("provider", input.provider)
           .eq("provider_event_id", input.providerEventId)
-          .maybeSingle<{ id: string }>();
+          .maybeSingle<{ id: string; processed_at: string | null; processing_error: string | null }>();
 
         if (findError) this.fail("recordProviderEvent.find", findError);
-        return { id: existing?.id ?? "", duplicate: true };
+        return {
+          id: existing?.id ?? "",
+          duplicate: true,
+          processedAt: existing?.processed_at ?? null,
+          processingError: existing?.processing_error ?? null,
+        };
       }
       this.fail("recordProviderEvent", error);
     }
@@ -2347,7 +2422,11 @@ export class SupabaseDataStore implements DataStore {
     if (error) this.fail("adminGetPlatformSettings", error);
 
     return {
-      commissionRateBps: number(data?.commission_rate_bps),
+      // No settings row: fall back to the env-configured rate instead of
+      // silently accruing 0% commission.
+      commissionRateBps: data
+        ? number(data.commission_rate_bps)
+        : this.commissionRateBpsFallback,
       defaultCurrency: text(data?.default_currency) || "USD",
       payoutsEnabled: Boolean(data?.payouts_enabled),
       updatedAt: nullableText(data?.updated_at),
@@ -2419,6 +2498,42 @@ export class SupabaseDataStore implements DataStore {
     }
 
     return data.id;
+  }
+
+  async adminUpdateRefund(
+    id: string,
+    patch: { providerRefundId?: string | null; status?: string },
+  ): Promise<void> {
+    const update: Row = { updated_at: new Date().toISOString() };
+    if (patch.status !== undefined) update.status = patch.status;
+    if (patch.providerRefundId !== undefined) {
+      update.provider_refund_id = patch.providerRefundId;
+    }
+
+    const { error } = await this.client
+      .from("refunds")
+      .update(update)
+      .eq("id", id);
+
+    if (error) this.fail("adminUpdateRefund", error);
+  }
+
+  async sumRefundsForPayment(
+    paymentId: string,
+    statuses: string[] = ["pending", "succeeded"],
+  ): Promise<number> {
+    const { data, error } = await this.client
+      .from("refunds")
+      .select("amount_minor, status")
+      .eq("payment_id", paymentId)
+      .in("status", statuses);
+
+    if (error) this.fail("sumRefundsForPayment", error);
+
+    return ((data ?? []) as Row[]).reduce(
+      (sum, row) => sum + number(row.amount_minor),
+      0,
+    );
   }
 }
 

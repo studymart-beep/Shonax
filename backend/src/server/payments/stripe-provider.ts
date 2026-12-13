@@ -216,6 +216,10 @@ export class StripePaymentProvider implements PaymentProvider {
       const intent =
         typeof session.payment_intent === "string" ? session.payment_intent : null;
 
+      const metadata =
+        session.metadata && typeof session.metadata === "object"
+          ? (session.metadata as StripeObject)
+          : null;
       return {
         providerPaymentId: intent ?? providerPaymentId,
         status,
@@ -223,13 +227,26 @@ export class StripePaymentProvider implements PaymentProvider {
         amountMinor: Number(session.amount_total ?? 0),
         currency: String(session.currency ?? "").toUpperCase(),
         paymentMethod: null,
-        providerReference: typeof session.id === "string" ? session.id : null,
+        // Our SHONAX reference was stored as client_reference_id/metadata
+        // at initialization; returning the session id here would always
+        // mismatch the stored payment reference.
+        providerReference:
+          (typeof session.client_reference_id === "string"
+            ? session.client_reference_id
+            : null) ??
+          (metadata && typeof metadata.reference === "string"
+            ? metadata.reference
+            : null),
       };
     }
 
     const intent = await this.request(
       `/payment_intents/${encodeURIComponent(providerPaymentId)}`,
     );
+    const intentMetadata =
+      intent.metadata && typeof intent.metadata === "object"
+        ? (intent.metadata as StripeObject)
+        : null;
     return {
       providerPaymentId,
       status: mapStripeStatus(String(intent.status ?? "unknown")),
@@ -237,7 +254,10 @@ export class StripePaymentProvider implements PaymentProvider {
       amountMinor: Number(intent.amount_received ?? intent.amount ?? 0),
       currency: String(intent.currency ?? "").toUpperCase(),
       paymentMethod: null,
-      providerReference: providerPaymentId,
+      providerReference:
+        intentMetadata && typeof intentMetadata.reference === "string"
+          ? intentMetadata.reference
+          : null,
     };
   }
 
@@ -310,6 +330,17 @@ export class StripePaymentProvider implements PaymentProvider {
     return {
       providerRefundId: String(refund.id ?? ""),
       // Stripe uses "canceled"; the SHONAX schema uses "cancelled".
+      status: providerStatus === "canceled" ? "cancelled" : providerStatus,
+    };
+  }
+
+  async getRefundStatus(providerRefundId: string) {
+    const refund = await this.request(
+      `/refunds/${encodeURIComponent(providerRefundId)}`,
+    );
+    const providerStatus = String(refund.status ?? "pending");
+    return {
+      providerRefundId: String(refund.id ?? providerRefundId),
       status: providerStatus === "canceled" ? "cancelled" : providerStatus,
     };
   }

@@ -162,6 +162,10 @@ export type ProviderEventInput = {
 export type ProviderEventRecord = {
   id: string;
   duplicate: boolean;
+  /** Set when a duplicate event was already fully processed. */
+  processedAt?: string | null;
+  /** Prior processing error when a duplicate event previously failed. */
+  processingError?: string | null;
 };
 
 export type AuditInput = {
@@ -424,10 +428,34 @@ export interface DataStore {
     providerPaymentId: string;
     checkoutUrl: string;
   }): Promise<void>;
-  /** Merchant payout account (incl. Paystack subaccount code), or null. */
+  /**
+   * Merchant payout account (incl. Paystack subaccount code).
+   * `hasAccount:false` means no row exists; database errors are thrown
+   * (503 database_unavailable), never disguised as "no account".
+   */
   getPayoutAccount(
     userId: string,
-  ): Promise<{ hasAccount: boolean | null; payout: PayoutAccount | null } | null>;
+  ): Promise<{ hasAccount: boolean; payout: PayoutAccount | null }>;
+  upsertPayoutAccount(
+    userId: string,
+    patch: { bankName: string; accountNumber: string; verifiedAccountName: string; subaccountCode?: string | null },
+  ): Promise<{ hasAccount: boolean; payout: PayoutAccount }>;
+  confirmPayoutAccount(userId: string): Promise<void>;
+  /**
+   * Record the merchant's pending settlement share for a verified payment.
+   * Idempotent per payment (payout_items.payment_id is unique). This is a
+   * ledger record only; it performs no transfer.
+   */
+  recordSettlementForPayment(input: {
+    paymentId: string;
+    ownerId: string;
+    reference: string;
+    amountMinor: number;
+    currency: string;
+    provider: string;
+    commissionBps: number;
+  }): Promise<void>;
+  getPaymentById(paymentId: string): Promise<StoredPayment | null>;
 
   createCommission(input: {
     paymentId: string;
@@ -495,4 +523,13 @@ export interface DataStore {
     providerRefundId?: string | null;
     status?: string;
   }): Promise<string>;
+  adminUpdateRefund(
+    id: string,
+    patch: { providerRefundId?: string | null; status?: string },
+  ): Promise<void>;
+  /**
+   * Sum of refund amounts for a payment in the given states
+   * (default: pending + succeeded, for the cumulative refund cap).
+   */
+  sumRefundsForPayment(paymentId: string, statuses?: string[]): Promise<number>;
 }

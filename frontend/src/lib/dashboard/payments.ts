@@ -35,7 +35,14 @@ export const EMPTY_REVENUE_SERIES: RevenueSeries = {
 
 export type PaymentSummary = DashboardSummary;
 
-export type PaymentStatus = "successful" | "pending" | "failed";
+export type PaymentStatus =
+  | "successful"
+  | "pending"
+  | "failed"
+  | "refunded"
+  | "partially_refunded"
+  | "disputed"
+  | "cancelled";
 
 export type RecentTransaction = {
   id: string;
@@ -65,7 +72,25 @@ function mapStatus(status: ApiPaymentStatus): PaymentStatus {
   if (status === "pending" || status === "processing" || status === "requires_action") {
     return "pending";
   }
+  if (status === "refunded") return "refunded";
+  if (status === "partially_refunded") return "partially_refunded";
+  if (status === "disputed") return "disputed";
+  if (status === "cancelled") return "cancelled";
   return "failed";
+}
+
+const paymentStatusLabels: Record<PaymentStatus, string> = {
+  successful: "Successful",
+  pending: "Pending",
+  failed: "Failed",
+  refunded: "Refunded",
+  partially_refunded: "Partially refunded",
+  disputed: "Disputed",
+  cancelled: "Cancelled",
+};
+
+export function paymentStatusLabel(status: PaymentStatus): string {
+  return paymentStatusLabels[status];
 }
 
 export function mapTransaction(transaction: ApiTransaction): RecentTransaction {

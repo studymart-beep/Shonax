@@ -8,10 +8,12 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getAuthErrorMessage } from "@/lib/supabase/messages";
 import {
   ArrowRightIcon,
+  BuildingIcon,
   EyeIcon,
   EyeOffIcon,
   LockIcon,
   MailIcon,
+  PhoneIcon,
   ShieldCheckIcon,
   UserRoundIcon,
 } from "@/components/ui/icons";
@@ -28,6 +30,9 @@ export function SignupForm() {
   const [form, setForm] = useState({
     name: "",
     email: "",
+    phone: "",
+    accountType: "individual" as "individual" | "business",
+    businessName: "",
     password: "",
     confirmPassword: "",
     acceptedTerms: false,
@@ -49,6 +54,13 @@ export function SignupForm() {
     if (!form.email.trim()) next.email = "Email address is required.";
     if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
       next.email = "Enter a valid email address.";
+    if (!form.phone.trim()) next.phone = "Phone number is required.";
+    else if (form.phone.trim().length > 40)
+      next.phone = "Phone number must be 40 characters or fewer.";
+    if (form.businessName.trim().length > 120)
+      next.businessName = "Business name must be 120 characters or fewer.";
+    else if (form.accountType === "business" && !form.businessName.trim())
+      next.businessName = "Business name is required for a business account.";
     if (!form.password) next.password = "Password is required.";
     else if (form.password.length < 8)
       next.password = "Password should be at least 8 characters.";
@@ -75,9 +87,12 @@ export function SignupForm() {
           emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(ROUTES.dashboard)}`,
           data: {
             full_name: form.name.trim(),
-            phone: "",
-            account_type: "individual",
-            business_name: null,
+            phone: form.phone.trim(),
+            account_type: form.accountType,
+            business_name:
+              form.accountType === "business"
+                ? form.businessName.trim()
+                : null,
             terms_accepted: true,
             terms_accepted_at: new Date().toISOString(),
             terms_version: TERMS_VERSION,
@@ -187,6 +202,96 @@ export function SignupForm() {
 
         <div>
           <div className="relative">
+            <label htmlFor="signup-phone" className="sr-only">
+              Phone Number
+            </label>
+            <PhoneIcon
+              aria-hidden="true"
+              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand-text"
+            />
+            <input
+              id="signup-phone"
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              value={form.phone}
+              onChange={(e) => set("phone", e.target.value)}
+              placeholder="Phone Number"
+              maxLength={40}
+              aria-invalid={Boolean(fieldErrors.phone)}
+              aria-describedby={fieldErrors.phone ? "signup-phone-error" : undefined}
+              disabled={pending}
+              className={`${inputClass} pr-4`}
+            />
+          </div>
+          {fieldErrors.phone ? (
+            <p id="signup-phone-error" className="mt-1.5 text-xs text-accent-strong">
+              {fieldErrors.phone}
+            </p>
+          ) : null}
+        </div>
+
+        <div>
+          <label htmlFor="signup-account-type" className="mb-1.5 block text-sm font-medium text-ink">
+            Account type
+          </label>
+          <select
+            id="signup-account-type"
+            name="accountType"
+            value={form.accountType}
+            onChange={(e) => {
+              const value = e.target.value as "individual" | "business";
+              set("accountType", value);
+              if (value === "individual") set("businessName", "");
+            }}
+            disabled={pending}
+            className="h-12 w-full rounded-xl border border-ink/15 bg-white px-4 text-[15px] text-ink shadow-sm outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-ivory/70"
+          >
+            <option value="individual">Individual</option>
+            <option value="business">Business</option>
+          </select>
+        </div>
+
+        {form.accountType === "business" ? (
+          <div>
+            <div className="relative">
+              <label htmlFor="signup-business-name" className="sr-only">
+                Business Name
+              </label>
+              <BuildingIcon
+                aria-hidden="true"
+                className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand-text"
+              />
+              <input
+                id="signup-business-name"
+                name="businessName"
+                autoComplete="organization"
+                value={form.businessName}
+                onChange={(e) => set("businessName", e.target.value)}
+                placeholder="Business Name"
+                maxLength={120}
+                aria-invalid={Boolean(fieldErrors.businessName)}
+                aria-describedby={
+                  fieldErrors.businessName ? "signup-business-name-error" : undefined
+                }
+                disabled={pending}
+                required
+                className={`${inputClass} pr-4`}
+              />
+            </div>
+            {fieldErrors.businessName ? (
+              <p
+                id="signup-business-name-error"
+                className="mt-1.5 text-xs text-accent-strong"
+              >
+                {fieldErrors.businessName}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div>
+          <div className="relative">
             <label htmlFor="signup-password" className="sr-only">
               Password
             </label>
@@ -292,8 +397,21 @@ export function SignupForm() {
               className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-line text-brand-text focus:ring-brand/20"
             />
             <span>
-              I agree to the <span className="font-medium text-brand-text">Terms</span> and{" "}
-              <span className="font-medium text-brand-text">Privacy Policy</span>.
+              I agree to the{" "}
+              <Link
+                href={ROUTES.terms}
+                className="font-medium text-brand-text underline decoration-brand/40 underline-offset-4"
+              >
+                Terms
+              </Link>{" "}
+              and{" "}
+              <Link
+                href={ROUTES.privacy}
+                className="font-medium text-brand-text underline decoration-brand/40 underline-offset-4"
+              >
+                Privacy Policy
+              </Link>
+              .
             </span>
           </label>
           {fieldErrors.acceptedTerms ? (

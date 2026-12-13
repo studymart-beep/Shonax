@@ -6,21 +6,20 @@ import {
   formatMinorCurrency,
   type DisplayFormatOptions,
 } from "@/lib/dashboard/format";
-import type {
-  PaymentStatus,
-  RecentTransaction,
+import {
+  paymentStatusLabel,
+  type PaymentStatus,
+  type RecentTransaction,
 } from "@/lib/dashboard/payments";
 
 const statusStyles: Record<PaymentStatus, string> = {
   successful: "bg-brand/[0.07] text-brand-text ring-brand/15",
   pending: "bg-accent-soft text-ink ring-accent/30",
   failed: "bg-ink/5 text-ink/65 ring-ink/10",
-};
-
-const statusLabels: Record<PaymentStatus, string> = {
-  successful: "Successful",
-  pending: "Pending",
-  failed: "Failed",
+  refunded: "bg-ink/5 text-ink/65 ring-ink/10",
+  partially_refunded: "bg-ink/5 text-ink/65 ring-ink/10",
+  disputed: "bg-accent-soft text-ink ring-accent/30",
+  cancelled: "bg-ink/5 text-ink/65 ring-ink/10",
 };
 
 function StatusBadge({ status }: { status: PaymentStatus }) {
@@ -28,7 +27,7 @@ function StatusBadge({ status }: { status: PaymentStatus }) {
     <span
       className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ring-1 ring-inset ${statusStyles[status]}`}
     >
-      {statusLabels[status]}
+      {paymentStatusLabel(status)}
     </span>
   );
 }

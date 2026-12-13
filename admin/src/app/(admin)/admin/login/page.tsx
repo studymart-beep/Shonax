@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ROUTES } from "@/lib/routes";
 import { PoweredByRoyce, ShonaxLogo } from "@/components/brand/logo";
-import { Badge, Notice } from "@/components/ui/feedback";
-import { buttonClasses } from "@/components/ui/button";
-import { TextField } from "@/components/ui/form-field";
+import { Badge } from "@/components/ui/feedback";
+import { AdminLoginForm } from "@/components/auth/admin-login-form";
 import { ArrowUpRightIcon, LockIcon } from "@/components/ui/icons";
 import { SkipLink } from "@/components/ui/skip-link";
 
@@ -18,6 +17,12 @@ export const metadata: Metadata = {
 };
 
 export default function AdminLoginPage() {
+  const frontendBase = (
+    process.env.NEXT_PUBLIC_FRONTEND_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    ""
+  ).replace(/\/+$/, "");
+
   return (
     <div
       data-surface="dark"
@@ -48,7 +53,7 @@ export default function AdminLoginPage() {
           </div>
           <div className="flex items-center gap-5">
             <Link
-              href={process.env.NEXT_PUBLIC_FRONTEND_URL || "/"}
+              href={frontendBase || "/"}
               className="text-sm font-medium text-white/70 transition-colors hover:text-white"
             >
               Back to SHONAX
@@ -83,48 +88,12 @@ export default function AdminLoginPage() {
               sign-up.
             </p>
 
-            <Notice
-              tone="dark"
-              title="Admin authentication is not connected yet"
-              className="mt-6"
-            >
-              This page is a design placeholder. No credentials are processed
-              and no admin session is created.
-            </Notice>
-
-            <form className="mt-6">
-              <fieldset disabled className="space-y-5">
-                <TextField
-                  id="admin-email"
-                  name="email"
-                  type="email"
-                  label="Admin email"
-                  placeholder="admin@company.com"
-                  autoComplete="username"
-                  tone="dark"
-                />
-                <TextField
-                  id="admin-password"
-                  name="password"
-                  type="password"
-                  label="Password"
-                  placeholder="Your password"
-                  autoComplete="current-password"
-                  tone="dark"
-                />
-                <button
-                  type="submit"
-                  className={buttonClasses("accent", "md", "w-full")}
-                >
-                  Sign in to admin console
-                </button>
-              </fieldset>
-            </form>
+            <AdminLoginForm />
 
             <div className="mt-6 border-t border-white/10 pt-5 text-center text-xs text-white/55">
               Looking for your user workspace?{" "}
               <Link
-                href={(process.env.NEXT_PUBLIC_FRONTEND_URL || "") + "/login"}
+                href={`${frontendBase}/login`}
                 className="inline-flex items-center gap-1 font-medium text-white/70 hover:text-white"
               >
                 User sign in

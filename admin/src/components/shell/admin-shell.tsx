@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ROUTES } from "@/lib/routes";
-import type { SessionUser } from "@shonax/backend/auth/session";
 import { PoweredByRoyce, ShonaxLogo } from "@/components/brand/logo";
+import { LogoutButton } from "@/components/shell/logout-button";
 import { Badge } from "@/components/ui/feedback";
 import { SkipLink } from "@/components/ui/skip-link";
 import {
@@ -110,13 +110,16 @@ function AdminMobileNavigation() {
 
 export function AdminShell({
   user,
-  isPreview,
   children,
 }: {
-  user: SessionUser;
-  isPreview: boolean;
+  user: { name: string; email: string };
   children: ReactNode;
 }) {
+  const frontendUrl =
+    process.env.NEXT_PUBLIC_FRONTEND_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    "/";
+
   return (
     <div
       data-surface="dark"
@@ -142,7 +145,6 @@ export function AdminShell({
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/50">
                 Console
               </p>
-              {isPreview ? <Badge tone="dark">Preview</Badge> : null}
             </div>
 
             <AdminNavigation />
@@ -168,11 +170,12 @@ export function AdminShell({
                   </span>
                   <Badge tone="dark">Admin</Badge>
                 </div>
+                <LogoutButton className="mt-3 w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-medium text-white/75 transition-colors hover:bg-white/[0.07] hover:text-white disabled:opacity-50" />
               </div>
 
               <div className="flex items-center justify-between px-1">
                 <Link
-                  href={process.env.NEXT_PUBLIC_SITE_URL || "/"}
+                  href={frontendUrl}
                   className="text-xs font-medium text-white/65 hover:text-white"
                 >
                   Back to website
@@ -193,8 +196,8 @@ export function AdminShell({
               <ShonaxLogo tone="light" />
             </Link>
             <div className="flex items-center gap-2">
-              {isPreview ? <Badge tone="dark">Preview</Badge> : null}
               <Badge tone="dark">Admin</Badge>
+              <LogoutButton className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs font-medium text-white/75 transition-colors hover:bg-white/[0.07] hover:text-white disabled:opacity-50" />
             </div>
           </header>
 
@@ -212,13 +215,6 @@ export function AdminShell({
               <PoweredByRoyce tone="light" />
             </div>
           </header>
-
-          {isPreview ? (
-            <div className="border-b border-accent/20 bg-accent/[0.07] px-5 py-2 text-xs text-white/65 sm:px-8">
-              Development preview session — not authentication. This console is
-              gated in production.
-            </div>
-          ) : null}
 
           <main
             id="main"

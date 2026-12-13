@@ -47,6 +47,9 @@ export function DashboardPreview() {
         The SHONAX workspace brings payment links, customers, transactions and
         analytics together in one dashboard.
       </p>
+      <span className="absolute -top-3 left-5 z-10 -rotate-2 rounded-full bg-accent px-3 py-1 text-[11px] font-semibold text-on-brand shadow-[0_10px_20px_-10px_rgba(244,119,53,0.9)] sm:left-7 sm:text-xs">
+        Sample preview
+      </span>
 
       <div
         aria-hidden="true"

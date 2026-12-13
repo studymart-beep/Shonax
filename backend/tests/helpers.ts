@@ -50,6 +50,14 @@ export function createTestContext(options?: {
   saveSnapshotFails?: boolean;
   emailConfigured?: boolean;
   emailFailures?: number;
+  /** Number of initial verifyPayment calls that fail with a provider 502. */
+  verifyPaymentFailures?: number;
+  /** Status returned by the fake provider's refund-status lookup. */
+  refundStatus?: string;
+  /** Stored status of the fixture payment. */
+  paymentStatus?: string;
+  /** Omit success/cancel URLs from test config (misconfiguration tests). */
+  noSuccessUrl?: boolean;
 }) {
   const config = loadConfig({
     NODE_ENV: "test",
@@ -60,8 +68,12 @@ export function createTestContext(options?: {
     PAYMENT_PROVIDER: "stripe",
     STRIPE_SECRET_KEY: "sk_test_example",
     STRIPE_WEBHOOK_SECRET: "whsec_example",
-    STRIPE_SUCCESS_URL: "https://example.com/pay/success",
-    STRIPE_CANCEL_URL: "https://example.com/pay/cancel",
+    ...(!options?.noSuccessUrl
+      ? {
+          STRIPE_SUCCESS_URL: "https://example.com/pay/success",
+          STRIPE_CANCEL_URL: "https://example.com/pay/cancel",
+        }
+      : {}),
     PAYSTACK_ENABLED_CURRENCIES: "NGN,USD,GHS,ZAR,KES",
     PLATFORM_COMMISSION_RATE_BPS: "250",
   });
@@ -142,7 +154,7 @@ export function createTestContext(options?: {
     fxRateSource: "identity",
     fxRateAt: new Date().toISOString(),
     paymentMethod: null,
-    status: "pending",
+    status: (options?.paymentStatus ?? "pending") as StoredPayment["status"],
     customerName: "Guest Buyer",
     customerEmail: "buyer@example.com",
     customerPhone: null,
@@ -219,6 +231,20 @@ export function createTestContext(options?: {
     updatedAt: null,
   };
   const events = new Set<string>();
+  const processedEvents = new Set<string>();
+  const fakeRefunds: Array<{
+    id: string;
+    paymentId: string;
+    ownerId: string;
+    amountMinor: number;
+    currency: string;
+    status: string;
+    reason: string | null;
+    providerRefundId: string | null;
+    createdAt: string;
+  }> = [];
+  let refundSequence = 0;
+  let fakePayoutAccount: import("../src/contracts/index.js").PayoutAccount | null = null;
   let paymentSequence = 0;
   const uploads = new Map<string, import("../src/server/data/types.js").CheckoutUploadRecord>();
   const submissions: Array<Record<string, unknown>> = [];
@@ -262,8 +288,11 @@ export function createTestContext(options?: {
       ];
       return accountSettings;
     },
-    getPayoutAccount: async () =>
-      options?.payoutSubaccountCode
+    getPayoutAccount: async () => {
+      if (fakePayoutAccount) {
+        return { hasAccount: true, payout: fakePayoutAccount };
+      }
+      return options?.payoutSubaccountCode
         ? {
             hasAccount: true,
             payout: {
@@ -277,7 +306,36 @@ export function createTestContext(options?: {
               updatedAt: nowIso,
             },
           }
-        : { hasAccount: false, payout: null },
+        : { hasAccount: false, payout: null };
+    },
+    upsertPayoutAccount: async (
+      _userId: string,
+      patch: { bankName: string; accountNumber: string; verifiedAccountName: string; subaccountCode?: string | null },
+    ) => {
+      calls.upsertPayoutAccount = [...(calls.upsertPayoutAccount ?? []), [patch]];
+      fakePayoutAccount = {
+        id: "payout-test-id",
+        bankName: patch.bankName,
+        accountNumber: patch.accountNumber,
+        verifiedAccountName: patch.verifiedAccountName,
+        subaccountCode: patch.subaccountCode ?? "",
+        settlementReady: Boolean(patch.subaccountCode?.trim()),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      return { hasAccount: true, payout: fakePayoutAccount };
+    },
+    confirmPayoutAccount: async () => {
+      calls.confirmPayoutAccount = [...(calls.confirmPayoutAccount ?? []), []];
+    },
+    recordSettlementForPayment: async (input: unknown) => {
+      calls.recordSettlementForPayment = [
+        ...(calls.recordSettlementForPayment ?? []),
+        [input],
+      ];
+    },
+    getPaymentById: async (paymentId: string) =>
+      paymentId === payment.id ? payment : null,
     getProfile: async (userId) => ({
       id: userId,
       fullName: "Test Customer",
@@ -726,11 +784,71 @@ export function createTestContext(options?: {
     recordProviderEvent: async (input) => {
       const event = input as { providerEventId: string };
       if (events.has(event.providerEventId)) {
-        return { id: "event-existing", duplicate: true };
+        const processed = processedEvents.has(event.providerEventId);
+        return {
+          id: "event-existing",
+          duplicate: true,
+          processedAt: processed ? nowIso : null,
+          processingError: processed ? null : "previous attempt failed",
+        };
       }
       events.add(event.providerEventId);
       return { id: "event-new", duplicate: false };
     },
+    adminCreateRefund: async (input: {
+      paymentId: string;
+      ownerId: string;
+      amountMinor: number;
+      currency: string;
+      reason: string | null;
+      providerRefundId?: string | null;
+      status?: string;
+    }) => {
+      refundSequence += 1;
+      const refund = {
+        id: `refund-test-${refundSequence}`,
+        paymentId: input.paymentId,
+        ownerId: input.ownerId,
+        amountMinor: input.amountMinor,
+        currency: input.currency,
+        status: input.status ?? "pending",
+        reason: input.reason,
+        providerRefundId: input.providerRefundId ?? null,
+        createdAt: nowIso,
+      };
+      fakeRefunds.push(refund);
+      calls.adminCreateRefund = [...(calls.adminCreateRefund ?? []), [input]];
+      return refund.id;
+    },
+    adminListRefunds: async (options: { limit: number; offset: number }) => ({
+      items: [...fakeRefunds]
+        .reverse()
+        .slice(options.offset, options.offset + options.limit),
+      total: fakeRefunds.length,
+    }),
+    adminUpdateRefund: async (
+      id: string,
+      patch: { providerRefundId?: string | null; status?: string },
+    ) => {
+      calls.adminUpdateRefund = [...(calls.adminUpdateRefund ?? []), [id, patch]];
+      const refund = fakeRefunds.find((entry) => entry.id === id);
+      if (refund) {
+        if (patch.status !== undefined) refund.status = patch.status;
+        if (patch.providerRefundId !== undefined) {
+          refund.providerRefundId = patch.providerRefundId;
+        }
+      }
+    },
+    sumRefundsForPayment: async (
+      paymentId: string,
+      statuses: string[] = ["pending", "succeeded"],
+    ) =>
+      fakeRefunds
+        .filter(
+          (entry) =>
+            entry.paymentId === paymentId && statuses.includes(entry.status),
+        )
+        .reduce((sum, entry) => sum + entry.amountMinor, 0),
     getPaymentByReference: async (reference) =>
       reference === payment.reference ? payment : null,
     getPaymentByProviderReference: async (provider, providerPaymentId) =>
@@ -749,11 +867,18 @@ export function createTestContext(options?: {
     createCommission: async (input) => {
       calls.createCommission = [...(calls.createCommission ?? []), [input]];
     },
-    finishProviderEvent: async (input) => {
+    finishProviderEvent: async (id: string, status?: string) => {
       calls.finishProviderEvent = [
         ...(calls.finishProviderEvent ?? []),
-        [input],
+        [id, status],
       ];
+      // Mirror the real store: only a "processed" finish counts as done;
+      // a "failed" finish leaves the event retryable.
+      if (status === "processed") {
+        // Fake event ids are synthetic ("event-new"/"event-existing");
+        // mark every recorded event processed for simplicity.
+        for (const eventId of events) processedEvents.add(eventId);
+      }
     },
     audit: async (input) => {
       calls.audit = [...(calls.audit ?? []), [input]];
@@ -798,6 +923,14 @@ export function createTestContext(options?: {
       };
     },
     async verifyPayment() {
+      if (verifyPaymentFailuresRemaining > 0) {
+        verifyPaymentFailuresRemaining -= 1;
+        throw new ApiError(
+          502,
+          "payment_provider_error",
+          "The payment provider could not be reached. No payment was confirmed.",
+        );
+      }
       return verifiedPayment;
     },
     async verifyWebhook(_rawBody, headers) {
@@ -811,10 +944,44 @@ export function createTestContext(options?: {
       }
       return webhookEvent;
     },
-    async refund() {
+    async refund(request: { amountMinor: number }) {
+      calls.refund = [...(calls.refund ?? []), [request]];
       return { providerRefundId: "re_test_123", status: "succeeded" };
     },
+    async getRefundStatus(providerRefundId: string) {
+      calls.getRefundStatus = [...(calls.getRefundStatus ?? []), [providerRefundId]];
+      return {
+        providerRefundId,
+        status: options?.refundStatus ?? "succeeded",
+      };
+    },
+    async resolveBankAccount(
+      _ownerId: string,
+      bankName: string,
+      accountNumber: string,
+    ) {
+      calls.resolveBankAccount = [
+        ...(calls.resolveBankAccount ?? []),
+        [_ownerId, bankName, accountNumber],
+      ];
+      return { success: true, verifiedAccountName: "Test Merchant" };
+    },
+    async createPaystackSubaccount(
+      ownerId: string,
+      bankName: string,
+      accountName: string,
+      accountNumber: string,
+      percentageCharge?: number,
+    ) {
+      calls.createPaystackSubaccount = [
+        ...(calls.createPaystackSubaccount ?? []),
+        [ownerId, bankName, accountName, accountNumber, percentageCharge],
+      ];
+      return { success: true, subaccountCode: "ACCT_test_1" };
+    },
   };
+
+  let verifyPaymentFailuresRemaining = options?.verifyPaymentFailures ?? 0;
 
   class TestEmailProvider implements EmailProvider {
     readonly name: "none" | "resend";

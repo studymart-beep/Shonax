@@ -60,7 +60,10 @@ const envSchema = z.object({
     .int()
     .min(0)
     .max(10_000)
-    .default(0),
+    // SHONAX's single commission model is 1% (100 bps). The database
+    // `platform_settings` row is the runtime source of truth; this env
+    // value is the fallback when that row is missing/unreadable.
+    .default(100),
   DEFAULT_CURRENCY: z
     .string()
     .trim()

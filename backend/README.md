@@ -85,6 +85,9 @@ Apply these in order to the Supabase project:
 3. `supabase/migrations/20261212000100_create_payment_platform.sql`
 4. `supabase/migrations/20261212000200_paystack_fx_and_links.sql`
 5. `supabase/migrations/20261212000300_checkout_form_builder_uploads.sql` (advanced checkout form builder, immutable submissions, private `checkout-uploads` storage bucket)
+6. `supabase/migrations/20261213000000_settings_notifications_and_payout_accounts.sql` (account settings, notifications, payout accounts)
+7. `supabase/migrations/20261214000000_notifications_mfa_preferences.sql` (notification deliveries, MFA recovery codes, appearance/regional preference columns)
+8. `supabase/migrations/20261215000000_platform_commission_1pct.sql` (aligns the stored commission setting to the 1% model)
 
 Using Supabase CLI:
 
@@ -171,7 +174,7 @@ Set these environment variables in Render (never commit them):
 | `PAYSTACK_MODE` | Paystack | `test` (default) or `live`; must match the key prefix |
 | `PAYSTACK_SECRET_KEY` | Paystack | Server-only; required for checkout |
 | `PAYSTACK_WEBHOOK_SECRET` | Paystack | `whsec_...` signing secret |
-| `PAYSTACK_CALLBACK_URL` | Paystack | Absolute buyer return URL |
+| `PAYSTACK_CALLBACK_URL` | Paystack | Absolute buyer return URL: the deployed frontend result page, e.g. `https://<frontend-host>/pay/result`. Paystack redirects there with `?reference=…`; checkout is reported unavailable while this is unset. |
 | `PAYSTACK_CANCEL_URL` | Paystack | Optional cancel URL |
 | `PAYSTACK_ENABLED_CURRENCIES` | Paystack | Comma-separated currencies approved on the merchant account, e.g. `NGN` |
 | `FX_PROVIDER` | No | Only `open-er-api` |
@@ -180,7 +183,7 @@ Set these environment variables in Render (never commit them):
 | `FX_CACHE_TTL_MINUTES` | No | Default `60` |
 | `FX_QUOTE_TTL_SECONDS` | No | Default `900` |
 | `FX_MARKUP_BPS` | No | Default `0` (no conversion margin) |
-| `PLATFORM_COMMISSION_RATE_BPS` | No | Basis points, default `0` |
+| `PLATFORM_COMMISSION_RATE_BPS` | No | Basis points, default `100` (1%). The database `platform_settings` row is the runtime source of truth; this env value is only a fallback when that row is missing/unreadable. |
 | `DEFAULT_CURRENCY` | No | Default `USD` |
 | `DEFAULT_TIMEZONE` | No | Default `UTC` |
 | `TRUST_PROXY` | No | Default `1` for Render |

@@ -315,6 +315,12 @@ export type PublicPaymentLink = {
   businessName: string;
   checkoutAvailable: boolean;
   providerConfigured: boolean;
+  /**
+   * Whether the merchant can actually receive this payment (for Paystack:
+   * a payout account with a subaccount is connected). False means checkout
+   * would fail closed at initialization, so the form must not be offered.
+   */
+  payoutReady: boolean;
 };
 
 export type CheckoutUploadAuthorization = {

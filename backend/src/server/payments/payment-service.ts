@@ -256,6 +256,15 @@ export class PaymentService {
       );
     }
 
+    // The callback/return URL is required to initialize a payment. Check
+    // it before creating any payment/submission records or consuming the
+    // FX quote, so a misconfigured deployment fails cleanly.
+    if (!this.config.payments.successUrl) {
+      throw ApiError.providerUnconfigured(
+        "Payments are temporarily unavailable. Please try again later.",
+      );
+    }
+
     // Paystack splits go to the merchant's subaccount. Resolve it before any
     // record is created so a merchant without a connected payout account
     // fails closed instead of silently routing 100% to the platform account.
@@ -460,12 +469,6 @@ export class PaymentService {
       return this.checkoutResult(payment, quote, null, submission.id);
     }
 
-    if (!this.config.payments.successUrl) {
-      throw ApiError.providerUnconfigured(
-        "Payments are temporarily unavailable. Please try again later.",
-      );
-    }
-
     try {
       const initialized = await this.provider.initializePayment({
         reference: payment.reference,
@@ -537,7 +540,8 @@ export class PaymentService {
       signatureVerified: true,
     });
 
-    if (recorded.duplicate) {
+    if (recorded.duplicate && recorded.processedAt) {
+      // Fully processed before: safe to acknowledge without reprocessing.
       return {
         received: true,
         duplicate: true,
@@ -545,6 +549,14 @@ export class PaymentService {
         paymentStatus: null,
       };
     }
+
+    // Duplicate with no processed_at means a previous attempt failed (or
+    // died mid-processing). Reprocess it under the existing event record
+    // so a transient provider/DB failure cannot permanently drop a
+    // legitimate payment event. Downstream effects are idempotent:
+    // commission upserts ignore duplicates, settlement recording is
+    // keyed by payment, and successful payments are never downgraded.
+    const recordId = recorded.id;
 
     try {
       const payment = event.paymentReference
@@ -558,7 +570,7 @@ export class PaymentService {
 
       if (!payment) {
         await this.store.finishProviderEvent(
-          recorded.id,
+          recordId,
           "failed",
           "No matching SHONAX payment was found.",
         );
@@ -575,7 +587,7 @@ export class PaymentService {
 
       if (!providerPaymentId) {
         await this.store.finishProviderEvent(
-          recorded.id,
+          recordId,
           "failed",
           "The webhook did not include a provider payment reference.",
         );
@@ -617,7 +629,7 @@ export class PaymentService {
           paymentMethod: verified.paymentMethod ?? null,
         });
         await this.store.finishProviderEvent(
-          recorded.id,
+          recordId,
           "failed",
           "Verified amount, currency or reference did not match.",
         );
@@ -634,7 +646,7 @@ export class PaymentService {
       // out-of-order or late non-success webhook.
       if (payment.status === "successful" && verified.status !== "successful") {
         await this.store.finishProviderEvent(
-          recorded.id,
+          recordId,
           "processed",
           "Payment was already verified as successful.",
         );
@@ -655,24 +667,10 @@ export class PaymentService {
       });
 
       if (verified.status === "successful" && payment.status !== "successful") {
-        let rateBps = this.config.commissionRateBps;
-        try {
-          const settings = await this.store.adminGetPlatformSettings();
-          rateBps = settings.commissionRateBps;
-        } catch {
-          // Use the configured default when platform settings are unavailable.
-        }
-
-        await this.store.createCommission({
-          paymentId: payment.id,
-          ownerId: payment.ownerId,
-          rateBps,
-          amountMinor: calculateCommissionMinor(payment.amountMinor, rateBps),
-          currency: payment.currency,
-        });
+        await this.accrueCommission(payment);
       }
 
-      await this.store.finishProviderEvent(recorded.id, "processed");
+      await this.store.finishProviderEvent(recordId, "processed");
 
       if (payment.status !== verified.status) {
         await this.notifyPayment(payment, verified.status);
@@ -701,7 +699,7 @@ export class PaymentService {
       };
     } catch (error) {
       await this.store.finishProviderEvent(
-        recorded.id,
+        recordId,
         "failed",
         error instanceof Error ? error.message : "Webhook processing failed.",
       );
@@ -821,21 +819,45 @@ export class PaymentService {
     return this.publicStatus(updated ?? payment);
   }
 
-  private async accrueCommission(payment: StoredPayment): Promise<void> {
-    let rateBps = this.config.commissionRateBps;
+  /**
+   * Single source of truth for the commission rate: the database
+   * `platform_settings` row, falling back to the env-configured rate only
+   * when settings cannot be read. The same rate drives the commission
+   * ledger, the merchant settlement share, and (at subaccount creation)
+   * the provider split percentage — never charged twice.
+   */
+  private async resolveCommissionRateBps(): Promise<number> {
     try {
       const settings = await this.store.adminGetPlatformSettings();
-      rateBps = settings.commissionRateBps;
+      return settings.commissionRateBps;
     } catch {
-      // Use the configured default when platform settings are unavailable.
+      return this.config.commissionRateBps;
     }
+  }
+
+  private async accrueCommission(payment: StoredPayment): Promise<void> {
+    const rateBps = await this.resolveCommissionRateBps();
+    const commissionMinor = calculateCommissionMinor(payment.amountMinor, rateBps);
 
     await this.store.createCommission({
       paymentId: payment.id,
       ownerId: payment.ownerId,
       rateBps,
-      amountMinor: calculateCommissionMinor(payment.amountMinor, rateBps),
+      amountMinor: commissionMinor,
       currency: payment.currency,
+    });
+
+    // Ledger entry for the merchant's pending settlement share (gross
+    // minus commission). Idempotent per payment; records the split that
+    // the provider executes — it does not initiate a transfer.
+    await this.store.recordSettlementForPayment({
+      paymentId: payment.id,
+      ownerId: payment.ownerId,
+      reference: payment.reference,
+      amountMinor: payment.amountMinor - commissionMinor,
+      currency: payment.currency,
+      provider: this.provider.name,
+      commissionBps: rateBps,
     });
   }
 
@@ -863,11 +885,15 @@ export class PaymentService {
       return { success: false, error: "Payment provider is not configured." };
     }
     if (this.provider.createPaystackSubaccount) {
+      // The split percentage configured on the subaccount must agree with
+      // the ledger commission rate (single source of truth above).
+      const rateBps = await this.resolveCommissionRateBps();
       return this.provider.createPaystackSubaccount(
         ownerId,
         bankName,
         accountName,
         accountNumber,
+        rateBps / 100,
       );
     }
     return { success: false, error: "Subaccount creation is not supported by this provider." };

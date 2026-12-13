@@ -132,6 +132,23 @@ export function verifyPaystackWebhookSignature(
   return verifyLegacyPaystackSignature(rawBody, legacy, input.secretKey);
 }
 
+/** Map Paystack refund statuses onto the SHONAX refunds schema values. */
+export function mapPaystackRefundStatus(status: string): string {
+  switch (status.toLowerCase()) {
+    case "success":
+    case "succeeded":
+      return "succeeded";
+    case "failed":
+    case "error":
+      return "failed";
+    case "cancelled":
+    case "canceled":
+      return "cancelled";
+    default:
+      return "pending";
+  }
+}
+
 export function mapPaystackStatus(status: string): PaymentStatus {
   switch (status.toLowerCase()) {
     case "success":
@@ -370,7 +387,19 @@ export class PaystackPaymentProvider implements PaymentProvider {
     const data = parseMetadata(body.data);
     return {
       providerRefundId: String(data.id ?? ""),
-      status: String(data.status ?? "pending"),
+      status: mapPaystackRefundStatus(String(data.status ?? "pending")),
+    };
+  }
+
+  async getRefundStatus(providerRefundId: string): Promise<ProviderRefundResult> {
+    const body = await this.request(
+      `/refund/${encodeURIComponent(providerRefundId)}`,
+    );
+
+    const data = parseMetadata(body.data);
+    return {
+      providerRefundId: String(data.id ?? providerRefundId),
+      status: mapPaystackRefundStatus(String(data.status ?? "pending")),
     };
   }
 
@@ -401,6 +430,7 @@ export class PaystackPaymentProvider implements PaymentProvider {
     bankName: string,
     accountName: string,
     accountNumber: string,
+    percentageCharge?: number,
   ): Promise<{ success: boolean; subaccountCode?: string; error?: string }> {
     try {
       const bankCode = await this.resolveBankCode(bankName);
@@ -418,9 +448,16 @@ export class PaystackPaymentProvider implements PaymentProvider {
           settlement_bank: bankCode,
           account_number: accountNumber,
           currency: "NGN",
-          // The 1% platform share is configured here, on the subaccount.
-          // Transaction initialization must never carry percentage_charge.
-          percentage_charge: 1,
+          // The platform share (SHONAX model: 1%) is configured here, on
+          // the subaccount, from the same commission rate that drives the
+          // ledger. Transaction initialization must never carry it.
+          percentage_charge:
+            typeof percentageCharge === "number" &&
+            Number.isFinite(percentageCharge) &&
+            percentageCharge >= 0 &&
+            percentageCharge <= 100
+              ? percentageCharge
+              : 1,
         }),
       });
 

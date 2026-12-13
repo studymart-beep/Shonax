@@ -77,6 +77,11 @@ export default async function PaymentResultPage({
               reference={reference}
               initial={null}
               initialError={result.message}
+              initialNotFound={
+                result.reason === "not_found" ||
+                result.code === "not_found" ||
+                result.status === 404
+              }
             />
           )}
         </section>

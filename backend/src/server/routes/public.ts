@@ -60,6 +60,7 @@ function publicLink(record: PublicPaymentLinkRecord): PublicPaymentLink {
     businessName,
     checkoutAvailable: false,
     providerConfigured: false,
+    payoutReady: false,
   };
 }
 
@@ -93,15 +94,34 @@ export function publicRouter(services: AppServices, _authenticate: RequestHandle
       services.provider.configured &&
       Boolean(services.config.payments.successUrl) &&
       services.config.payments.paystack.enabledCurrencies.length > 0;
+
+    // Reflect the actual initialization requirements: for Paystack the
+    // merchant must have a connected payout account with a subaccount,
+    // otherwise initialization fails closed. A database error here fails
+    // closed for display too (checkout itself will surface a 503), rather
+    // than advertising a checkout that cannot initialize. Other providers
+    // have no subaccount requirement.
+    let payoutReady = services.provider.name !== "paystack";
+    if (services.provider.name === "paystack") {
+      try {
+        const payoutAccount = await store.getPayoutAccount(record.ownerId);
+        payoutReady = Boolean(payoutAccount.payout?.subaccountCode?.trim());
+      } catch {
+        payoutReady = false;
+      }
+    }
+
     const checkoutAvailable =
       safe.status === "active" &&
       !isExpired(safe.expiresAt) &&
-      providerReady;
+      providerReady &&
+      payoutReady;
 
     res.setHeader("Cache-Control", "no-store");
     sendData(res, {
       ...safe,
       providerConfigured: services.provider.configured,
+      payoutReady,
       checkoutAvailable,
     });
   });

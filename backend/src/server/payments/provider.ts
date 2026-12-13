@@ -71,6 +71,8 @@ export interface PaymentProvider {
     headers: Record<string, string | string[] | undefined>,
   ): Promise<VerifiedWebhookEvent>;
   refund(request: RefundRequest): Promise<ProviderRefundResult>;
+  /** Current provider-side status for a previously created refund. */
+  getRefundStatus?(providerRefundId: string): Promise<ProviderRefundResult>;
   resolveBankAccount?(ownerId: string, bankName: string, accountNumber: string): Promise<{ success: boolean; verifiedAccountName?: string; error?: string }>;
-  createPaystackSubaccount?(ownerId: string, bankName: string, accountName: string, accountNumber: string): Promise<{ success: boolean; subaccountCode?: string; error?: string }>;
+  createPaystackSubaccount?(ownerId: string, bankName: string, accountName: string, accountNumber: string, percentageCharge?: number): Promise<{ success: boolean; subaccountCode?: string; error?: string }>;
 }

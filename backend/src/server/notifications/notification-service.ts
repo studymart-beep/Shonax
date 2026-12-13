@@ -373,7 +373,7 @@ export class NotificationService {
 
   async paymentLinkActivity(
     ownerId: string,
-    link: { id: string; code: string; title: string; status: string },
+    link: { id: string; code: string; title: string; status: string; updatedAt?: string | null },
     action: "created" | "updated" | "disabled",
   ): Promise<void> {
     const verbs: Record<typeof action, string> = {
@@ -387,7 +387,10 @@ export class NotificationService {
       category: "payment_link_activity",
       title: `Payment link ${verbs[action]} — ${link.title}`,
       body: `Your payment link “${link.title}” (${link.code}) was ${verbs[action]} from the SHONAX backend.`,
-      dedupeKey: `payment-link:${link.id}:${action}:${Date.now()}`,
+      // Deterministic per link version: retries of the same activity
+      // notification dedupe, while a genuinely later update (new
+      // updatedAt) still notifies.
+      dedupeKey: `payment-link:${link.id}:${action}:${link.updatedAt ?? link.status}`,
       metadata: {
         paymentLinkId: link.id,
         code: link.code,

@@ -22,6 +22,11 @@ import {
   secondsUntil,
 } from "../src/lib/payments/checkout";
 import { formatMinorCurrency, majorToMinor } from "../src/lib/dashboard/format";
+import {
+  mapTransaction,
+  paymentStatusLabel,
+} from "../src/lib/dashboard/payments";
+import type { Transaction } from "@shonax/backend/contracts";
 
 function currency(code: string, enabled: boolean): SupportedCurrency {
   return {
@@ -147,6 +152,39 @@ test("minor-unit formatting and parsing stay consistent", () => {
   assert.equal(majorToMinor("50.00", "USD"), 5000);
   assert.equal(majorToMinor("50.001", "USD"), null);
   assert.equal(majorToMinor("0", "USD"), null);
+});
+
+test("transaction statuses keep distinct labels instead of collapsing to failed", () => {
+  const base: Transaction = {
+    id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    reference: "ref_1",
+    customerName: "Ada",
+    description: "Payment",
+    amountMinor: 100,
+    currency: "USD",
+    createdAt: "2026-12-12T00:00:00.000Z",
+    status: "successful",
+  };
+  const cases: { api: Transaction["status"]; mapped: string; label: string }[] = [
+    { api: "successful", mapped: "successful", label: "Successful" },
+    { api: "pending", mapped: "pending", label: "Pending" },
+    { api: "processing", mapped: "pending", label: "Pending" },
+    { api: "requires_action", mapped: "pending", label: "Pending" },
+    { api: "failed", mapped: "failed", label: "Failed" },
+    { api: "refunded", mapped: "refunded", label: "Refunded" },
+    {
+      api: "partially_refunded",
+      mapped: "partially_refunded",
+      label: "Partially refunded",
+    },
+    { api: "disputed", mapped: "disputed", label: "Disputed" },
+    { api: "cancelled", mapped: "cancelled", label: "Cancelled" },
+  ];
+  for (const { api, mapped, label } of cases) {
+    const transaction = mapTransaction({ ...base, status: api });
+    assert.equal(transaction.status, mapped);
+    assert.equal(paymentStatusLabel(transaction.status), label);
+  }
 });
 
 test("long references can be shortened for display", () => {

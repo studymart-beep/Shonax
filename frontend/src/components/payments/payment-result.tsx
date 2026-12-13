@@ -10,7 +10,13 @@ import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format
 type ResultState =
   | { status: "idle"; data: PublicPaymentStatus | null }
   | { status: "checking"; data: PublicPaymentStatus | null }
-  | { status: "error"; data: PublicPaymentStatus | null; message: string };
+  | { status: "error"; data: PublicPaymentStatus | null; message: string }
+  | { status: "not_found"; data: null; message: string };
+
+const MAX_POLL_ATTEMPTS = 20;
+const POLL_INTERVAL_MS = 6_000;
+const NOT_FOUND_MESSAGE =
+  "We could not find a payment with this reference. Check the reference and try again.";
 
 const TERMINAL = new Set([
   "successful",
@@ -29,16 +35,26 @@ export function PaymentResult({
   reference,
   initial,
   initialError,
+  initialNotFound = false,
 }: {
   reference: string;
   initial: PublicPaymentStatus | null;
   initialError?: string;
+  initialNotFound?: boolean;
 }) {
-  const [state, setState] = useState<ResultState>(
-    initialError
+  const [state, setState] = useState<ResultState>(() => {
+    if (initialNotFound) {
+      return {
+        status: "not_found",
+        data: null,
+        message: initialError ?? NOT_FOUND_MESSAGE,
+      };
+    }
+    return initialError
       ? { status: "error", data: initial, message: initialError }
-      : { status: "idle", data: initial },
-  );
+      : { status: "idle", data: initial };
+  });
+  const [pollEpoch, setPollEpoch] = useState(0);
   const attempts = useRef(0);
 
   const verify = useCallback(async () => {
@@ -49,6 +65,14 @@ export function PaymentResult({
     );
 
     if (!result.ok) {
+      if (result.code === "not_found" || result.status === 404) {
+        setState({
+          status: "not_found",
+          data: null,
+          message: result.message || NOT_FOUND_MESSAGE,
+        });
+        return;
+      }
       setState((current) => ({
         status: "error",
         data: current.data,
@@ -60,24 +84,27 @@ export function PaymentResult({
     setState({ status: "idle", data: result.data });
   }, [reference]);
 
+  const isNotFound = state.status === "not_found";
+  const currentStatus = state.data?.status;
+
   useEffect(() => {
-    const currentStatus = state.data?.status;
-    if (!currentStatus || TERMINAL.has(currentStatus)) return;
+    if (isNotFound) return;
+    if (currentStatus && TERMINAL.has(currentStatus)) return;
 
     const timer = window.setInterval(() => {
       attempts.current += 1;
-      if (attempts.current > 20) {
+      if (attempts.current > MAX_POLL_ATTEMPTS) {
         window.clearInterval(timer);
         return;
       }
       void verify();
-    }, 6_000);
+    }, POLL_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [state.data?.status, verify]);
+  }, [currentStatus, isNotFound, pollEpoch, verify]);
 
   const data = state.data;
-  const status = data?.status ?? "pending";
+  const status = data?.status;
   const checking = state.status === "checking";
 
   return (
@@ -92,6 +119,22 @@ export function PaymentResult({
           This payment was not confirmed. No successful charge was
           recorded by SHONAX. You can return to the payment link and try again.
         </Notice>
+      ) : isNotFound ? (
+        <Notice tone="warning" title="Payment not found">
+          We could not find a payment with this reference, so this payment
+          cannot be checked. Check the reference from your checkout and try
+          again.
+        </Notice>
+      ) : !data ? (
+        <Notice tone="warning" title="Payment could not be checked">
+          We could not check this payment yet. This page keeps trying
+          automatically for a while; you can also check again manually.
+        </Notice>
+      ) : status && TERMINAL.has(status) ? (
+        <Notice tone="info" title={`Payment ${statusLabel(status)}`}>
+          This payment has reached a final status of {statusLabel(status)}.
+          SHONAX shows this status only after server-side verification.
+        </Notice>
       ) : (
         <Notice tone="info" title="Waiting for confirmation">
           SHONAX only marks a payment successful once it has been
@@ -99,7 +142,7 @@ export function PaymentResult({
         </Notice>
       )}
 
-      {state.status === "error" ? (
+      {state.status === "error" || state.status === "not_found" ? (
         <p className="rounded-xl border border-accent/30 bg-accent/[0.06] px-4 py-3 text-sm text-ink/70">
           {state.message}
         </p>
@@ -120,7 +163,11 @@ export function PaymentResult({
                     : "muted"
               }
             >
-              {statusLabel(status)}
+              {status
+                ? statusLabel(status)
+                : isNotFound
+                  ? "Not found"
+                  : "Could not be checked"}
             </Badge>
           </dd>
         </div>
@@ -179,7 +226,11 @@ export function PaymentResult({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => void verify()}
+          onClick={() => {
+            attempts.current = 0;
+            setPollEpoch((current) => current + 1);
+            void verify();
+          }}
           disabled={checking}
           className={buttonClasses("primary", "sm")}
         >
