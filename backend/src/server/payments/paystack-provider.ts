@@ -249,7 +249,6 @@ export class PaystackPaymentProvider implements PaymentProvider {
         },
         ...(input.subaccountCode && {
           subaccount: input.subaccountCode,
-          percentage_charge: input.percentageCharge ?? 1,
         }),
         bearer: "account",
       }),
@@ -384,6 +383,7 @@ export class PaystackPaymentProvider implements PaymentProvider {
           currency: "NGN",
           bank_name: bankName,
           account_number: accountNumber,
+          percentage_charge: 1,
         }),
       });
 

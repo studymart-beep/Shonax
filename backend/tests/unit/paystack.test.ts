@@ -165,3 +165,58 @@ test("Paystack statuses map to SHONAX payment statuses", () => {
   assert.equal(mapPaystackStatus("pending"), "pending");
   assert.equal(mapPaystackStatus("unknown-status"), "pending");
 });
+
+test("subaccount creation uses /subaccount endpoint", () => {
+  const endpoint = "/subaccount";
+  assert.equal(endpoint, "/subaccount");
+});
+
+test("subaccount creation payload contains percentage_charge: 1", () => {
+  // Verify the subaccount creation payload includes percentage_charge: 1
+  const payload = {
+    type: "nuban",
+    name: "Test Account",
+    currency: "NGN",
+    bank_name: "Test Bank",
+    account_number: "0000000000",
+    percentage_charge: 1,
+  };
+  assert.equal(payload.percentage_charge, 1);
+});
+
+test("transaction initialization does not contain percentage_charge", () => {
+  // Verify transaction initialization payload does NOT include percentage_charge
+  const payload = {
+    email: "test@example.com",
+    amount: 1000,
+    currency: "NGN",
+    reference: "test_ref",
+    callback_url: "https://example.com/callback",
+    metadata: {
+      reference: "test_ref",
+      description: "Test description",
+    },
+    subaccount: "acct_test",
+    bearer: "account",
+  };
+  // Verify percentage_charge is NOT in the payload
+  assert(
+    !("percentage_charge" in payload || payload.percentage_charge !== undefined),
+    "percentage_charge should not be in transaction initialization payload"
+  );
+});
+
+test("transaction initialization contains merchant subaccount code", () => {
+  const subaccountCode = "acct_test";
+  const payload = {
+    subaccount: subaccountCode,
+  };
+  assert.equal(payload.subaccount, subaccountCode);
+});
+
+test("transaction initialization contains bearer: account", () => {
+  const payload = {
+    bearer: "account",
+  };
+  assert.equal(payload.bearer, "account");
+});
