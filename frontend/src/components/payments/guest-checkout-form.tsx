@@ -103,6 +103,7 @@ export function GuestCheckoutForm({
     catalog ? (defaultChargeCurrency(catalog, baseCurrency) ?? "") : "",
   );
   const [quoteState, setQuoteState] = useState<QuoteState>({ status: "idle" });
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [fileStates, setFileStates] = useState<Record<string, FileFieldState>>({});
 
@@ -233,9 +234,94 @@ export function GuestCheckoutForm({
     void loadQuote(currency);
   }
 
+  function clearFieldError(key: string) {
+    setFieldErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }
+
+  /**
+   * Client-side required-field validation mirroring the backend checkout
+   * contract (the backend remains authoritative and re-validates).
+   * Returns errors keyed by field name/id, in display order.
+   */
+  function validateFields(form: FormData): Record<string, string> {
+    const errors: Record<string, string> = {};
+    const value = (name: string) => String(form.get(name) ?? "").trim();
+
+    if (collectName && !value("name")) {
+      errors.name = "Enter your full name.";
+    }
+    const email = value("email");
+    if (!email) {
+      errors.email = "Enter your email address.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.email = "Enter a valid email address.";
+    }
+    if (collectPhone && !value("phone")) {
+      errors.phone = "Enter your phone number.";
+    }
+
+    for (const field of customFields) {
+      if (!field.required) continue;
+      if (isFileField(field.type)) {
+        const existing = fileStates[field.id];
+        if (!existing?.file && !existing?.uploadId) {
+          errors[field.id] = `"${field.label}" requires a file upload.`;
+        }
+        continue;
+      }
+      if (field.type === "checkbox") {
+        if (form.getAll(`customField:${field.id}`).length === 0) {
+          errors[field.id] = `Select at least one option for "${field.label}".`;
+        }
+        continue;
+      }
+      if (!value(`customField:${field.id}`)) {
+        errors[field.id] = `"${field.label}" is required.`;
+      }
+    }
+
+    return errors;
+  }
+
+  function focusFirstError(errors: Record<string, string>) {
+    const order = [
+      "name",
+      "email",
+      "phone",
+      ...customFields.map((field) => field.id),
+    ];
+    for (const key of order) {
+      if (!errors[key]) continue;
+      const elementId =
+        key === "name"
+          ? "pay-name"
+          : key === "email"
+            ? "pay-email"
+            : key === "phone"
+              ? "pay-phone"
+              : `pay-custom-${key}`;
+      document.getElementById(elementId)?.focus();
+      return;
+    }
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!checkoutAvailable || state.status === "submitting") return;
+
+    const form = new FormData(event.currentTarget);
+    const errors = validateFields(form);
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      focusFirstError(errors);
+      return;
+    }
+    setFieldErrors({});
 
     if (quoteState.status !== "ready") {
       setState({
@@ -253,7 +339,6 @@ export function GuestCheckoutForm({
       return;
     }
 
-    const form = new FormData(event.currentTarget);
     if (!idempotencyKey.current) {
       idempotencyKey.current = createIdempotencyKey();
     }
@@ -373,8 +458,21 @@ export function GuestCheckoutForm({
     (item) => item.checkoutEnabled,
   );
 
+  const fieldError = (key: string) =>
+    fieldErrors[key] ? (
+      <p
+        id={`pay-${key}-error`}
+        role="alert"
+        className="mt-1.5 text-xs font-medium text-accent-strong"
+      >
+        {fieldErrors[key]}
+      </p>
+    ) : null;
+
+  const submitting = state.status === "submitting";
+
   return (
-    <form className="mt-6 space-y-5" onSubmit={handleSubmit} noValidate>
+    <form className="mt-6 space-y-7" onSubmit={handleSubmit} noValidate>
       {state.status === "error" ? (
         <div aria-live="polite">
           <Notice tone="warning" title="Checkout could not start">
@@ -383,148 +481,199 @@ export function GuestCheckoutForm({
         </div>
       ) : null}
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <TextField
-          id="pay-name"
-          name="name"
-          label={collectName ? "Full name" : "Full name (optional)"}
-          placeholder="Your full name"
-          autoComplete="name"
-          maxLength={120}
-          required={collectName}
-          disabled={state.status === "submitting"}
-        />
-        <TextField
-          id="pay-email"
-          name="email"
-          type="email"
-          label="Email address"
-          placeholder="you@example.com"
-          autoComplete="email"
-          maxLength={254}
-          required
-          disabled={state.status === "submitting"}
-        />
-      </div>
-      {collectPhone ? (
-        <TextField
-          id="pay-phone"
-          name="phone"
-          type="tel"
-          label="Phone number"
-          placeholder="Your phone number"
-          autoComplete="tel"
-          maxLength={40}
-          required
-          disabled={state.status === "submitting"}
-        />
+      <section aria-labelledby="pay-details-heading">
+        <h3 id="pay-details-heading" className="text-base font-semibold text-ink">
+          Your details
+        </h3>
+        <p className="mt-1 text-xs leading-5 text-ink/60">
+          We’ll use these details for your payment confirmation.
+        </p>
+
+        <div className="mt-4 grid gap-5 sm:grid-cols-2">
+          <div>
+            <TextField
+              id="pay-name"
+              name="name"
+              label={collectName ? "Full name" : "Full name (optional)"}
+              placeholder="Your full name"
+              autoComplete="name"
+              maxLength={120}
+              required={collectName}
+              disabled={submitting}
+              aria-invalid={Boolean(fieldErrors.name)}
+              aria-describedby={fieldErrors.name ? "pay-name-error" : undefined}
+              onChange={() => clearFieldError("name")}
+            />
+            {fieldError("name")}
+          </div>
+          <div>
+            <TextField
+              id="pay-email"
+              name="email"
+              type="email"
+              label="Email address"
+              placeholder="you@example.com"
+              autoComplete="email"
+              maxLength={254}
+              required
+              disabled={submitting}
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? "pay-email-error" : undefined}
+              onChange={() => clearFieldError("email")}
+            />
+            {fieldError("email")}
+          </div>
+        </div>
+        {collectPhone ? (
+          <div className="mt-5">
+            <TextField
+              id="pay-phone"
+              name="phone"
+              type="tel"
+              label="Phone number"
+              placeholder="Your phone number"
+              autoComplete="tel"
+              maxLength={40}
+              required
+              disabled={submitting}
+              aria-invalid={Boolean(fieldErrors.phone)}
+              aria-describedby={fieldErrors.phone ? "pay-phone-error" : undefined}
+              onChange={() => clearFieldError("phone")}
+            />
+            {fieldError("phone")}
+          </div>
+        ) : null}
+      </section>
+
+      {customFields.length > 0 ? (
+        <section aria-labelledby="pay-additional-heading">
+          <h3 id="pay-additional-heading" className="text-base font-semibold text-ink">
+            Additional information
+          </h3>
+          <div className="mt-4 space-y-5">
+            {customFields.map((field) => (
+              <GuestCustomField
+                key={field.id}
+                field={field}
+                disabled={submitting}
+                fileState={fileStates[field.id]}
+                error={fieldErrors[field.id]}
+                onClearError={() => clearFieldError(field.id)}
+                onFileChange={(file) => handleFileChange(field, file)}
+              />
+            ))}
+          </div>
+        </section>
       ) : null}
 
-      {customFields.map((field) => (
-        <GuestCustomField
-          key={field.id}
-          field={field}
-          disabled={state.status === "submitting"}
-          fileState={fileStates[field.id]}
-          onFileChange={(file) => handleFileChange(field, file)}
-        />
-      ))}
+      <section aria-labelledby="pay-amount-heading">
+        <h3 id="pay-amount-heading" className="text-base font-semibold text-ink">
+          Payment amount
+        </h3>
 
-      <div className="rounded-2xl border border-line bg-ivory/50 p-4">
-        <label htmlFor="pay-currency" className="text-sm font-medium text-ink">
-          Pay with
-        </label>
-        <select
-          id="pay-currency"
-          name="currency"
-          value={currency}
-          onChange={(event) => handleCurrencyChange(event.target.value)}
-          disabled={state.status === "submitting" || enabledCurrencies.length === 0}
-          className="mt-1.5 h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
-        >
-          {enabledCurrencies.map((item) => (
-            <option key={item.code} value={item.code}>
-              {item.code} — {item.name}
-            </option>
-          ))}
-        </select>
+        <div className="mt-4 rounded-2xl border border-line bg-ivory/50 p-4">
+          <label htmlFor="pay-currency" className="text-sm font-medium text-ink">
+            Pay with
+          </label>
+          <select
+            id="pay-currency"
+            name="currency"
+            value={currency}
+            onChange={(event) => handleCurrencyChange(event.target.value)}
+            disabled={submitting || enabledCurrencies.length === 0}
+            className="mt-1.5 h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+          >
+            {enabledCurrencies.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.code} — {item.name}
+              </option>
+            ))}
+          </select>
 
-        <div className="mt-4 rounded-xl bg-white px-4 py-3">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-ink/60">Listed price</span>
-            <span className="text-sm font-medium text-ink">
-              {formatMinorCurrency(baseAmountMinor, baseCurrency)}
-            </span>
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <span className="text-xs text-ink/60">Amount to charge</span>
-            {quoteState.status === "loading" ? (
-              <span className="text-sm font-medium text-ink/55">
-                Fetching rate…
-              </span>
-            ) : quote && !expired ? (
-              <span className="text-lg font-semibold text-brand-text">
-                {formatMinorCurrency(quote.convertedAmountMinor, quote.currency)}
-              </span>
-            ) : (
-              <span className="text-sm font-medium text-ink/55">—</span>
-            )}
-          </div>
-          {quote ? (
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-[11px] text-ink/55">
-              <span>
-                {quote.currency === quote.baseCurrency
-                  ? "No conversion — charged in the pricing currency."
-                  : formatRate(quote.rate, quote.baseCurrency, quote.currency)}
-              </span>
-              <span>
-                {expired
-                  ? "Quote expired"
-                  : `Locked for ${formatCountdown(remainingSeconds)}`}
+          <div className="mt-4 rounded-xl bg-white px-4 py-3 shadow-sm">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs text-ink/60">Listed price</span>
+              <span className="text-sm font-medium text-ink">
+                {formatMinorCurrency(baseAmountMinor, baseCurrency)}
               </span>
             </div>
+            <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-3">
+              <span className="text-sm font-medium text-ink">Amount to pay</span>
+              {quoteState.status === "loading" ? (
+                <span className="text-sm font-medium text-ink/55">
+                  Fetching rate…
+                </span>
+              ) : quote && !expired ? (
+                <span className="text-xl font-semibold text-brand-text">
+                  {formatMinorCurrency(quote.convertedAmountMinor, quote.currency)}
+                </span>
+              ) : (
+                <span className="text-sm font-medium text-ink/55">—</span>
+              )}
+            </div>
+            {quote ? (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-[11px] text-ink/55">
+                <span>
+                  {quote.currency === quote.baseCurrency
+                    ? "No conversion — charged in the pricing currency."
+                    : formatRate(quote.rate, quote.baseCurrency, quote.currency)}
+                </span>
+                <span>
+                  {expired
+                    ? "Quote expired"
+                    : `Locked for ${formatCountdown(remainingSeconds)}`}
+                </span>
+              </div>
+            ) : null}
+            {quote ? (
+              <p className="mt-1 text-[11px] text-ink/45">
+                Reference rate from {quote.source} at{" "}
+                {formatRateTimestamp(quote.sourceTimestamp)}. Daily reference
+                rates are not live market rates.
+              </p>
+            ) : null}
+          </div>
+
+          {quoteState.status === "error" ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <p className="text-xs text-accent-strong">{quoteState.message}</p>
+              <button
+                type="button"
+                onClick={refreshQuote}
+                disabled={submitting}
+                className={buttonClasses("secondary", "sm")}
+              >
+                <RefreshIcon className="h-3.5 w-3.5" />
+                Try again
+              </button>
+            </div>
           ) : null}
-          {quote ? (
-            <p className="mt-1 text-[11px] text-ink/45">
-              Reference rate from {quote.source} at{" "}
-              {formatRateTimestamp(quote.sourceTimestamp)}. Daily reference
-              rates are not live market rates.
-            </p>
+          {quote && expired ? (
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={refreshQuote}
+                className={buttonClasses("secondary", "sm")}
+              >
+                <RefreshIcon className="h-3.5 w-3.5" />
+                Refresh rate
+              </button>
+            </div>
           ) : null}
         </div>
-
-        {quoteState.status === "error" ? (
-          <p className="mt-2 text-xs text-accent-strong">{quoteState.message}</p>
-        ) : null}
-        {quote && expired ? (
-          <div className="mt-3">
-            <button
-              type="button"
-              onClick={refreshQuote}
-              className={buttonClasses("secondary", "sm")}
-            >
-              <RefreshIcon className="h-3.5 w-3.5" />
-              Refresh rate
-            </button>
-          </div>
-        ) : null}
-      </div>
+      </section>
 
       <button
         type="submit"
         disabled={
-          state.status === "submitting" ||
+          submitting ||
           !quote ||
           expired ||
           quoteState.status === "loading"
         }
         className={buttonClasses("primary", "lg", "w-full")}
       >
-        {state.status === "submitting"
-          ? "Starting secure checkout…"
-          : quote
-            ? `Pay ${formatMinorCurrency(quote.convertedAmountMinor, quote.currency)}`
-            : "Continue to secure payment"}
+        {submitting ? "Continuing to secure payment…" : "Continue to Payment"}
       </button>
 
       <p className="text-center text-xs leading-6 text-ink/60">
@@ -540,11 +689,15 @@ function GuestCustomField({
   field,
   disabled,
   fileState,
+  error,
+  onClearError,
   onFileChange,
 }: {
   field: PaymentLinkField;
   disabled: boolean;
   fileState?: FileFieldState;
+  error?: string;
+  onClearError?: () => void;
   onFileChange: (file: File | null) => void;
 }) {
   const label = field.required ? field.label : `${field.label} (optional)`;
@@ -553,6 +706,16 @@ function GuestCustomField({
   const help = field.description ? (
     <p className="mt-1 text-xs leading-5 text-ink/55">{field.description}</p>
   ) : null;
+  const errorId = `pay-custom-${field.id}-error`;
+  const errorNode = error ? (
+    <p id={errorId} role="alert" className="mt-1.5 text-xs font-medium text-accent-strong">
+      {error}
+    </p>
+  ) : null;
+  const ariaProps = {
+    "aria-invalid": Boolean(error),
+    "aria-describedby": error ? errorId : undefined,
+  };
 
   if (field.type === "textarea") {
     return (
@@ -569,8 +732,11 @@ function GuestCustomField({
           maxLength={field.maxLength ?? 4000}
           required={field.required}
           disabled={disabled}
+          onChange={onClearError}
+          {...ariaProps}
           className="mt-1.5 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60"
         />
+        {errorNode}
       </div>
     );
   }
@@ -588,6 +754,8 @@ function GuestCustomField({
           required={field.required}
           disabled={disabled}
           defaultValue=""
+          onChange={onClearError}
+          {...ariaProps}
           className={inputClass}
         >
           <option value="" disabled>
@@ -599,6 +767,7 @@ function GuestCustomField({
             </option>
           ))}
         </select>
+        {errorNode}
       </div>
     );
   }
@@ -617,12 +786,15 @@ function GuestCustomField({
                 value={option}
                 required={field.required && field.type === "radio"}
                 disabled={disabled}
+                onChange={onClearError}
+                {...ariaProps}
                 className="h-4 w-4 rounded border-line text-brand-text focus:ring-brand"
               />
               {option}
             </label>
           ))}
         </div>
+        {errorNode}
       </fieldset>
     );
   }
@@ -640,9 +812,14 @@ function GuestCustomField({
           type="file"
           accept={acceptForField(field)}
           disabled={disabled || fileState?.status === "uploading"}
-          onChange={(event) => onFileChange(event.target.files?.[0] ?? null)}
+          onChange={(event) => {
+            onClearError?.();
+            onFileChange(event.target.files?.[0] ?? null);
+          }}
+          {...ariaProps}
           className="mt-1.5 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60"
         />
+        {errorNode}
         <p className="mt-1 flex items-center gap-1.5 text-xs text-ink/55">
           <UploadIcon className="h-3.5 w-3.5" />
           {`PDF up to ${maxMb} MB.`}
@@ -680,10 +857,13 @@ function GuestCustomField({
         }
         required={field.required}
         disabled={disabled}
+        onChange={onClearError}
+        {...ariaProps}
         inputMode={field.type === "number" ? "decimal" : field.type === "tel" ? "tel" : undefined}
         autoComplete={field.type === "email" ? "email" : field.type === "tel" ? "tel" : undefined}
       />
       {help}
+      {errorNode}
     </div>
   );
 }

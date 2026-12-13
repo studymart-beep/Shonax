@@ -172,8 +172,9 @@ export default async function GuestPaymentPage({ params }: PageProps) {
           <Badge tone="neutral">Guest checkout</Badge>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="rounded-3xl border border-line bg-white p-6 sm:p-8">
+        <div className="grid items-start gap-6 lg:grid-cols-[0.95fr_1.05fr]">
+          {/* Order summary: first on mobile, sticky left column on desktop */}
+          <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-8 lg:sticky lg:top-8">
             {link.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -201,10 +202,61 @@ export default async function GuestPaymentPage({ params }: PageProps) {
               </Badge>
             </div>
 
+            <div className="mt-6 space-y-4 border-t border-line pt-5 text-sm">
+              <div className="flex items-center justify-between gap-4">
+                <span className="shrink-0 text-ink/65">Listed amount</span>
+                <span className="min-w-0 text-right text-xl font-semibold text-brand-text">
+                  {formatMinorCurrency(link.amountMinor, link.currency)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="shrink-0 text-ink/65">Pricing currency</span>
+                <span className="font-medium text-ink">{link.currency}</span>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <span className="shrink-0 text-ink/65">Reference</span>
+                <span className="min-w-0 break-all text-right font-mono text-xs text-ink">{reference}</span>
+              </div>
+            </div>
+
+            <div className="mt-6 rounded-2xl bg-ivory p-4">
+              <div className="flex items-start gap-3">
+                <LockIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-text" />
+                <div>
+                  <p className="text-sm font-medium text-ink">Secure payment</p>
+                  <p className="mt-1 text-xs leading-6 text-ink/65">
+                    You’ll review your details here first, then continue to a
+                    secure payment page to pay. Card details are entered there
+                    — SHONAX never stores your card details, and your payment
+                    is confirmed only once it has been verified.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-start gap-3 rounded-2xl bg-ivory p-4">
+              <ClockIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-text" />
+              <div>
+                <p className="text-sm font-medium text-ink">Exchange rates</p>
+                <p className="mt-1 text-xs leading-6 text-ink/65">
+                  Foreign-currency amounts use a daily reference rate from the
+                  payment backend. The rate is locked for a short window before
+                  you continue. It is not a live interbank rate.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 border-t border-line pt-5">
+              <PoweredByRoyce />
+            </div>
+          </div>
+
+          {/* Checkout form column */}
+          <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-8">
             {checkoutAvailable ? (
               <>
-                <Notice tone="info" title="Secure checkout" className="mt-6">
-                  You’ll continue to a secure payment page to complete
+                <Notice tone="info" title="Secure checkout">
+                  Complete your details below, then continue to secure
                   payment. SHONAX confirms your payment once it has been
                   verified.
                 </Notice>
@@ -219,75 +271,18 @@ export default async function GuestPaymentPage({ params }: PageProps) {
                 />
               </>
             ) : (
-              <div className="mt-6">
-                <GuestCheckoutForm
-                  linkCode={link.code}
-                  catalog={catalog}
-                  baseAmountMinor={link.amountMinor}
-                  baseCurrency={link.currency}
-                  collectName={link.collectName}
-                  collectPhone={link.collectPhone}
-                  customFields={link.customFields}
-                  checkoutAvailable={false}
-                  providerMessage={unavailableMessage(link, catalog)}
-                />
-              </div>
+              <GuestCheckoutForm
+                linkCode={link.code}
+                catalog={catalog}
+                baseAmountMinor={link.amountMinor}
+                baseCurrency={link.currency}
+                collectName={link.collectName}
+                collectPhone={link.collectPhone}
+                customFields={link.customFields}
+                checkoutAvailable={false}
+                providerMessage={unavailableMessage(link, catalog)}
+              />
             )}
-          </div>
-
-          <div className="space-y-6">
-            <div className="rounded-3xl border border-line bg-white p-6 sm:p-8">
-              <h3 className="text-base font-semibold text-ink">Payment summary</h3>
-              <div className="mt-5 space-y-4 border-t border-line pt-5 text-sm">
-                <div className="flex items-center justify-between gap-4">
-                  <span className="shrink-0 text-ink/65">Payment for</span>
-                  <span className="min-w-0 break-words text-right font-medium text-ink">{link.title}</span>
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <span className="shrink-0 text-ink/65">Listed amount</span>
-                  <span className="min-w-0 text-right text-lg font-semibold text-brand-text">
-                    {formatMinorCurrency(link.amountMinor, link.currency)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <span className="shrink-0 text-ink/65">Pricing currency</span>
-                  <span className="font-medium text-ink">{link.currency}</span>
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                  <span className="shrink-0 text-ink/65">Reference</span>
-                  <span className="min-w-0 break-all text-right font-mono text-xs text-ink">{reference}</span>
-                </div>
-              </div>
-              <div className="mt-6 rounded-2xl bg-ivory p-4">
-                <div className="flex items-start gap-3">
-                  <LockIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-text" />
-                  <div>
-                    <p className="text-sm font-medium text-ink">Secure payment information</p>
-                    <p className="mt-1 text-xs leading-6 text-ink/65">
-                      Card details are entered on the secure payment page.
-                      SHONAX never stores your card details.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-line bg-white p-6">
-              <div className="flex items-start gap-3">
-                <ClockIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-text" />
-                <div>
-                  <p className="text-sm font-semibold text-ink">Exchange rates</p>
-                  <p className="mt-1 text-xs leading-6 text-ink/65">
-                    Foreign-currency amounts use a daily reference rate from the
-                    payment backend. The rate is locked for a short window before
-                    you continue. It is not a live interbank rate.
-                  </p>
-                </div>
-              </div>
-              <div className="mt-5 border-t border-line pt-5">
-                <PoweredByRoyce />
-              </div>
-            </div>
           </div>
         </div>
       </div>
