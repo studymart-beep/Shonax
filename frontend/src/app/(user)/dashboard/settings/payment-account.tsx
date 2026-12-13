@@ -1,127 +1,222 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useActionState } from "react";
+import type { PayoutAccountResponse } from "@shonax/backend/contracts";
+import { savePayoutAccountAction } from "@/app/actions/settings";
+import { buttonClasses } from "@/components/ui/button";
 import { Badge, Notice } from "@/components/ui/feedback";
-import { WalletIcon, CheckIcon, XIcon } from "@/components/ui/icons";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { TextField } from "@/components/ui/form-field";
+import { CheckIcon, WalletIcon } from "@/components/ui/icons";
+import { formatDashboardDate } from "@/lib/dashboard/format";
+import {
+  initialSettingsActionState,
+  maskAccountNumber,
+} from "@/lib/dashboard/settings";
 
-export function PaymentAccountPage() {
-  const [payout, setPayout] = useState<{
-    hasAccount: boolean | null;
-    payout: { bankName: string; verifiedAccountName: string | null; subaccountCode: string | null } | null;
-  }>({ hasAccount: null, payout: null });
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
 
-  useEffect(() => {
-    async function loadPayoutAccount() {
-      try {
-        const res = await fetch("/api/v1/account/payout-account", {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-          },
-        });
-        const data = await res.json();
-        setPayout(data);
-      } catch (err) {
-        console.error("Failed to load payout account:", err);
-      }
-    }
-    loadPayoutAccount();
-  }, []);
+  return <p className="mt-1.5 text-xs text-accent-strong">{message}</p>;
+}
+
+export function PaymentAccountPage({
+  payout,
+  loadError,
+}: {
+  payout: PayoutAccountResponse | null;
+  loadError: string | null;
+}) {
+  const [state, formAction, pending] = useActionState(
+    savePayoutAccountAction,
+    initialSettingsActionState,
+  );
+
+  const account = payout?.hasAccount ? payout.payout : null;
 
   return (
     <div className="space-y-5">
-      <h2 className="text-base font-semibold text-ink">Payment Account</h2>
-      <p className="mt-1 text-xs leading-5 text-ink/60">
-        SHONAX commission: 1% per successful transaction. Merchant share: 99% before
-        payment-provider processing fees. Actual settlement follows Paystack's
-        applicable settlement process.
-      </p>
+      <div>
+        <h2 className="text-base font-semibold text-ink">Payment Account</h2>
+        <p className="mt-1 text-xs leading-5 text-ink/60">
+          Connect your bank account to receive payouts from payment links.
+          SHONAX commission is 1% per successful transaction; the merchant share
+          is 99% before payment-provider processing fees. Actual settlement
+          follows Paystack&apos;s applicable settlement process.
+        </p>
+      </div>
 
-      {payout.hasAccount !== null ? (
-        <Card className="p-5 sm:p-6">
-          <dl className="space-y-3 text-sm">
-            <div className="flex items-start justify-between gap-4">
-              <dt className="text-ink/55">Bank</dt>
-              <dd className="font-medium text-ink">{payout.payout?.bankName || "—"}</dd>
+      {loadError ? (
+        <Notice tone="warning" title="Payout account unavailable">
+          <p>{loadError}</p>
+        </Notice>
+      ) : null}
+
+      {!loadError && payout && !account ? (
+        <Notice tone="warning" title="No payout account">
+          <p>
+            No payout account is connected yet. Add your bank account below to
+            verify it with Paystack and create your merchant subaccount.
+          </p>
+        </Notice>
+      ) : null}
+
+      {account ? (
+        <div className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                <WalletIcon className="h-5 w-5" />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-ink">
+                  Connected payout account
+                </h3>
+                <p className="mt-0.5 text-xs text-ink/55">
+                  Verified through Paystack account resolution
+                </p>
+              </div>
             </div>
-            <div className="flex items-start justify-between gap-4">
-              <dt className="text-ink/55">Account number</dt>
-              <dd className="font-mono text-ink/60">
-                {payout.payout?.accountNumber || "—"}
+            <Badge tone={account.subaccountCode ? "neutral" : "accent"}>
+              {account.subaccountCode ? "Connected" : "Verification pending"}
+            </Badge>
+          </div>
+
+          <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
+            <div className="rounded-xl bg-ivory/70 p-3">
+              <dt className="text-xs font-medium text-ink/55">Bank</dt>
+              <dd className="mt-1 font-medium text-ink">
+                {account.bankName || "—"}
               </dd>
             </div>
-            <div className="flex items-start justify-between gap-4">
-              <dt className="text-ink/55">Verified account name</dt>
-              <dd className="font-medium text-ink">
-                {payout.payout?.verifiedAccountName || "—"}
+            <div className="rounded-xl bg-ivory/70 p-3">
+              <dt className="text-xs font-medium text-ink/55">
+                Account number
+              </dt>
+              <dd className="mt-1 font-mono text-ink">
+                {maskAccountNumber(account.accountNumber)}
               </dd>
             </div>
-            <div className="flex items-start justify-between gap-4">
-              <dt className="text-ink/55">Payout connection status</dt>
-              <dd className={payout.payout?.subaccountCode ? "font-medium text-brand" : "text-ink/60"}>
-                {payout.payout?.subaccountCode ? (
-                  <Badge tone="neutral">Connected</Badge>
+            <div className="rounded-xl bg-ivory/70 p-3">
+              <dt className="text-xs font-medium text-ink/55">
+                Verified account name
+              </dt>
+              <dd className="mt-1 font-medium text-ink">
+                {account.verifiedAccountName || "—"}
+              </dd>
+            </div>
+            <div className="rounded-xl bg-ivory/70 p-3">
+              <dt className="text-xs font-medium text-ink/55">
+                Paystack subaccount
+              </dt>
+              <dd className="mt-1 flex items-center gap-2 font-medium text-ink">
+                {account.subaccountCode ? (
+                  <>
+                    <CheckIcon className="h-4 w-4 text-brand" />
+                    <span className="font-mono text-xs">
+                      {account.subaccountCode}
+                    </span>
+                  </>
                 ) : (
-                  <span className="text-accent">Not connected</span>
+                  <span className="text-accent-strong">Not created</span>
                 )}
               </dd>
             </div>
           </dl>
 
-          {payout.payout?.subaccountCode ? (
-            <p className="mt-3 text-xs text-ink/60">
-              Your Paystack subaccount is active. 1% platform commission applies per
-              successful transaction; merchant receives 99% before provider fees.
-            </p>
-          ) : (
-            <p className="mt-3 text-xs text-ink/60">
-              Connect your bank account to receive payouts. A Paystack subaccount will be
-              created and linked to your merchant profile.
-            </p>
-          )}
-        </Card>
-      ) : (
-        <Notice tone="warning">
-          <p>No payout account found. Add your bank account to start receiving payouts.</p>
-        </Notice>
-      )}
-
-      <Card className="p-5 sm:p-6">
-        <h3 className="text-base font-semibold text-ink mb-4">Add Bank Account</h3>
-        <div className="space-y-4">
-          <div>
-            <Label htmlId="bank-name" className="block text-sm font-medium text-ink">
-              Bank name
-            </Label>
-            <Input
-              id="bank-name"
-              name="bank_name"
-              placeholder="e.g. First City Bank"
-              required
-              className="w-full"
-            />
-          </div>
-          <div>
-            <Label htmlId="account-number" className="block text-sm font-medium text-ink">
-              Account number
-            </Label>
-            <Input
-              id="account-number"
-              name="account_number"
-              placeholder="e.g. 1234567890"
-              type="tel"
-              required
-              className="w-full"
-            />
-          </div>
-          <Button type="button" className="w-full">
-            Add Bank Account
-          </Button>
+          <p className="mt-4 text-[11px] leading-5 text-ink/55">
+            Only a masked account number is stored and displayed. The raw number
+            is used once for provider onboarding and is never returned by the
+            API.
+            {account.updatedAt
+              ? ` Last updated ${formatDashboardDate(account.updatedAt)}.`
+              : ""}
+          </p>
         </div>
-      </Card>
+      ) : null}
+
+      <div className="rounded-2xl border border-line bg-ivory/40 p-4 sm:p-5">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-brand">
+            <WalletIcon className="h-5 w-5" />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold text-ink">
+              {account ? "Update bank account" : "Add bank account"}
+            </h3>
+            <p className="mt-0.5 text-xs leading-5 text-ink/55">
+              SHONAX verifies the account name with Paystack before creating a
+              merchant subaccount for payouts.
+            </p>
+          </div>
+        </div>
+
+        {state.status !== "idle" ? (
+          <div className="mt-4" aria-live="polite">
+            <Notice
+              tone={state.status === "success" ? "info" : "warning"}
+              title={
+                state.status === "success"
+                  ? "Payout account updated"
+                  : "Could not update payout account"
+              }
+            >
+              <p>{state.message}</p>
+            </Notice>
+          </div>
+        ) : null}
+
+        <form action={formAction} className="mt-5 space-y-4" noValidate>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <TextField
+                id="payout-bank-name"
+                name="bankName"
+                label="Bank name"
+                placeholder="e.g. First City Monument Bank"
+                autoComplete="organization"
+                maxLength={200}
+                required
+                disabled={pending}
+                aria-invalid={Boolean(state.fieldErrors.bankName)}
+              />
+              <FieldError message={state.fieldErrors.bankName} />
+            </div>
+            <div>
+              <TextField
+                id="payout-account-number"
+                name="accountNumber"
+                label="Account number"
+                placeholder="e.g. 0123456789"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={30}
+                required
+                disabled={pending}
+                aria-invalid={Boolean(state.fieldErrors.accountNumber)}
+              />
+              <FieldError message={state.fieldErrors.accountNumber} />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={pending}
+              className={buttonClasses("primary", "md")}
+            >
+              {pending
+                ? "Verifying with Paystack…"
+                : account
+                  ? "Verify and update account"
+                  : "Verify and connect account"}
+            </button>
+            <p className="text-[11px] leading-5 text-ink/55">
+              Requires a configured Paystack secret key. Nothing is saved if
+              verification or subaccount creation fails.
+            </p>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

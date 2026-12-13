@@ -1,178 +1,196 @@
 "use client";
 
-import { useState } from "react";
-import { Badge, Notice } from "@/components/ui/feedback";
-import { BellIcon, CheckIcon, XIcon, InfoIcon } from "@/components/ui/icons";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { Card } from "@/components/ui/card";
+import { useActionState } from "react";
+import type { AccountSettings } from "@shonax/backend/contracts";
+import { updateNotificationsAction } from "@/app/actions/settings";
+import { buttonClasses } from "@/components/ui/button";
+import { Notice } from "@/components/ui/feedback";
+import { BellIcon, MailIcon } from "@/components/ui/icons";
+import {
+  initialSettingsActionState,
+  notificationPreferenceOptions,
+  type NotificationPreferenceKey,
+} from "@/lib/dashboard/settings";
 
-export function NotificationsPage() {
-  const [preferences, setPreferences] = useState<{
-    successfulPayments: boolean;
-    failedPayments: boolean;
-    pendingPayments: boolean;
-    accountUpdates: boolean;
-    securityAlerts: boolean;
-    inAppNotifications: boolean;
-    emailNotifications: boolean;
-  }>({
-    successfulPayments: true,
-    failedPayments: true,
-    pendingPayments: true,
-    accountUpdates: true,
-    securityAlerts: true,
-    inAppNotifications: true,
-    emailNotifications: true,
-  });
+function ToggleField({
+  name,
+  label,
+  description,
+  defaultChecked,
+  disabled = false,
+  badge,
+}: {
+  name: string;
+  label: string;
+  description: string;
+  defaultChecked: boolean;
+  disabled?: boolean;
+  badge?: string;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-4 rounded-2xl border border-line bg-white p-4 transition-colors hover:border-brand/20">
+      <span className="min-w-0">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-ink">{label}</span>
+          {badge ? (
+            <span className="rounded-full bg-ivory px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink/55">
+              {badge}
+            </span>
+          ) : null}
+        </span>
+        <span className="mt-1 block text-xs leading-5 text-ink/60">
+          {description}
+        </span>
+      </span>
+      <span className="relative mt-0.5 inline-flex shrink-0">
+        <input
+          type="checkbox"
+          name={name}
+          defaultChecked={defaultChecked}
+          disabled={disabled}
+          className="peer sr-only"
+        />
+        <span
+          aria-hidden="true"
+          className="relative h-6 w-11 rounded-full bg-line transition-colors peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-2 peer-disabled:opacity-45 peer-checked:after:translate-x-5 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform"
+        />
+      </span>
+    </label>
+  );
+}
+
+export function NotificationsPage({
+  settings,
+  loadError,
+}: {
+  settings: AccountSettings | null;
+  loadError: string | null;
+}) {
+  const [state, formAction, pending] = useActionState(
+    updateNotificationsAction,
+    initialSettingsActionState,
+  );
+
+  const preferences = settings?.notificationPreferences;
 
   return (
     <div className="space-y-5">
-      <h2 className="text-base font-semibold text-ink">Notifications</h2>
+      <div>
+        <h2 className="text-base font-semibold text-ink">Notifications</h2>
+        <p className="mt-1 text-xs leading-5 text-ink/60">
+          Choose which account events you want to be notified about and which
+          channels are preferred.
+        </p>
+      </div>
 
-      <Card className="p-5 sm:p-6">
-        <h3 className="text-base font-semibold text-ink mb-4">Notification Preferences</h3>
+      <Notice tone="info" title="Preference management, not delivery">
+        <p>
+          SHONAX stores these notification preferences, but email and in-app
+          delivery are not implemented in this deployment yet. Turning a
+          preference on does not send a notification today; it records what
+          should be delivered once the delivery service exists.
+        </p>
+      </Notice>
 
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-center gap-4">
-            <BellIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Successful payment notifications</span>
+      {loadError ? (
+        <Notice tone="warning" title="Notification preferences unavailable">
+          <p>{loadError}</p>
+        </Notice>
+      ) : null}
+
+      {settings ? (
+        <form action={formAction} className="space-y-5">
+          {state.status !== "idle" ? (
+            <div aria-live="polite">
+              <Notice
+                tone={state.status === "success" ? "info" : "warning"}
+                title={
+                  state.status === "success"
+                    ? "Notification preferences saved"
+                    : "Could not save notification preferences"
+                }
+              >
+                <p>{state.message}</p>
+              </Notice>
+            </div>
+          ) : null}
+
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <BellIcon className="h-4 w-4 text-brand" />
+              <h3 className="text-sm font-semibold text-ink">
+                Notification events
+              </h3>
+            </div>
+
+            <ToggleField
+              name="notificationsEnabled"
+              label="Account notifications"
+              description="Master preference for account event notifications. Individual event choices are still stored when this is off."
+              defaultChecked={settings.notificationsEnabled}
+              disabled={pending}
+            />
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              {notificationPreferenceOptions.map((option) => (
+                <ToggleField
+                  key={option.key}
+                  name={option.key}
+                  label={option.label}
+                  description={option.description}
+                  defaultChecked={
+                    preferences?.[option.key as NotificationPreferenceKey] ??
+                    true
+                  }
+                  disabled={pending}
+                />
+              ))}
             </div>
           </div>
-          <div className="mt-1 flex items-center gap-2">
-            <Switch
-              checked={preferences.successfulPayments}
-              onCheckedChange={(v: boolean) => setPreferences((p) => ({ ...p, successfulPayments: v }))}
-            />
-          </div>
-          <p className="text-[11px] text-ink/60">
-            Email and in-app notifications for successful payments.
-          </p>
-        </dl>
 
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-center gap-4">
-            <BellIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Failed payment notifications</span>
+          <div className="space-y-3 border-t border-line pt-5">
+            <div className="flex items-center gap-2">
+              <MailIcon className="h-4 w-4 text-brand" />
+              <h3 className="text-sm font-semibold text-ink">
+                Preferred delivery channels
+              </h3>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <ToggleField
+                name="email"
+                label="Email"
+                description="Preferred channel for the selected events, once email delivery is available."
+                defaultChecked={preferences?.email ?? true}
+                disabled={pending}
+                badge="Preference only"
+              />
+              <ToggleField
+                name="inApp"
+                label="In-app"
+                description="Preferred channel for notifications inside the dashboard, once in-app delivery is available."
+                defaultChecked={preferences?.inApp ?? true}
+                disabled={pending}
+                badge="Preference only"
+              />
             </div>
           </div>
-          <div className="mt-1 flex items-center gap-2">
-            <Switch
-              checked={preferences.failedPayments}
-              onCheckedChange={(v: boolean) => setPreferences((p) => ({ ...p, failedPayments: v }))}
-            />
-          </div>
-          <p className="text-[11px] text-ink/60">
-            Email and in-app notifications for failed payments.
-          </p>
-        </dl>
 
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-center gap-4">
-            <BellIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Pending payment updates</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+            <button
+              type="submit"
+              disabled={pending}
+              className={buttonClasses("primary", "md")}
+            >
+              {pending ? "Saving…" : "Save notification preferences"}
+            </button>
+            <p className="text-[11px] leading-5 text-ink/55">
+              Delivery is not active yet. Only the preferences themselves are
+              persisted.
+            </p>
           </div>
-          <div className="mt-1 flex items-center gap-2">
-            <Switch
-              checked={preferences.pendingPayments}
-              onCheckedChange={(v: boolean) => setPreferences((p) => ({ ...p, pendingPayments: v }))}
-            />
-          </div>
-          <p className="text-[11px] text-ink/60">
-            Notifications when payments are pending.
-          </p>
-        </dl>
-
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-center gap-4">
-            <BellIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Account updates</span>
-            </div>
-          </div>
-          <div className="mt-1 flex items-center gap-2">
-            <Switch
-              checked={preferences.accountUpdates}
-              onCheckedChange={(v: boolean) => setPreferences((p) => ({ ...p, accountUpdates: v }))}
-            />
-          </div>
-          <p className="text-[11px] text-ink/60">
-            Notifications about account changes and updates.
-          </p>
-        </dl>
-
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-center gap-4">
-            <BellIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Security alerts</span>
-            </div>
-          </div>
-          <div className="mt-1 flex items-center gap-2">
-            <Switch
-              checked={preferences.securityAlerts}
-              onCheckedChange={(v: boolean) => setPreferences((p) => ({ ...p, securityAlerts: v }))}
-            />
-          </div>
-          <p className="text-[11px] text-ink/60">
-            Security-related alerts and warnings.
-          </p>
-        </dl>
-      </Card>
-
-      <Card className="p-5 sm:p-6">
-        <h3 className="text-base font-semibold text-ink mb-4">Delivery Method</h3>
-
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-center gap-4">
-            <InfoIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">In-app notifications</span>
-            </div>
-          </div>
-          <div className="mt-1 flex items-center gap-2">
-            <Switch
-              checked={preferences.inAppNotifications}
-              onCheckedChange={(v: boolean) => setPreferences((p) => ({ ...p, inAppNotifications: v }))}
-            />
-          </div>
-          <p className="text-[11px] text-ink/60">
-            Receive notifications within the SHONAX dashboard.
-          </p>
-          <p className="text-[11px] text-ink/60 mt-1">
-            Note: In-app notification delivery infrastructure is not yet implemented.
-          </p>
-          <Notice tone="info">
-            <p>Switching this off will not disable email notifications.</p>
-          </Notice>
-        </dl>
-
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-center gap-4">
-            <InfoIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Email notifications</span>
-            </div>
-          </div>
-          <div className="mt-1 flex items-center gap-2">
-            <Switch
-              checked={preferences.emailNotifications}
-              onCheckedChange={(v: boolean) => setPreferences((p) => ({ ...p, emailNotifications: v }))}
-            />
-          </div>
-          <p className="text-[11px] text-ink/60">
-            Receive email notifications for the preferences above.
-          </p>
-          <p className="text-[11px] text-ink/60 mt-1">
-            Note: Email delivery infrastructure is not yet implemented. Switching this
-            off will only suppress emails; preferences are stored but not delivered.
-          </p>
-        </dl>
-      </Card>
+        </form>
+      ) : null}
     </div>
   );
 }

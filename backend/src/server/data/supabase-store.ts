@@ -22,6 +22,7 @@ import type {
   PaymentLinkStats,
   PaymentStatus,
   Payout,
+  PayoutAccount,
   PlatformSettings,
   ProviderEvent,
   Refund,
@@ -51,7 +52,6 @@ import type {
   ProviderEventInput,
   ProviderEventRecord,
   PublicPaymentLinkRecord,
-  PayoutAccount,
   ReportRange,
   StoredExchangeRateSnapshot,
   StoredPayment,
@@ -74,6 +74,48 @@ function number(value: unknown): number {
 
 function iso(value: unknown): string {
   return typeof value === "string" ? value : new Date(0).toISOString();
+}
+
+const DEFAULT_NOTIFICATION_PREFERENCES: AccountSettings["notificationPreferences"] = {
+  successfulPayments: true,
+  failedPayments: true,
+  pendingPayments: true,
+  accountUpdates: true,
+  securityAlerts: true,
+  email: true,
+  inApp: true,
+};
+
+const ACCOUNT_SETTINGS_COLUMNS = [
+  "payout_currency",
+  "timezone",
+  "notifications_enabled",
+  "notify_successful_payments",
+  "notify_failed_payments",
+  "notify_pending_payments",
+  "notify_account_updates",
+  "notify_security_alerts",
+  "notify_email",
+  "notify_in_app",
+  "updated_at",
+].join(", ");
+
+function notificationPreferences(
+  row: Row | null | undefined,
+): AccountSettings["notificationPreferences"] {
+  const source = row ?? {};
+  const value = (key: string) =>
+    source[key] === undefined ? true : Boolean(source[key]);
+
+  return {
+    successfulPayments: value("notify_successful_payments"),
+    failedPayments: value("notify_failed_payments"),
+    pendingPayments: value("notify_pending_payments"),
+    accountUpdates: value("notify_account_updates"),
+    securityAlerts: value("notify_security_alerts"),
+    email: value("notify_email"),
+    inApp: value("notify_in_app"),
+  };
 }
 
 function mapPaymentStatus(value: unknown): PaymentStatus {
@@ -257,7 +299,7 @@ export class SupabaseDataStore implements DataStore {
   async getAccountSettings(userId: string): Promise<AccountSettings> {
     const { data, error } = await this.client
       .from("account_settings")
-      .select("payout_currency, timezone, notifications_enabled, updated_at")
+      .select(ACCOUNT_SETTINGS_COLUMNS)
       .eq("owner_id", userId)
       .maybeSingle<Row>();
 
@@ -268,12 +310,14 @@ export class SupabaseDataStore implements DataStore {
           payoutCurrency: text(data.payout_currency),
           timezone: text(data.timezone),
           notificationsEnabled: Boolean(data.notifications_enabled),
+          notificationPreferences: notificationPreferences(data),
           updatedAt: nullableText(data.updated_at),
         }
       : {
           payoutCurrency: "USD",
           timezone: "UTC",
           notificationsEnabled: true,
+          notificationPreferences: { ...DEFAULT_NOTIFICATION_PREFERENCES },
           updatedAt: null,
         };
   }
@@ -364,10 +408,19 @@ export class SupabaseDataStore implements DataStore {
   async updateAccountSettings(
     userId: string,
     patch: Partial<
-      Pick<AccountSettings, "payoutCurrency" | "timezone" | "notificationsEnabled">
-    >,
+      Pick<
+        AccountSettings,
+        "payoutCurrency" | "timezone" | "notificationsEnabled"
+      >
+    > & {
+      notificationPreferences?: Partial<AccountSettings["notificationPreferences"]>;
+    },
   ): Promise<AccountSettings> {
     const current = await this.getAccountSettings(userId);
+    const preferences = {
+      ...current.notificationPreferences,
+      ...(patch.notificationPreferences ?? {}),
+    };
 
     const { data, error } = await this.client
       .from("account_settings")
@@ -378,11 +431,18 @@ export class SupabaseDataStore implements DataStore {
           timezone: patch.timezone ?? current.timezone,
           notifications_enabled:
             patch.notificationsEnabled ?? current.notificationsEnabled,
+          notify_successful_payments: preferences.successfulPayments,
+          notify_failed_payments: preferences.failedPayments,
+          notify_pending_payments: preferences.pendingPayments,
+          notify_account_updates: preferences.accountUpdates,
+          notify_security_alerts: preferences.securityAlerts,
+          notify_email: preferences.email,
+          notify_in_app: preferences.inApp,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "owner_id" },
       )
-      .select("payout_currency, timezone, notifications_enabled, updated_at")
+      .select(ACCOUNT_SETTINGS_COLUMNS)
       .maybeSingle<Row>();
 
     if (error) this.fail("updateAccountSettings", error);
@@ -394,6 +454,9 @@ export class SupabaseDataStore implements DataStore {
         data?.notifications_enabled === undefined
           ? current.notificationsEnabled
           : Boolean(data.notifications_enabled),
+      notificationPreferences: data
+        ? notificationPreferences(data)
+        : current.notificationPreferences,
       updatedAt: nullableText(data?.updated_at) ?? new Date().toISOString(),
     };
   }

@@ -85,11 +85,38 @@ export type AccountProfile = {
   updatedAt: string;
 };
 
+export type NotificationPreferences = {
+  successfulPayments: boolean;
+  failedPayments: boolean;
+  pendingPayments: boolean;
+  accountUpdates: boolean;
+  securityAlerts: boolean;
+  email: boolean;
+  inApp: boolean;
+};
+
 export type AccountSettings = {
   payoutCurrency: string;
   timezone: string;
   notificationsEnabled: boolean;
+  notificationPreferences: NotificationPreferences;
   updatedAt: string | null;
+};
+
+export type PayoutAccount = {
+  id: string;
+  bankName: string;
+  /** Masked value only; raw bank account numbers are never returned. */
+  accountNumber: string;
+  verifiedAccountName: string | null;
+  subaccountCode: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export type PayoutAccountResponse = {
+  hasAccount: boolean;
+  payout: PayoutAccount | null;
 };
 
 export type PaymentLinkStatus = "active" | "disabled" | "expired";

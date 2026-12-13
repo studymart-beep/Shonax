@@ -159,6 +159,21 @@ export function createTestContext(options?: {
   });
 
   let latestSnapshot: StoredExchangeRateSnapshot | null = null;
+  let accountSettings: import("../src/contracts/index.js").AccountSettings = {
+    payoutCurrency: "USD",
+    timezone: "UTC",
+    notificationsEnabled: true,
+    notificationPreferences: {
+      successfulPayments: true,
+      failedPayments: true,
+      pendingPayments: true,
+      accountUpdates: true,
+      securityAlerts: true,
+      email: true,
+      inApp: true,
+    },
+    updatedAt: null,
+  };
   const events = new Set<string>();
   let paymentSequence = 0;
   const uploads = new Map<string, import("../src/server/data/types.js").CheckoutUploadRecord>();
@@ -169,12 +184,29 @@ export function createTestContext(options?: {
 
   const storeMethods: Record<string, (...args: unknown[]) => Promise<unknown>> = {
     checkHealth: async () => true,
-    getAccountSettings: async () => ({
-      payoutCurrency: "USD",
-      timezone: "UTC",
-      notificationsEnabled: true,
-      updatedAt: null,
-    }),
+    getAccountSettings: async () => accountSettings,
+    updateAccountSettings: async (_userId, patch) => {
+      const update = patch as Partial<import("../src/contracts/index.js").AccountSettings> & {
+        notificationPreferences?: Partial<
+          import("../src/contracts/index.js").AccountSettings["notificationPreferences"]
+        >;
+      };
+      accountSettings = {
+        ...accountSettings,
+        ...update,
+        notificationPreferences: {
+          ...accountSettings.notificationPreferences,
+          ...(update.notificationPreferences ?? {}),
+        },
+        updatedAt: new Date().toISOString(),
+      };
+      calls.updateAccountSettings = [
+        ...(calls.updateAccountSettings ?? []),
+        [update],
+      ];
+      return accountSettings;
+    },
+    getPayoutAccount: async () => ({ hasAccount: false, payout: null }),
     listTransactions: async (ownerId) => {
       calls.listTransactions = [...(calls.listTransactions ?? []), [ownerId]];
       return { items: [], total: 0 };

@@ -1,42 +1,103 @@
 "use client";
 
-import { Badge, Notice } from "@/components/ui/feedback";
-import { ShieldCheckIcon, InfoIcon } from "@/components/ui/icons";
-import { Card } from "@/components/ui/card";
+import Link from "next/link";
+import { ShonaxLogo } from "@/components/brand/logo";
+import { Badge } from "@/components/ui/feedback";
+import {
+  CheckIcon,
+  InfoIcon,
+  LifeBuoyIcon,
+  ShieldCheckIcon,
+  WalletIcon,
+} from "@/components/ui/icons";
+import { ROUTES } from "@/lib/routes";
 
 export function AboutPage() {
   return (
     <div className="space-y-5">
-      <h2 className="text-base font-semibold text-ink">About SHONAX</h2>
+      <div>
+        <h2 className="text-base font-semibold text-ink">About SHONAX</h2>
+        <p className="mt-1 text-xs leading-5 text-ink/60">
+          SHONAX brings payment links, collections, customers and payment
+          records into one focused workspace.
+        </p>
+      </div>
 
-      <Card className="p-5 sm:p-6">
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-start justify-between gap-4">
-            <ShieldCheckIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <dt className="text-ink/55">Official logo</dt>
-            <dd>
-              <img
-                src="/logo.svg"
-                alt="SHONAX logo"
-                className="h-12 w-auto"
-              />
-            </dd>
+      <div className="rounded-2xl border border-line bg-ivory/40 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <ShonaxLogo size="lg" />
+          <Badge tone="neutral">Version 0.1.0</Badge>
+        </div>
+        <p className="mt-4 max-w-2xl text-sm leading-7 text-ink/65">
+          Manage your payment links, collect payments online, track customers
+          and review payment records in one place. This workspace is the
+          customer-facing SHONAX dashboard.
+        </p>
+      </div>
+
+      <dl className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl border border-line bg-white p-4">
+          <dt className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <WalletIcon className="h-4 w-4 text-brand" />
+            Payments
+          </dt>
+          <dd className="mt-2 text-xs leading-6 text-ink/60">
+            Create shareable payment links, collect payments and track
+            settlements through the configured payment provider.
+          </dd>
+        </div>
+        <div className="rounded-2xl border border-line bg-white p-4">
+          <dt className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <ShieldCheckIcon className="h-4 w-4 text-brand" />
+            Account security
+          </dt>
+          <dd className="mt-2 text-xs leading-6 text-ink/60">
+            Server-side session verification, email verification and
+            owner-scoped records protect access to your workspace.
+          </dd>
+        </div>
+        <div className="rounded-2xl border border-line bg-white p-4">
+          <dt className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <CheckIcon className="h-4 w-4 text-brand" />
+            Verified records
+          </dt>
+          <dd className="mt-2 text-xs leading-6 text-ink/60">
+            Dashboard amounts and reports are based on verified payment records.
+            Empty states are shown instead of sample transactions.
+          </dd>
+        </div>
+        <div className="rounded-2xl border border-line bg-white p-4">
+          <dt className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <InfoIcon className="h-4 w-4 text-brand" />
+            Commission
+          </dt>
+          <dd className="mt-2 text-xs leading-6 text-ink/60">
+            SHONAX charges 1% per successful transaction. Merchants receive 99%
+            before payment-provider processing fees, with settlement following
+            Paystack&apos;s process.
+          </dd>
+        </div>
+      </dl>
+
+      <div className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+            <LifeBuoyIcon className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-ink">Help & support</h3>
+            <p className="mt-1 text-xs leading-6 text-ink/60">
+              Review workspace guidance and common account questions.
+            </p>
+            <Link
+              href={ROUTES.dashboardHelp}
+              className="mt-2 inline-flex text-sm font-semibold text-brand hover:text-brand-strong"
+            >
+              Visit help center
+            </Link>
           </div>
-          <div className="flex items-start justify-between gap-4">
-            <dt className="text-ink/55">SHONAX description</dt>
-            <dd className="max-w-sm text-ink">
-              SHONAX brings payment links, collections, customers and payment records
-              into one focused workspace. Manage your payment links, collect
-              payments online, track customers and view payment records all in one
-              place.
-            </dd>
-          </div>
-          <div className="flex items-start justify-between gap-4">
-            <dt className="text-ink/55">App version</dt>
-            <dd>0.1.0</dd>
-          </div>
-        </dl>
-      </Card>
+        </div>
+      </div>
     </div>
   );
 }

@@ -17,3 +17,20 @@ export async function logoutAction() {
 
   redirect(ROUTES.login);
 }
+
+/**
+ * Revoke every active session for this account, including the current one.
+ * Used only from the authenticated Security settings section.
+ */
+export async function logoutEverywhereAction() {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = await getSupabaseServerClient();
+      await supabase.auth.signOut({ scope: "global" });
+    } catch {
+      // The redirect still returns the user to a signed-out screen.
+    }
+  }
+
+  redirect(ROUTES.login);
+}

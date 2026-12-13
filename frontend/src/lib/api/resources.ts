@@ -12,6 +12,7 @@ import type {
   PaymentLinkStats,
   PaymentLinkWithStats,
   Payout,
+  PayoutAccountResponse,
   PublicPaymentLink,
   PublicPaymentStatus,
   ReportSummary,
@@ -237,6 +238,35 @@ export function getAccountProfile(): Promise<ApiResult<AccountProfile>> {
 
 export function getAccountSettings(): Promise<ApiResult<AccountSettings>> {
   return serverApiFetch("/api/v1/account/settings");
+}
+
+export type AccountSettingsUpdate = Partial<
+  Pick<AccountSettings, "payoutCurrency" | "timezone" | "notificationsEnabled">
+> & {
+  notificationPreferences?: Partial<AccountSettings["notificationPreferences"]>;
+};
+
+export function updateAccountSettings(
+  body: AccountSettingsUpdate,
+): Promise<ApiResult<AccountSettings>> {
+  return serverApiFetch("/api/v1/account/settings", {
+    method: "PATCH",
+    body,
+  });
+}
+
+export function getPayoutAccount(): Promise<ApiResult<PayoutAccountResponse>> {
+  return serverApiFetch("/api/v1/account/payout-account");
+}
+
+export function savePayoutAccount(body: {
+  bankName: string;
+  accountNumber: string;
+}): Promise<ApiResult<PayoutAccountResponse>> {
+  return serverApiFetch("/api/v1/account/payout-account", {
+    method: "POST",
+    body,
+  });
 }
 
 export function getDashboardOverview(): Promise<ApiResult<DashboardOverview>> {

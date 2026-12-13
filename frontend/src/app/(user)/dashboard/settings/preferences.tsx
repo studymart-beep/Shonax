@@ -1,199 +1,228 @@
 "use client";
 
-import { useState } from "react";
-import { Badge, Notice } from "@/components/ui/feedback";
-import { MoonSunIcon, FlagIcon, LanguageIcon, CalendarIcon, LayoutDashboardIcon } from "@/components/ui/icons";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card } from "@/components/ui/card";
+import { useActionState } from "react";
+import type {
+  AccountSettings,
+  SupportedCurrency,
+} from "@shonax/backend/contracts";
+import { updatePreferencesAction } from "@/app/actions/settings";
+import { buttonClasses } from "@/components/ui/button";
+import { Notice } from "@/components/ui/feedback";
+import { SlidersIcon } from "@/components/ui/icons";
+import { formatDashboardDate } from "@/lib/dashboard/format";
+import {
+  initialSettingsActionState,
+  timezoneOptions,
+} from "@/lib/dashboard/settings";
 
-export function PreferencesPage() {
-  const [preferences, setPreferences] = useState<{
-    currency: string;
-    appearance: "light" | "dark";
-    language: string;
-    dateFormat: string;
-    region: string;
-  }>({
-    currency: "USD",
-    appearance: "light",
-    language: "en",
-    dateFormat: "MMM D, YYYY",
-    region: "NG",
-  });
+const selectClasses =
+  "mt-2 h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink shadow-sm outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-ivory/70";
 
-  // Supported currencies from the existing public currency catalog
-  const supportedCurrencies = [
-    { code: "USD", name: "US Dollar", symbol: "$" },
-    { code: "NGN", name: "Nigerian Naira", symbol: "₦" },
-    { code: "EUR", name: "Euro", symbol: "€" },
-    { code: "GBP", name: "British Pound", symbol: "£" },
-  ];
+export function PreferencesPage({
+  settings,
+  loadError,
+  currencies,
+  catalogError,
+}: {
+  settings: AccountSettings | null;
+  loadError: string | null;
+  currencies: SupportedCurrency[];
+  catalogError: string | null;
+}) {
+  const [state, formAction, pending] = useActionState(
+    updatePreferencesAction,
+    initialSettingsActionState,
+  );
+
+  const currentCurrency = settings?.payoutCurrency ?? "USD";
+  const currencyOptions =
+    currencies.length > 0
+      ? currencies
+      : [
+          {
+            code: currentCurrency,
+            name: currentCurrency,
+            symbol: currentCurrency,
+            minorUnit: 2,
+            paystackEnabled: false,
+            paystackMinimumMinor: null,
+          },
+        ];
+  const hasCurrentCurrency = currencyOptions.some(
+    (currency) => currency.code === currentCurrency,
+  );
+  const options = hasCurrentCurrency
+    ? currencyOptions
+    : [
+        {
+          code: currentCurrency,
+          name: currentCurrency,
+          symbol: currentCurrency,
+          minorUnit: 2,
+          paystackEnabled: false,
+          paystackMinimumMinor: null,
+        },
+        ...currencyOptions,
+      ];
+
+  const currentTimezone = settings?.timezone ?? "UTC";
+  const zones = timezoneOptions.some(
+    (zone) => zone.value === currentTimezone,
+  )
+    ? timezoneOptions
+    : [{ value: currentTimezone, label: currentTimezone }, ...timezoneOptions];
 
   return (
     <div className="space-y-5">
-      <h2 className="text-base font-semibold text-ink">Preferences</h2>
+      <div>
+        <h2 className="text-base font-semibold text-ink">Preferences</h2>
+        <p className="mt-1 text-xs leading-5 text-ink/60">
+          Manage the account preferences that are persisted by the SHONAX API.
+        </p>
+      </div>
 
-      <Card className="p-5 sm:p-6">
-        <h3 className="text-base font-semibold text-ink mb-4">Appearance</h3>
+      {loadError ? (
+        <Notice tone="warning" title="Preferences unavailable">
+          <p>{loadError}</p>
+        </Notice>
+      ) : null}
 
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-start justify-between gap-4">
-            <MoonSunIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Appearance</span>
-            </div>
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setPreferences((p) => ({ ...p, appearance: "light" }))}
-              className={preferences.appearance === "light" ? "bg-brand text-white" : ""}
-            >
-              Light
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setPreferences((p) => ({ ...p, appearance: "dark" }))}
-              className={preferences.appearance === "dark" ? "bg-brand text-white" : ""}
-            >
-              Dark
-            </Button>
-          </div>
-          <p className="text-[11px] text-ink/60 mt-2">
-            Appearance changes will be applied across the merchant dashboard.
-          </p>
-        </dl>
-      </Card>
+      {catalogError ? (
+        <Notice tone="warning" title="Currency catalog unavailable">
+          <p>{catalogError}</p>
+        </Notice>
+      ) : null}
 
-      <Card className="p-5 sm:p-6">
-        <h3 className="text-base font-semibold text-ink mb-4">Preferred Currency</h3>
-
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-start justify-between gap-4">
-            <MoonSunIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Currency</span>
-            </div>
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {supportedCurrencies.map((curr) => (
-              <Button
-                key={curr.code}
-                variant="outline"
-                onClick={() => setPreferences((p) => ({ ...p, currency: curr.code }))}
-                className={
-                  preferences.currency === curr.code
-                    ? "bg-brand text-white"
-                    : ""
+      {settings ? (
+        <form action={formAction} className="space-y-5">
+          {state.status !== "idle" ? (
+            <div aria-live="polite">
+              <Notice
+                tone={state.status === "success" ? "info" : "warning"}
+                title={
+                  state.status === "success"
+                    ? "Preferences saved"
+                    : "Could not save preferences"
                 }
               >
-                {curr.symbol} {curr.name}
-              </Button>
-            ))}
-          </div>
-          <p className="text-[11px] text-ink/60 mt-2">
-            Do not imply that changing a display preference changes the actual
-            settlement currency of a payment.
-          </p>
-        </dl>
-      </Card>
+                <p>{state.message}</p>
+              </Notice>
+            </div>
+          ) : null}
 
-      <Card className="p-5 sm:p-6">
-        <h3 className="text-base font-semibold text-ink mb-4">Language</h3>
+          <div className="rounded-2xl border border-line bg-ivory/40 p-4 sm:p-5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-brand">
+                <SlidersIcon className="h-5 w-5" />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-ink">
+                  Currency and time zone
+                </h3>
+                <p className="mt-0.5 text-xs leading-5 text-ink/55">
+                  These values are used by the dashboard and as the default
+                  currency for new payment links.
+                </p>
+              </div>
+            </div>
 
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-start justify-between gap-4">
-            <LanguageIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Language</span>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="preference-currency"
+                  className="text-sm font-medium text-ink/70"
+                >
+                  Default currency
+                </label>
+                <select
+                  id="preference-currency"
+                  name="payoutCurrency"
+                  defaultValue={currentCurrency}
+                  disabled={pending}
+                  className={selectClasses}
+                  aria-describedby="preference-currency-help"
+                >
+                  {options.map((currency) => (
+                    <option key={currency.code} value={currency.code}>
+                      {currency.code} — {currency.name}
+                    </option>
+                  ))}
+                </select>
+                <p
+                  id="preference-currency-help"
+                  className="mt-1.5 text-[11px] leading-5 text-ink/55"
+                >
+                  This is a display/default preference. It does not change the
+                  settlement currency of payments that were already collected.
+                </p>
+                {state.fieldErrors.payoutCurrency ? (
+                  <p className="mt-1.5 text-xs text-accent-strong">
+                    {state.fieldErrors.payoutCurrency}
+                  </p>
+                ) : null}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="preference-timezone"
+                  className="text-sm font-medium text-ink/70"
+                >
+                  Time zone
+                </label>
+                <select
+                  id="preference-timezone"
+                  name="timezone"
+                  defaultValue={currentTimezone}
+                  disabled={pending}
+                  className={selectClasses}
+                  aria-describedby="preference-timezone-help"
+                >
+                  {zones.map((zone) => (
+                    <option key={zone.value} value={zone.value}>
+                      {zone.label}
+                    </option>
+                  ))}
+                </select>
+                <p
+                  id="preference-timezone-help"
+                  className="mt-1.5 text-[11px] leading-5 text-ink/55"
+                >
+                  Stored on your account for date and reporting presentation.
+                </p>
+                {state.fieldErrors.timezone ? (
+                  <p className="mt-1.5 text-xs text-accent-strong">
+                    {state.fieldErrors.timezone}
+                  </p>
+                ) : null}
+              </div>
             </div>
           </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setPreferences((p) => ({ ...p, language: "en" }))}
-              className={preferences.language === "en" ? "bg-brand text-white" : ""}
-            >
-              English
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setPreferences((p) => ({ ...p, language: "fr" }))}
-              className={preferences.language === "fr" ? "bg-brand text-white" : ""}
-            >
-              Français
-            </Button>
-          </div>
-          <p className="text-[11px] text-ink/60 mt-2">
-            Language options are limited to those properly supported.
-          </p>
-        </dl>
-      </Card>
 
-      <Card className="p-5 sm:p-6">
-        <h3 className="text-base font-semibold text-ink mb-4">Date Format</h3>
+          <Notice tone="info" title="Other display preferences are not available">
+            <p>
+              Appearance, language, date-format and region controls are not
+              shown because this deployment has no backend persistence for
+              them. Adding decorative controls that discard changes would be
+              misleading.
+            </p>
+          </Notice>
 
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-start justify-between gap-4">
-            <CalendarIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Date format</span>
-            </div>
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setPreferences((p) => ({ ...p, dateFormat: "MMM D, YYYY" }))}
-              className={preferences.dateFormat === "MMM D, YYYY" ? "bg-brand text-white" : ""}
+          <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+            <button
+              type="submit"
+              disabled={pending}
+              className={buttonClasses("primary", "md")}
             >
-              MMM D, YYYY
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setPreferences((p) => ({ ...p, dateFormat: "D MMM YYYY" }))}
-              className={preferences.dateFormat === "D MMM YYYY" ? "bg-brand text-white" : ""}
-            >
-              D MMM YYYY
-            </Button>
+              {pending ? "Saving…" : "Save preferences"}
+            </button>
+            <p className="text-[11px] leading-5 text-ink/55">
+              {settings.updatedAt
+                ? `Last saved ${formatDashboardDate(settings.updatedAt)}.`
+                : "No preferences have been saved yet; defaults are shown."}
+            </p>
           </div>
-          <p className="text-[11px] text-ink/60 mt-2">
-            Apply date formatting consistently across the merchant dashboard.
-          </p>
-        </dl>
-      </Card>
-
-      <Card className="p-5 sm:p-6">
-        <h3 className="text-base font-semibold text-ink mb-4">Regional Preferences</h3>
-
-        <dl className="space-y-3 text-sm">
-          <div className="flex items-start justify-between gap-4">
-            <FlagIcon className="h-5 w-5 rounded-bg-brand text-white flex items-center justify-center text-[11px] font-semibold" />
-            <div>
-              <span className="font-medium text-ink">Region</span>
-            </div>
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setPreferences((p) => ({ ...p, region: "NG" }))}
-              className={preferences.region === "NG" ? "bg-brand text-white" : ""}
-            >
-              Nigeria (NGN)
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setPreferences((p) => ({ ...p, region: "GH" }))}
-              className={preferences.region === "GH" ? "bg-brand text-white" : ""}
-            >
-              Ghana (GHS)
-            </Button>
-          </div>
-          <p className="text-[11px] text-ink/60 mt-2">
-            Regional preferences where supported.
-          </p>
-        </dl>
-      </Card>
+        </form>
+      ) : null}
     </div>
   );
 }

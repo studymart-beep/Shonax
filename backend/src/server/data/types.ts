@@ -20,6 +20,7 @@ import type {
   PaymentLinkStats,
   PaymentStatus,
   Payout,
+  PayoutAccount,
   PlatformSettings,
   ProviderEvent,
   Refund,
@@ -28,16 +29,6 @@ import type {
   RevenueSeries,
   Transaction,
 } from "../../contracts/index.js";
-
-export type PayoutAccount = {
-  id: string;
-  bankName: string;
-  accountNumber: string; // masked/stored as "***MASKED***" never raw
-  verifiedAccountName: string | null;
-  subaccountCode: string | null;
-  createdAt: string | null;
-  updatedAt: string | null;
-};
 
 export type ListOptions = {
   limit: number;
@@ -255,7 +246,14 @@ export interface DataStore {
   getAccountSettings(userId: string): Promise<AccountSettings>;
   updateAccountSettings(
     userId: string,
-    patch: Partial<Pick<AccountSettings, "payoutCurrency" | "timezone" | "notificationsEnabled">>,
+    patch: Partial<
+      Pick<
+        AccountSettings,
+        "payoutCurrency" | "timezone" | "notificationsEnabled"
+      >
+    > & {
+      notificationPreferences?: Partial<AccountSettings["notificationPreferences"]>;
+    },
   ): Promise<AccountSettings>;
 
   getDashboardOverview(

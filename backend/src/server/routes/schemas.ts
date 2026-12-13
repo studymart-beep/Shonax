@@ -34,10 +34,21 @@ export const profileUpdateSchema = z.object({
   businessName: z.string().trim().max(120).nullable().optional(),
 });
 
+export const notificationPreferencesSchema = z.object({
+  successfulPayments: z.boolean().optional(),
+  failedPayments: z.boolean().optional(),
+  pendingPayments: z.boolean().optional(),
+  accountUpdates: z.boolean().optional(),
+  securityAlerts: z.boolean().optional(),
+  email: z.boolean().optional(),
+  inApp: z.boolean().optional(),
+});
+
 export const accountSettingsSchema = z.object({
   payoutCurrency: currencySchema.optional(),
   timezone: z.string().trim().min(1).max(64).optional(),
   notificationsEnabled: z.boolean().optional(),
+  notificationPreferences: notificationPreferencesSchema.optional(),
 });
 
 const paymentLinkFieldTypeSchema = z.enum(PAYMENT_LINK_FIELD_TYPES);

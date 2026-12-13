@@ -1,0 +1,192 @@
+"use client";
+
+import { useState, type ComponentType, type SVGProps } from "react";
+import type {
+  AccountSettings,
+  PayoutAccountResponse,
+  SupportedCurrency,
+} from "@shonax/backend/contracts";
+import { ProfileForm } from "@/components/dashboard/profile-form";
+import { RetryButton } from "@/components/dashboard/retry-button";
+import { Notice } from "@/components/ui/feedback";
+import {
+  BellIcon,
+  InfoIcon,
+  ShieldCheckIcon,
+  SlidersIcon,
+  UserRoundIcon,
+  WalletIcon,
+} from "@/components/ui/icons";
+import type { ShonaxProfile } from "@/lib/supabase/profile";
+import { AboutPage } from "./about";
+import { NotificationsPage } from "./notifications";
+import { PaymentAccountPage } from "./payment-account";
+import { PreferencesPage } from "./preferences";
+import { SecurityPage } from "./security";
+
+type SettingsSection =
+  | "profile"
+  | "payouts"
+  | "security"
+  | "notifications"
+  | "preferences"
+  | "about";
+
+type SettingsIcon = ComponentType<SVGProps<SVGSVGElement>>;
+
+const sections: {
+  id: SettingsSection;
+  label: string;
+  shortLabel: string;
+  icon: SettingsIcon;
+}[] = [
+  { id: "profile", label: "Profile", shortLabel: "Profile", icon: UserRoundIcon },
+  {
+    id: "payouts",
+    label: "Payment Account",
+    shortLabel: "Payments",
+    icon: WalletIcon,
+  },
+  {
+    id: "security",
+    label: "Security",
+    shortLabel: "Security",
+    icon: ShieldCheckIcon,
+  },
+  {
+    id: "notifications",
+    label: "Notifications",
+    shortLabel: "Alerts",
+    icon: BellIcon,
+  },
+  {
+    id: "preferences",
+    label: "Preferences",
+    shortLabel: "Preferences",
+    icon: SlidersIcon,
+  },
+  { id: "about", label: "About SHONAX", shortLabel: "About", icon: InfoIcon },
+];
+
+function tabClasses(active: boolean) {
+  return [
+    "inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors sm:px-4 sm:text-sm",
+    active
+      ? "bg-brand text-white shadow-sm"
+      : "text-ink/65 hover:bg-ivory hover:text-brand",
+  ].join(" ");
+}
+
+export function SettingsWorkspace({
+  profile,
+  email,
+  settings,
+  settingsError,
+  payout,
+  payoutError,
+  currencies,
+  catalogError,
+}: {
+  profile: ShonaxProfile | null;
+  email: string;
+  settings: AccountSettings | null;
+  settingsError: string | null;
+  payout: PayoutAccountResponse | null;
+  payoutError: string | null;
+  currencies: SupportedCurrency[];
+  catalogError: string | null;
+}) {
+  const [activeSection, setActiveSection] = useState<SettingsSection>("profile");
+
+  return (
+    <div className="space-y-5">
+      <div className="overflow-x-auto rounded-2xl border border-line bg-white p-1.5">
+        <div
+          role="tablist"
+          aria-label="Settings sections"
+          className="flex min-w-max gap-1"
+        >
+          {sections.map((section) => {
+            const Icon = section.icon;
+            const active = activeSection === section.id;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                role="tab"
+                id={`settings-tab-${section.id}`}
+                aria-selected={active}
+                aria-controls={`settings-panel-${section.id}`}
+                tabIndex={active ? 0 : -1}
+                className={tabClasses(active)}
+                onClick={() => setActiveSection(section.id)}
+              >
+                <Icon className="h-4 w-4" />
+                <span className="sm:hidden">{section.shortLabel}</span>
+                <span className="hidden sm:inline">{section.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <section
+        id={`settings-panel-${activeSection}`}
+        role="tabpanel"
+        aria-labelledby={`settings-tab-${activeSection}`}
+        tabIndex={0}
+        className="rounded-2xl border border-line bg-white p-5 outline-none sm:p-6"
+      >
+        {activeSection === "profile" ? (
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-base font-semibold text-ink">
+                Profile information
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-ink/60">
+                Update the personal or business details the product lets you
+                edit. Email, account type and verification are controlled by
+                your account and cannot be changed here.
+              </p>
+            </div>
+
+            {profile ? (
+              <ProfileForm profile={profile} email={email} />
+            ) : (
+              <Notice tone="warning" title="Profile record unavailable">
+                <p>
+                  Your auth account is active, but the profile row could not be
+                  loaded. This can be a temporary connection problem. Retry, and
+                  if it continues, confirm the Supabase profiles migration has
+                  been applied.
+                </p>
+                <RetryButton label="Retry profile" className="mt-3" />
+              </Notice>
+            )}
+          </div>
+        ) : null}
+
+        {activeSection === "payouts" ? (
+          <PaymentAccountPage payout={payout} loadError={payoutError} />
+        ) : null}
+
+        {activeSection === "security" ? <SecurityPage email={email} /> : null}
+
+        {activeSection === "notifications" ? (
+          <NotificationsPage settings={settings} loadError={settingsError} />
+        ) : null}
+
+        {activeSection === "preferences" ? (
+          <PreferencesPage
+            settings={settings}
+            loadError={settingsError}
+            currencies={currencies}
+            catalogError={catalogError}
+          />
+        ) : null}
+
+        {activeSection === "about" ? <AboutPage /> : null}
+      </section>
+    </div>
+  );
+}

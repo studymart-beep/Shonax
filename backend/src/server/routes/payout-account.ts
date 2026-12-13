@@ -1,13 +1,16 @@
-import { Router, type Request, type Response } from "express";
+import { Router, type Request, type RequestHandler, type Response } from "express";
 import type { AppServices } from "../app.js";
 import { auditActor, requireAuthUser, requireStore } from "../app.js";
 import { sendData, sendError } from "../response.js";
 import { parseBody } from "../middleware/validate.js";
 import { z } from "zod";
 
-export function payoutAccountRouter(services: AppServices) {
+export function payoutAccountRouter(
+  services: AppServices,
+  requireAuth: RequestHandler,
+) {
   const router = Router();
-  router.use(requireAuthUser);
+  router.use(requireAuth);
 
   /** GET /api/v1/account/payout-account */
   router.get("/", async (req: Request, res: Response) => {
@@ -15,10 +18,10 @@ export function payoutAccountRouter(services: AppServices) {
       const auth = requireAuthUser(req);
       const store = requireStore(services) as any;
       const payout = await store.getPayoutAccount(auth.userId);
-      if (!payout || payout.hasAccount === false) {
-        return sendData(res, { hasAccount: false });
+      if (!payout || payout.hasAccount !== true || !payout.payout) {
+        return sendData(res, { hasAccount: false, payout: null });
       }
-      sendData(res, { hasAccount: true, payout });
+      sendData(res, { hasAccount: true, payout: payout.payout });
     } catch (error) {
       services.logger.error({ err: error }, "payout-account get error");
       sendError(res, 500, "internal_error", "Could not load payout account.");
@@ -66,10 +69,13 @@ export function payoutAccountRouter(services: AppServices) {
           return sendError(res, 400, "subaccount_creation_failed", subaccountCreation.error || "Paystack subaccount creation failed.");
         }
 
-        // Step 3: Upsert the payout account with the subaccount code
+        // Step 3: Upsert the payout account with the subaccount code. Only the
+        // masked account number is persisted and returned; the raw value is
+        // used for provider onboarding and then discarded.
+        const last4 = accountNumber.replace(/\s+/g, "").slice(-4);
         const payout = await store.upsertPayoutAccount(auth.userId, {
           bankName,
-          accountNumber: "***MASKED***", // store masked; never return raw
+          accountNumber: `****${last4}`,
           verifiedAccountName: resolution.verifiedAccountName!,
           subaccountCode: subaccountCreation.subaccountCode,
         });
