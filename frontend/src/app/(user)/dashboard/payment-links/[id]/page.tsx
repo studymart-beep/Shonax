@@ -151,8 +151,8 @@ export default async function PaymentLinkDetailPage({
         <div className="border-b border-line px-5 py-4 sm:px-6">
           <h2 className="sr-only">Payments on this link</h2>
           <p className="text-xs leading-5 text-ink/60">
-            Only payments verified with the provider are marked successful.
-            Amounts and customers below belong to this link only.
+            Only confirmed payments are marked successful. Amounts and
+            customers below belong to this link only.
           </p>
         </div>
         {paymentsResult.ok ? (
@@ -348,7 +348,7 @@ export default async function PaymentLinkDetailPage({
           <p className="mt-2 text-sm font-semibold text-ink">
             {stats?.lastPaymentAt ? formatDashboardDate(stats.lastPaymentAt, format) : "No payments yet"}
           </p>
-          <p className="mt-1 text-xs text-ink/50">Only provider-verified payments count</p>
+          <p className="mt-1 text-xs text-ink/50">Only confirmed payments count</p>
         </div>
         <div className="rounded-2xl border border-line bg-white p-5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/55">

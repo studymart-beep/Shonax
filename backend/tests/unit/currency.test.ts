@@ -45,7 +45,7 @@ test("conversion rejects currencies without a usable rate", () => {
   );
 });
 
-test("currency catalog marks Paystack support and staleness", async () => {
+test("currency catalog marks checkout support and staleness", async () => {
   const { currencyService } = createTestContext();
   const catalog = await currencyService.getCatalog();
 
@@ -57,10 +57,10 @@ test("currency catalog marks Paystack support and staleness", async () => {
   assert.ok(catalog.rates.NGN);
   const ngn = catalog.currencies.find((currency) => currency.code === "NGN");
   const eur = catalog.currencies.find((currency) => currency.code === "EUR");
-  assert.equal(ngn?.paystackEnabled, true);
-  assert.equal(ngn?.paystackMinimumMinor, 5000);
-  assert.equal(eur?.paystackEnabled, false);
-  assert.equal(eur?.paystackMinimumMinor, null);
+  assert.equal(ngn?.checkoutEnabled, true);
+  assert.equal(ngn?.minimumMinor, 5000);
+  assert.equal(eur?.checkoutEnabled, false);
+  assert.equal(eur?.minimumMinor, null);
 });
 
 test("identity quotes lock the link amount for supported currencies", async () => {

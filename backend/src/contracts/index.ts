@@ -217,13 +217,22 @@ export type PayoutAccount = {
   accountNumber: string;
   verifiedAccountName: string | null;
   subaccountCode: string | null;
+  /** True once a settlement account is ready to receive payouts. */
+  settlementReady: boolean;
   createdAt: string | null;
   updatedAt: string | null;
 };
 
+/**
+ * Customer-facing payout account view. Internal settlement identifiers are
+ * never included; customers only see whether their settlement account is
+ * ready, plus their own bank details.
+ */
+export type CustomerPayoutAccount = Omit<PayoutAccount, "subaccountCode">;
+
 export type PayoutAccountResponse = {
   hasAccount: boolean;
-  payout: PayoutAccount | null;
+  payout: CustomerPayoutAccount | null;
 };
 
 export type PaymentLinkStatus = "active" | "disabled" | "expired";
@@ -400,8 +409,8 @@ export type SupportedCurrency = {
   name: string;
   symbol: string;
   minorUnit: number;
-  paystackEnabled: boolean;
-  paystackMinimumMinor: number | null;
+  checkoutEnabled: boolean;
+  minimumMinor: number | null;
 };
 
 export type ExchangeRateSnapshot = {
@@ -436,7 +445,7 @@ export type FxQuote = {
   sourceTimestamp: string;
   createdAt: string;
   expiresAt: string;
-  paystackMinimumMinor: number | null;
+  minimumMinor: number | null;
 };
 
 export type PublicPaymentStatus = {

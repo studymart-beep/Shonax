@@ -63,8 +63,8 @@ export function PreferencesPage({
             name: currentCurrency,
             symbol: currentCurrency,
             minorUnit: 2,
-            paystackEnabled: false,
-            paystackMinimumMinor: null,
+            checkoutEnabled: false,
+            minimumMinor: null,
           },
         ];
   const hasCurrentCurrency = currencyOptions.some(
@@ -78,8 +78,8 @@ export function PreferencesPage({
           name: currentCurrency,
           symbol: currentCurrency,
           minorUnit: 2,
-          paystackEnabled: false,
-          paystackMinimumMinor: null,
+          checkoutEnabled: false,
+          minimumMinor: null,
         },
         ...currencyOptions,
       ];

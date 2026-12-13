@@ -123,7 +123,7 @@ export default async function ReportsPage({
       {!report.ok ? (
         <Notice tone="warning" title="Report data is unavailable">
           {report.reason === "not_configured"
-            ? "The shared payment API is not configured for this deployment yet."
+            ? "This part of SHONAX is temporarily unavailable. Please try again later."
             : report.message}{" "}
           No sample reports or fabricated totals are shown.
         </Notice>

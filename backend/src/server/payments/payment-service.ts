@@ -252,7 +252,7 @@ export class PaymentService {
 
     if (!this.provider.configured) {
       throw ApiError.providerUnconfigured(
-        "Payments are not available yet because no payment provider is configured.",
+        "Payments are temporarily unavailable. Please try again later.",
       );
     }
 
@@ -462,7 +462,7 @@ export class PaymentService {
 
     if (!this.config.payments.successUrl) {
       throw ApiError.providerUnconfigured(
-        "Payment return URLs are not configured on this backend deployment.",
+        "Payments are temporarily unavailable. Please try again later.",
       );
     }
 
@@ -797,7 +797,7 @@ export class PaymentService {
       throw new ApiError(
         409,
         "payment_provider_error",
-        "The provider response did not match the expected amount or currency.",
+        "We couldn't match this payment to our records, so it was not marked successful.",
       );
     }
 

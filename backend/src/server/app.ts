@@ -139,7 +139,7 @@ export function createApp(services: AppServices) {
 export function requireStore(services: AppServices): DataStore {
   if (!services.store) {
     throw ApiError.databaseUnavailable(
-      "The database is not configured on this backend deployment.",
+      "We're temporarily unable to load this information. Please try again later.",
     );
   }
   return services.store;
@@ -148,7 +148,7 @@ export function requireStore(services: AppServices): DataStore {
 export function requirePaymentService(services: AppServices): PaymentService {
   if (!services.paymentService) {
     throw ApiError.unavailable(
-      "The payment service is not configured on this backend deployment.",
+      "Payments are temporarily unavailable. Please try again later.",
     );
   }
   return services.paymentService;
@@ -157,7 +157,7 @@ export function requirePaymentService(services: AppServices): PaymentService {
 export function requireCurrencyService(services: AppServices): CurrencyService {
   if (!services.currencyService) {
     throw ApiError.unavailable(
-      "Currency conversion is not configured on this backend deployment.",
+      "We couldn't prepare your payment right now. Please try again later.",
     );
   }
   return services.currencyService;
@@ -166,7 +166,7 @@ export function requireCurrencyService(services: AppServices): CurrencyService {
 export function requireCheckoutStorage(services: AppServices): CheckoutStorage {
   if (!services.storage?.configured) {
     throw ApiError.unavailable(
-      "Secure checkout file uploads are not configured on this backend deployment.",
+      "File upload is temporarily unavailable. Please try again later.",
     );
   }
   return services.storage;
@@ -177,7 +177,7 @@ export function requireNotificationService(
 ): NotificationService {
   if (!services.notificationService) {
     throw ApiError.unavailable(
-      "Notifications are not configured on this backend deployment.",
+      "Notifications are temporarily unavailable. Please try again later.",
     );
   }
   return services.notificationService;
@@ -186,7 +186,7 @@ export function requireNotificationService(
 export function requireMfaService(services: AppServices): MfaService {
   if (!services.mfaService) {
     throw ApiError.unavailable(
-      "Multi-factor authentication is not configured on this backend deployment.",
+      "Two-step verification settings are temporarily unavailable. Please try again later.",
     );
   }
   return services.mfaService;

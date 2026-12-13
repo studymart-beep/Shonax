@@ -57,7 +57,7 @@ export const notificationPreferenceOptions: {
   {
     key: "securityAlerts",
     label: "Security alerts",
-    description: "Sign-in, two-factor and account security events.",
+    description: "Sign-in, two-step verification and account security events.",
   },
 ];
 

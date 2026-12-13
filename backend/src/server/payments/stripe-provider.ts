@@ -107,7 +107,7 @@ export class StripePaymentProvider implements PaymentProvider {
   private requireSecret(): string {
     if (!this.secretKey) {
       throw ApiError.providerUnconfigured(
-        "Stripe is selected but STRIPE_SECRET_KEY is not configured.",
+        "Payments are temporarily unavailable. Please try again later.",
       );
     }
     return this.secretKey;
@@ -164,7 +164,7 @@ export class StripePaymentProvider implements PaymentProvider {
   async initializePayment(input: InitializePaymentInput): Promise<InitializedPayment> {
     if (!this.config.payments.successUrl || !this.config.payments.cancelUrl) {
       throw ApiError.providerUnconfigured(
-        "Stripe is selected but STRIPE_SUCCESS_URL and STRIPE_CANCEL_URL are not configured.",
+        "Payments are temporarily unavailable. Please try again later.",
       );
     }
 
@@ -247,7 +247,7 @@ export class StripePaymentProvider implements PaymentProvider {
   ): Promise<VerifiedWebhookEvent> {
     if (!this.webhookSecret) {
       throw ApiError.providerUnconfigured(
-        "Stripe webhook verification is not configured.",
+        "Payment notifications are not available right now.",
       );
     }
 

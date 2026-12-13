@@ -135,7 +135,7 @@ export default async function DashboardPage({
             note={
               summary
                 ? `Successful payments · ${summary.currency.toUpperCase()}`
-                : "Shared API unavailable"
+                : "Temporarily unavailable"
             }
             icon={BarChartIcon}
             tone="green"
@@ -181,7 +181,7 @@ export default async function DashboardPage({
                   ? attempts > 0
                     ? `${summary.successfulCount.toLocaleString(format.language ?? "en")} successful of ${attempts.toLocaleString(format.language ?? "en")} attempts (${summary.currency.toUpperCase()} payments)`
                     : "No payment attempts recorded yet"
-                  : "Shared API unavailable"}
+                  : "Temporarily unavailable"}
               </p>
             </div>
           </div>
@@ -229,8 +229,8 @@ export default async function DashboardPage({
       <div className="flex items-start gap-2.5 rounded-2xl border border-line bg-white px-4 py-3 text-xs leading-5 text-ink/60">
         <ShieldCheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" />
         <p>
-          Only your own profile and records are accessible to this account. Row
-          Level Security on the shared Supabase project enforces this access.{" "}
+          Only your own profile and records are accessible to this account.
+          SHONAX checks your access before showing any of your information.{" "}
           <Link
             href={ROUTES.dashboardSettings}
             className="font-semibold text-brand-text hover:text-brand-text-strong"

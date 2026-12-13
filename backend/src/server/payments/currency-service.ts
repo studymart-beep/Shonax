@@ -11,7 +11,7 @@ import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import type { FxProviderSnapshot, FxRateProvider } from "./currency-provider.js";
 
-export const SUPPORTED_CURRENCIES: ReadonlyArray<Omit<SupportedCurrency, "paystackEnabled" | "paystackMinimumMinor">> = [
+export const SUPPORTED_CURRENCIES: ReadonlyArray<Omit<SupportedCurrency, "checkoutEnabled" | "minimumMinor">> = [
   { code: "USD", name: "United States Dollar", symbol: "$", minorUnit: 2 },
   { code: "NGN", name: "Nigerian Naira", symbol: "₦", minorUnit: 2 },
   { code: "GBP", name: "British Pound", symbol: "£", minorUnit: 2 },
@@ -175,8 +175,8 @@ export class CurrencyService {
       staleAfterMinutes: this.config.fx.staleAfterMinutes,
       currencies: SUPPORTED_CURRENCIES.map((currency) => ({
         ...currency,
-        paystackEnabled: this.isPaystackSupported(currency.code),
-        paystackMinimumMinor: this.paystackMinimumMinor(currency.code),
+        checkoutEnabled: this.isPaystackSupported(currency.code),
+        minimumMinor: this.paystackMinimumMinor(currency.code),
       })),
       defaultCurrency: "USD",
       quoteTtlSeconds: this.config.fx.quoteTtlSeconds,
@@ -230,7 +230,7 @@ export class CurrencyService {
       throw new ApiError(
         400,
         "currency_unsupported",
-        `${currency} cannot be charged through Paystack on this account. Choose one of: ${this.config.payments.paystack.enabledCurrencies.join(", ")}.`,
+        `${currency} is not available for payment right now. Choose one of: ${this.config.payments.paystack.enabledCurrencies.join(", ")}.`,
         {
           requestedCurrency: currency,
           enabledCurrencies: this.config.payments.paystack.enabledCurrencies,
@@ -245,7 +245,7 @@ export class CurrencyService {
       throw new ApiError(
         400,
         "amount_below_minimum",
-        `The converted amount is below the Paystack minimum for ${currency}. The amount must be at least ${minimum} minor units.`,
+        `The amount is below the minimum for ${currency}. Please choose a different currency or amount.`,
         { currency, minimumMinor: minimum, amountMinor },
       );
     }
@@ -265,7 +265,7 @@ export class CurrencyService {
       sourceTimestamp: record.sourceTimestamp,
       createdAt: record.createdAt,
       expiresAt: record.expiresAt,
-      paystackMinimumMinor: this.paystackMinimumMinor(record.currency),
+      minimumMinor: this.paystackMinimumMinor(record.currency),
     };
   }
 
@@ -276,7 +276,7 @@ export class CurrencyService {
   ): Promise<FxQuote> {
     if (!this.store) {
       throw ApiError.databaseUnavailable(
-        "FX quotes require the configured database.",
+        "We couldn't prepare your payment right now. Please try again later.",
       );
     }
 

@@ -62,8 +62,8 @@ export default async function PaymentResultPage({
               Payment status.
             </h1>
             <p className="mt-2 text-sm leading-7 text-ink/65">
-              This page shows only provider-verified status. It never marks a
-              payment successful from a browser redirect.
+              This page shows only confirmed payment status. It never marks
+              a payment successful from a browser redirect.
             </p>
           </div>
           <Badge tone="neutral">Guest checkout</Badge>

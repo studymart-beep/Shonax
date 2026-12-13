@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import type { AppServices } from "../app.js";
 
 type Operation = {
@@ -17,7 +17,7 @@ function op(tags: string[], summary: string, secured = true): Operation {
       "200": { description: "Success" },
       ...(secured
         ? {
-            "401": { description: "Missing or invalid Supabase access token" },
+            "401": { description: "Missing or invalid access token" },
             "403": { description: "Insufficient role or ownership" },
           }
         : {}),
@@ -62,7 +62,7 @@ function buildOpenApi(services: AppServices) {
     "/public/currencies": {
       get: op(
         ["Public"],
-        "Supported currencies, reference rates and Paystack availability",
+        "Supported currencies, reference rates and checkout availability",
         false,
       ),
     },
@@ -89,7 +89,7 @@ function buildOpenApi(services: AppServices) {
     "/public/payments/{reference}/verify": {
       post: op(
         ["Public"],
-        "Re-verify a payment with the provider before showing a result",
+        "Re-verify a payment before showing a result",
         false,
       ),
     },
@@ -102,7 +102,7 @@ function buildOpenApi(services: AppServices) {
     "/webhooks/payments/{provider}": {
       post: op(
         ["Webhooks"],
-        "Authenticated provider webhook; signature verified over the raw body",
+        "Authenticated payment notification webhook; signature verified over the raw body",
         false,
       ),
     },
@@ -110,7 +110,7 @@ function buildOpenApi(services: AppServices) {
     "/admin/users": { get: op(["Admin"], "List users and trusted roles") },
     "/admin/users/{id}": { patch: op(["Admin"], "Update a user or business profile") },
     "/admin/transactions": { get: op(["Admin"], "Monitor all transactions") },
-    "/admin/provider-events": { get: op(["Admin"], "Monitor provider webhook events") },
+    "/admin/provider-events": { get: op(["Admin"], "Monitor payment notification events") },
     "/admin/commissions": { get: op(["Admin"], "List platform commissions") },
     "/admin/settlements": { get: op(["Admin"], "List payouts and settlements") },
     "/admin/settlements/preview": { get: op(["Admin"], "Preview a settlement window") },
@@ -134,7 +134,7 @@ function buildOpenApi(services: AppServices) {
       title: "SHONAX Shared API",
       version: "1.0.0",
       description:
-        "Shared backend for the SHONAX customer and admin applications. Auth uses Supabase access tokens. Financial state is only changed by verified provider events and server-side services.",
+        "Internal API reference for SHONAX administrators. Access is restricted; financial state changes only through verified payment events.",
     },
     servers: [{ url: "/api/v1" }],
     tags: [
@@ -155,7 +155,7 @@ function buildOpenApi(services: AppServices) {
         bearerAuth: {
           type: "http",
           scheme: "bearer",
-          bearerFormat: "Supabase access token",
+          bearerFormat: "access token",
         },
       },
     },
@@ -167,17 +167,24 @@ function buildOpenApi(services: AppServices) {
   };
 }
 
-export function docsRouter(services: AppServices, enabled: boolean) {
+export function docsRouter(
+  services: AppServices,
+  requireAdmin: RequestHandler,
+  enabled: boolean,
+) {
   const router = Router();
 
   if (!enabled) return router;
 
-  router.get("/openapi.json", (_req, res) => {
+  // Internal operational documentation: administrators only. The guard is
+  // scoped to these routes so it never intercepts other API traffic.
+
+  router.get("/openapi.json", requireAdmin, (_req, res) => {
     res.setHeader("Cache-Control", "private, max-age=300");
     res.status(200).json(buildOpenApi(services));
   });
 
-  router.get("/docs", (_req, res) => {
+  router.get("/docs", requireAdmin, (_req, res) => {
     res.setHeader("Cache-Control", "private, max-age=300");
     res.type("html").send(`<!doctype html>
 <html lang="en">
@@ -198,8 +205,8 @@ a{color:#103D32;font-weight:600}.badge{display:inline-block;background:#103D32;c
 <body><main>
 <header><span class="badge">SHONAX API v1</span><h1>Shared backend documentation</h1>
 <p>The machine-readable OpenAPI document is available at <a href="/api/v1/openapi.json"><code>/api/v1/openapi.json</code></a>.</p></header>
-<section><h2>Authentication</h2><p>Send a Supabase access token as <code>Authorization: Bearer &lt;token&gt;</code>. The backend verifies the token with Supabase, checks email verification, then resolves the role from the server-controlled <code>public.user_roles</code> table. Frontend-supplied roles are ignored.</p></section>
-<section><h2>Payment safety</h2><p>Payments become successful only through server-side provider verification or an authenticated webhook signature. Browser redirects and client status fields are never trusted. Provider webhook events are deduplicated by <code>(provider, provider_event_id)</code>.</p></section>
+<section><h2>Authentication</h2><p>Send an administrator access token as <code>Authorization: Bearer &lt;token&gt;</code>. The service verifies the token, checks email verification, then resolves the role from server-controlled records. Client-supplied roles are ignored.</p></section>
+<section><h2>Payment safety</h2><p>Payments become successful only through server-side verification or an authenticated payment-notification signature. Browser redirects and client status fields are never trusted. Notification events are deduplicated before processing.</p></section>
 <section><h2>Response envelope</h2><p>Success: <code>{ "data": ..., "meta": { "requestId": "..." } }</code>. Failure: <code>{ "error": { "code", "message" }, "requestId": "..." }</code>.</p></section>
 <section><h2>Provider status</h2><p>Selected provider: <code>${services.provider.name}</code>. Configured: <code>${services.provider.configured ? "yes" : "no"}</code>. When unconfigured, payment initialization and webhooks fail closed.</p></section>
 </main></body></html>`);

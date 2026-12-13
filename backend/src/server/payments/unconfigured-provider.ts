@@ -12,25 +12,25 @@ export class UnconfiguredPaymentProvider implements PaymentProvider {
 
   async initializePayment(): Promise<never> {
     throw ApiError.providerUnconfigured(
-      "No payment provider is configured. Payment initialization is unavailable.",
+      "Payments are temporarily unavailable. Please try again later.",
     );
   }
 
   async verifyPayment(): Promise<never> {
     throw ApiError.providerUnconfigured(
-      "No payment provider is configured. Payment verification is unavailable.",
+      "Payments are temporarily unavailable. Please try again later.",
     );
   }
 
   async verifyWebhook(): Promise<never> {
     throw ApiError.providerUnconfigured(
-      "No payment provider is configured. Webhook verification is unavailable.",
+      "Payment notifications are not available right now.",
     );
   }
 
   async refund(): Promise<never> {
     throw ApiError.providerUnconfigured(
-      "No payment provider is configured. Refunds are unavailable.",
+      "Refunds are temporarily unavailable. Please try again later.",
     );
   }
 }

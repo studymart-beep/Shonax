@@ -44,7 +44,7 @@ export default async function TransactionsPage() {
       {!result.ok ? (
         <Notice tone="warning" title="Transaction history is unavailable">
           {result.reason === "not_configured"
-            ? "The shared payment API is not configured for this deployment yet."
+            ? "This part of SHONAX is temporarily unavailable. Please try again later."
             : result.message}{" "}
           No sample transactions are shown.
         </Notice>
@@ -144,8 +144,7 @@ export default async function TransactionsPage() {
 
       {result.ok && transactions.length > 0 ? (
         <Notice tone="info" title="Verified records only">
-          Only payments confirmed by the server and the payment provider count as
-          successful. Client-side checkout results are never trusted.
+          Only confirmed payments count as successful in SHONAX.
         </Notice>
       ) : null}
     </div>

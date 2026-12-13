@@ -39,7 +39,7 @@ export function ComingSoonPage({
           </h2>
           <p className="mt-2 text-sm leading-7 text-ink/65">
             {note ??
-              "The page is already part of your workspace navigation, but its payment functionality is not connected yet. It will be enabled once the required backend pieces are in place."}
+              "This page is already part of your workspace navigation, but its payment features are not available yet. They will open once everything is in place."}
           </p>
 
           <div className="mt-5 rounded-2xl border border-line bg-ivory/60 p-4">

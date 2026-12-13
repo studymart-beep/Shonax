@@ -15,7 +15,7 @@ export function isSupabaseConfigured(): boolean {
 export function getSupabaseConfig(): { url: string; anonKey: string } {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
     throw new Error(
-      "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.",
+      "Sign-in is temporarily unavailable. Please try again later.",
     );
   }
 

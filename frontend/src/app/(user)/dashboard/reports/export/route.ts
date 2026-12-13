@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   if (!result.ok) {
     return new Response(
       result.reason === "not_configured"
-        ? "The shared payment API is not configured for this deployment."
+        ? "Reports are temporarily unavailable. Please try again later."
         : result.message,
       {
         status: result.reason === "not_configured" ? 503 : result.status ?? 502,

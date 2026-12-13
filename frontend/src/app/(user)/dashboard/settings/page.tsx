@@ -49,7 +49,7 @@ export default async function SettingsPage() {
           settings.ok
             ? null
             : settings.reason === "not_configured"
-              ? "The shared payment API is not configured for this deployment. Preferences and notifications cannot be loaded or saved."
+              ? "We couldn't load your settings right now. Please try again later."
               : settings.message
         }
         payout={payout.ok ? payout.data : null}
@@ -57,7 +57,7 @@ export default async function SettingsPage() {
           payout.ok
             ? null
             : payout.reason === "not_configured"
-              ? "The shared payment API is not configured for this deployment, so payout account details cannot be loaded."
+              ? "We couldn't load your settlement account right now. Please try again later."
               : payout.message
         }
         currencies={catalog.ok ? catalog.data.currencies : []}
@@ -71,7 +71,7 @@ export default async function SettingsPage() {
           mfa.ok
             ? null
             : mfa.reason === "not_configured"
-              ? "Two-factor authentication is not configured for this deployment."
+              ? "Two-step verification settings are temporarily unavailable."
               : mfa.message
         }
       />

@@ -215,7 +215,7 @@ export default async function PaymentLinksPage({
       {!result.ok ? (
         <Notice tone="warning" title="Payment links are unavailable">
           {result.reason === "not_configured"
-            ? "The shared payment API is not configured for this deployment yet."
+            ? "This part of SHONAX is temporarily unavailable. Please try again later."
             : result.message}{" "}
           No example links are displayed.
         </Notice>
@@ -379,8 +379,8 @@ export default async function PaymentLinksPage({
 
       {result.ok && links.length > 0 ? (
         <Notice tone="info" title="Checkout readiness">
-          Guest checkout runs through Paystack. Only payments the provider
-          verifies are counted as successful.
+          Customers pay through guest checkout. Only confirmed payments
+          are counted as successful.
         </Notice>
       ) : null}
 

@@ -41,7 +41,7 @@ export function PasswordResetCard({ email }: { email: string }) {
       setSent(true);
     } catch {
       setError(
-        "Password recovery is not configured yet. Add the public Supabase environment variables to this deployment.",
+        "Password recovery is temporarily unavailable. Please try again later.",
       );
     } finally {
       setPending(false);

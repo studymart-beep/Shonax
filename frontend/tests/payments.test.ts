@@ -29,8 +29,8 @@ function currency(code: string, enabled: boolean): SupportedCurrency {
     name: code,
     symbol: code,
     minorUnit: 2,
-    paystackEnabled: enabled,
-    paystackMinimumMinor: enabled ? 100 : null,
+    checkoutEnabled: enabled,
+    minimumMinor: enabled ? 100 : null,
   };
 }
 
@@ -68,7 +68,7 @@ const quote: FxQuote = {
   sourceTimestamp: "2026-12-12T00:00:00.000Z",
   createdAt: "2026-12-12T00:00:00.000Z",
   expiresAt: "2026-12-12T00:15:00.000Z",
-  paystackMinimumMinor: 5000,
+  minimumMinor: 5000,
 };
 
 test("public payment links are built from the configured site URL", () => {

@@ -173,8 +173,9 @@ export class PaystackPaymentProvider implements PaymentProvider {
 
   private requireSecret(): string {
     if (!this.secretKey) {
+      this.logger.error({}, "Paystack secret key is not configured");
       throw ApiError.providerUnconfigured(
-        "Paystack is selected but PAYSTACK_SECRET_KEY is not configured.",
+        "Payments are temporarily unavailable. Please try again later.",
       );
     }
     return this.secretKey;
@@ -228,7 +229,7 @@ export class PaystackPaymentProvider implements PaymentProvider {
   async initializePayment(input: InitializePaymentInput): Promise<InitializedPayment> {
     if (!input.customerEmail) {
       throw ApiError.badRequest(
-        "An email address is required to initialize a Paystack transaction.",
+        "An email address is required to complete this payment.",
       );
     }
 
@@ -267,7 +268,7 @@ export class PaystackPaymentProvider implements PaymentProvider {
       throw new ApiError(
         502,
         "payment_provider_error",
-        "The payment provider did not return a checkout URL.",
+        "We couldn't start your payment. Please try again.",
       );
     }
 
@@ -304,7 +305,7 @@ export class PaystackPaymentProvider implements PaymentProvider {
   ): Promise<VerifiedWebhookEvent> {
     if (!this.webhookSecret && !this.secretKey) {
       throw ApiError.providerUnconfigured(
-        "Paystack webhook verification is not configured.",
+        "Payment notifications are not available right now.",
       );
     }
 
@@ -404,7 +405,7 @@ export class PaystackPaymentProvider implements PaymentProvider {
       if (!bankCode) {
         return {
           success: false,
-          error: `Bank "${bankName}" is not a supported Paystack settlement bank.`,
+          error: `Bank "${bankName}" is not supported for settlement accounts yet.`,
         };
       }
 
@@ -462,7 +463,7 @@ export class PaystackPaymentProvider implements PaymentProvider {
       if (!bankCode) {
         return {
           success: false,
-          error: `Bank "${bankName}" is not a supported Paystack settlement bank.`,
+          error: `Bank "${bankName}" is not supported for settlement accounts yet.`,
         };
       }
 

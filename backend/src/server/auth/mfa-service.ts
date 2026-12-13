@@ -49,7 +49,7 @@ export class MfaService {
   private requireAdmin(): MfaFactorAdmin {
     if (!this.admin) {
       throw ApiError.unavailable(
-        "Multi-factor administration is not configured on this backend deployment.",
+        "Two-step verification settings are temporarily unavailable. Please try again later.",
       );
     }
     return this.admin;
@@ -62,7 +62,7 @@ export class MfaService {
     } catch (error) {
       this.logger.error({ err: error, userId }, "MFA factor lookup failed");
       throw ApiError.unavailable(
-        "Multi-factor authentication status could not be loaded.",
+        "We couldn't load your two-step verification settings. Please try again later.",
       );
     }
   }
@@ -89,7 +89,7 @@ export class MfaService {
 
     if (factors.length === 0) {
       throw ApiError.conflict(
-        "No verified authenticator factor was found. Complete verification before enabling two-factor authentication.",
+        "No verified authenticator was found. Complete verification before turning on two-step verification.",
       );
     }
 
@@ -104,7 +104,7 @@ export class MfaService {
     await this.notifications?.securityEvent(userId, {
       action: "mfa.enabled",
       summary:
-        "Two-factor authentication was enabled on your SHONAX account with an authenticator app.",
+        "Two-step verification was enabled on your SHONAX account with an authenticator app.",
       dedupeKey: userId,
       metadata: { factorCount: factors.length },
     });
@@ -177,7 +177,7 @@ export class MfaService {
       await this.notifications?.securityEvent(userId, {
         action: "mfa.recovery-used",
         summary:
-          "A two-factor recovery code was used and two-factor authentication was removed. Re-enrol your authenticator as soon as possible.",
+          "A backup recovery code was used and two-step verification was removed. Set up your authenticator again as soon as possible.",
         dedupeKey: `${userId}:${this.now()}`,
         metadata: { factorsDeleted },
       });
@@ -214,7 +214,7 @@ export class MfaService {
     await this.notifications?.securityEvent(userId, {
       action: "mfa.disabled",
       summary:
-        "Two-factor authentication was turned off for your SHONAX account. If you did not do this, secure your account immediately.",
+        "Two-step verification was turned off for your SHONAX account. If you did not do this, secure your account immediately.",
       dedupeKey: `${userId}:${this.now()}`,
       metadata: { factorsDeleted },
     });
@@ -238,7 +238,7 @@ export class MfaService {
           "MFA factor deletion failed",
         );
         throw ApiError.unavailable(
-          "The authenticator factor could not be removed. No recovery codes were deleted; try again.",
+          "We couldn't remove your authenticator. Your recovery codes were not changed — please try again.",
         );
       }
     }

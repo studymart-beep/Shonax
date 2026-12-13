@@ -48,7 +48,7 @@ export default async function NotificationsPage() {
         <Notice tone="warning" title="Notifications unavailable">
           <p>
             {result.reason === "not_configured"
-              ? "The SHONAX API is not configured for this deployment, so notifications cannot be loaded."
+              ? "We couldn't load your notifications right now. Please try again later."
               : result.message}
           </p>
         </Notice>

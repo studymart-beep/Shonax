@@ -37,7 +37,7 @@ export default async function CustomersPage() {
       {!result.ok ? (
         <Notice tone="warning" title="Customers are unavailable">
           {result.reason === "not_configured"
-            ? "The shared payment API is not configured for this deployment yet."
+            ? "This part of SHONAX is temporarily unavailable. Please try again later."
             : result.message}{" "}
           No demo customers are shown.
         </Notice>

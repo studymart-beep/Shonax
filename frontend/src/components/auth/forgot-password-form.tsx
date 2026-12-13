@@ -42,7 +42,7 @@ export function ForgotPasswordForm() {
       setSent(true);
     } catch {
       setError(
-        "Password recovery is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to this deployment.",
+        "Password recovery is temporarily unavailable. Please try again later.",
       );
     } finally {
       setPending(false);

@@ -191,7 +191,7 @@ export function createTestContext(options?: {
     sourceTimestamp: nowIso,
     createdAt: nowIso,
     expiresAt: new Date(now + 15 * 60_000).toISOString(),
-    paystackMinimumMinor: 200,
+    minimumMinor: 200,
     consumedPaymentId: null,
   });
 
@@ -272,6 +272,7 @@ export function createTestContext(options?: {
               accountNumber: "****0000",
               verifiedAccountName: "Test Merchant",
               subaccountCode: options.payoutSubaccountCode,
+              settlementReady: true,
               createdAt: nowIso,
               updatedAt: nowIso,
             },
@@ -698,7 +699,7 @@ export function createTestContext(options?: {
         sourceTimestamp: (input as { sourceTimestamp: string }).sourceTimestamp,
         createdAt: nowIso,
         expiresAt: (input as { expiresAt: string }).expiresAt,
-        paystackMinimumMinor: 200,
+        minimumMinor: 200,
         consumedPaymentId: null,
       };
       quotes.set(record.id, record);

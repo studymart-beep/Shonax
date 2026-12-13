@@ -45,7 +45,7 @@ export default async function PayoutsPage() {
       {!result.ok ? (
         <Notice tone="warning" title="Payout history is unavailable">
           {result.reason === "not_configured"
-            ? "The shared payment API is not configured for this deployment yet."
+            ? "This part of SHONAX is temporarily unavailable. Please try again later."
             : result.message}{" "}
           No estimated balances are displayed.
         </Notice>

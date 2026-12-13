@@ -40,15 +40,15 @@ function unavailableMessage(
     return "This payment link has expired and is no longer accepting payments. No amount has been charged.";
   }
   if (!link.providerConfigured) {
-    return "Online payments are not enabled on this deployment yet. No amount has been charged.";
+    return "Online payments are not available right now. No amount has been charged.";
   }
   if (!catalog) {
     return "The secure checkout could not load supported currencies. No amount has been charged. Please refresh and try again.";
   }
   if (chargeCurrencies(catalog).length === 0) {
-    return "No Paystack currency is enabled for this deployment, so checkout cannot start. No amount has been charged.";
+    return "No payment currency is available for this link right now, so checkout cannot start. No amount has been charged.";
   }
-  return "Secure checkout is not fully configured on this deployment yet. No amount has been charged.";
+  return "Secure checkout is not available right now. No amount has been charged.";
 }
 
 export default async function GuestPaymentPage({ params }: PageProps) {
@@ -97,7 +97,7 @@ export default async function GuestPaymentPage({ params }: PageProps) {
               </p>
               <Notice tone="warning" title="No payment can be processed" className="mt-6">
                 SHONAX does not confirm payments without verified backend and
-                payment-provider confirmation. No amount has been charged.
+                secure payment confirmation. No amount has been charged.
               </Notice>
               <div className="mt-6 rounded-2xl border border-line bg-ivory/60 p-4">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/65">
@@ -203,10 +203,10 @@ export default async function GuestPaymentPage({ params }: PageProps) {
 
             {checkoutAvailable ? (
               <>
-                <Notice tone="info" title="Secure provider checkout" className="mt-6">
-                  You’ll be redirected to Paystack to complete payment. SHONAX
-                  confirms payment only after the provider reports it to the
-                  backend.
+                <Notice tone="info" title="Secure checkout" className="mt-6">
+                  You’ll continue to a secure payment page to complete
+                  payment. SHONAX confirms your payment once it has been
+                  verified.
                 </Notice>
                 <GuestCheckoutForm
                   linkCode={link.code}
@@ -264,7 +264,7 @@ export default async function GuestPaymentPage({ params }: PageProps) {
                   <div>
                     <p className="text-sm font-medium text-ink">Secure payment information</p>
                     <p className="mt-1 text-xs leading-6 text-ink/65">
-                      Card details are entered on the payment provider’s page.
+                      Card details are entered on the secure payment page.
                       SHONAX never stores your card details.
                     </p>
                   </div>

@@ -44,7 +44,7 @@ export async function updateProfileAction(
     return {
       status: "error",
       message:
-        "Your profile record could not be loaded. Confirm the Supabase profiles migration has been applied, then try again.",
+        "We couldn't load your profile right now. Please try again later.",
       fieldErrors: {},
     };
   }

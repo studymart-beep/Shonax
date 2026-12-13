@@ -81,17 +81,17 @@ const faqs = [
   {
     question: "Can I accept live payments today?",
     answer:
-      "Your account, payment links and custom forms can be set up today. Live payment processing is being finalized with our payment provider, and live charges are only enabled once verification is complete — no payment is processed or marked successful until then.",
+      "Your account, payment links and custom forms can be set up today. Online payments are available once your account verification is complete — no payment is processed or marked successful until it has been confirmed.",
   },
   {
     question: "Which currencies does SHONAX support?",
     answer:
-      "SHONAX is built for multi-currency payments, including major currencies such as USD, NGN and GBP, depending on the payment provider configuration available at checkout. The currency and amount are always confirmed on the payment page before your customer pays.",
+      "SHONAX is built for multi-currency payments, including major currencies such as USD, NGN and GBP, depending on the currencies available at checkout. The currency and amount are always confirmed on the payment page before your customer pays.",
   },
   {
     question: "How is my account and data protected?",
     answer:
-      "Accounts are secured with verified Supabase authentication, and protected areas of SHONAX check your session and role on the server before anything is rendered. Connections are encrypted with HTTPS throughout.",
+      "Your account is protected with secure sign-in and two-step verification, and only you can access your own records. Connections are encrypted throughout.",
   },
   {
     question: "Do my customers need to register to pay?",
@@ -224,8 +224,8 @@ export default function HomePage() {
 
             <p className="mt-6 flex max-w-md items-start gap-2 text-xs leading-5 text-ink/60">
               <LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-text/70" />
-              Accounts are available now — live payment processing is being
-              finalized with our payment provider.
+              Accounts are available now — online payment processing
+              opens once your verification is complete.
             </p>
           </div>
 

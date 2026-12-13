@@ -89,7 +89,7 @@ export async function getDashboardPaymentData(): Promise<DashboardPaymentData> {
       return {
         state: "unavailable",
         reason:
-          "The shared payment API is not configured for this deployment yet, so no collection figures are shown.",
+          "Payment information is temporarily unavailable, so no collection figures are shown.",
       };
     }
 
@@ -104,7 +104,7 @@ export async function getDashboardPaymentData(): Promise<DashboardPaymentData> {
     return {
       state: "unavailable",
       reason:
-        "Your payment data is temporarily unavailable from the shared API. No sample figures are substituted.",
+        "Your payment data is temporarily unavailable. No sample figures are substituted.",
     };
   }
 

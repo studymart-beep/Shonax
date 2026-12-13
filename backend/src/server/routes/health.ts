@@ -10,18 +10,23 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Pro
   ]);
 }
 
+async function databaseOk(services: AppServices): Promise<boolean> {
+  return services.store && services.config.supabase.configured
+    ? await withTimeout(
+        services.store.checkHealth(),
+        services.config.databaseHealthTimeoutMs,
+        false,
+      )
+    : false;
+}
+
+/**
+ * Public readiness probe. Deliberately minimal: it reveals only whether the
+ * service can serve requests, never internal configuration.
+ */
 export function createReadinessHandler(services: AppServices): RequestHandler {
   return async (_req, res) => {
-    const dbConnected =
-      services.store && services.config.supabase.configured
-        ? await withTimeout(
-            services.store.checkHealth(),
-            services.config.databaseHealthTimeoutMs,
-            false,
-          )
-        : false;
-
-    const ready = dbConnected;
+    const ready = await databaseOk(services);
     const status = ready ? "ok" : "degraded";
 
     res.status(ready ? 200 : 503).json({
@@ -29,24 +34,37 @@ export function createReadinessHandler(services: AppServices): RequestHandler {
         status,
         service: "shonax-api",
         timestamp: new Date().toISOString(),
-        uptimeSeconds: Math.round(process.uptime()),
         checks: {
-          database: dbConnected ? "ok" : "unavailable",
-          paymentProvider: services.provider.configured
-            ? "configured"
-            : "unconfigured",
-          notifications: services.config.notifications.configured
-            ? "configured"
-            : "unconfigured",
+          database: ready ? "ok" : "unavailable",
         },
-        config: describeConfig(services.config),
       },
       meta: { requestId: res.req.requestId },
     });
   };
 }
 
-export function healthRouter(services: AppServices) {
+/** Administrator-only detailed configuration summary. */
+export function createDetailsHandler(services: AppServices): RequestHandler {
+  return async (_req, res) => {
+    const ready = await databaseOk(services);
+
+    sendData(res, {
+      status: ready ? "ok" : "degraded",
+      checks: {
+        database: ready ? "ok" : "unavailable",
+        paymentProvider: services.provider.configured
+          ? "configured"
+          : "unconfigured",
+        notifications: services.config.notifications.configured
+          ? "configured"
+          : "unconfigured",
+      },
+      config: describeConfig(services.config),
+    });
+  };
+}
+
+export function healthRouter(services: AppServices, requireAdmin: RequestHandler) {
   const router = Router();
   router.get("/health", createReadinessHandler(services));
   router.get("/health/ready", createReadinessHandler(services));
@@ -58,5 +76,6 @@ export function healthRouter(services: AppServices) {
       uptimeSeconds: Math.round(process.uptime()),
     });
   });
+  router.get("/health/details", requireAdmin, createDetailsHandler(services));
   return router;
 }

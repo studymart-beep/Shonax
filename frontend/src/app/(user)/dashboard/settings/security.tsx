@@ -207,7 +207,7 @@ export function SecurityPage({
       setRecoveryCodes(codes.ok ? (codes.codes ?? []) : null);
       setResult({
         tone: "info",
-        title: "Two-factor authentication enabled",
+        title: "Two-step verification enabled",
         message: codes.ok
           ? recorded.message
           : `${recorded.message} Recovery codes could not be generated — open Security again to create them.`,
@@ -275,7 +275,7 @@ export function SecurityPage({
       setConfirmDisable(false);
       setResult({
         tone: "info",
-        title: "Two-factor authentication disabled",
+        title: "Two-step verification turned off",
         message: disabled.message,
       });
       router.refresh();
@@ -306,7 +306,7 @@ export function SecurityPage({
     if (!recoveryCodes) return;
     const blob = new Blob(
       [
-        "SHONAX two-factor recovery codes\n",
+        "SHONAX backup recovery codes\n",
         "Each code can be used once.\n\n",
         recoveryCodes.join("\n"),
         "\n",
@@ -326,7 +326,7 @@ export function SecurityPage({
       <div>
         <h2 className="text-base font-semibold text-ink">Security</h2>
         <p className="mt-1 text-xs leading-5 text-ink/60">
-          Password recovery, two-factor authentication and session controls for
+          Password recovery, two-step verification and session controls for
           your SHONAX account.
         </p>
       </div>
@@ -346,19 +346,19 @@ export function SecurityPage({
           </span>
           <div>
             <h3 className="text-sm font-semibold text-ink">
-              Two-factor authentication
+              Two-step verification
             </h3>
             <p className="mt-0.5 text-xs text-ink/55">
               {enabled
                 ? "An authenticator app is required when you sign in."
-                : "Add a time-based one-time code from an authenticator app."}
+                : "Add an authenticator app for an extra sign-in step."}
             </p>
           </div>
         </div>
 
         {statusError ? (
           <div className="mt-4">
-            <Notice tone="warning" title="Two-factor status unavailable">
+            <Notice tone="warning" title="Two-step verification status unavailable">
               <p>{statusError}</p>
             </Notice>
           </div>
@@ -366,7 +366,7 @@ export function SecurityPage({
 
         {mfaError ? (
           <div className="mt-4" aria-live="polite">
-            <Notice tone="warning" title="Two-factor change failed">
+            <Notice tone="warning" title="Two-step verification change failed">
               <p>{mfaError}</p>
             </Notice>
           </div>
@@ -408,7 +408,7 @@ export function SecurityPage({
                   Scan this QR code
                 </p>
                 <p className="mt-1 text-xs leading-5 text-ink/60">
-                  Use Google Authenticator, 1Password, Authy or another TOTP app.
+                  Use Google Authenticator, 1Password, Authy or another authenticator app.
                   If you cannot scan, enter this setup key manually.
                 </p>
                 <code className="mt-3 block break-all rounded-lg border border-line bg-white px-3 py-2 font-mono text-xs text-ink">
@@ -485,7 +485,7 @@ export function SecurityPage({
                   disabled={busy}
                   className={buttonClasses("secondary", "md")}
                 >
-                  Disable two-factor
+                  Turn off two-step verification
                 </button>
               ) : null}
             </div>
@@ -493,7 +493,7 @@ export function SecurityPage({
             {confirmDisable ? (
               <div className="rounded-xl border border-accent/30 bg-accent/[0.08] p-4">
                 <p className="text-sm font-semibold text-ink">
-                  Disable two-factor authentication?
+                  Turn off two-step verification?
                 </p>
                 <p className="mt-1 text-xs leading-5 text-ink/65">
                   Your authenticator and remaining recovery codes will stop
@@ -506,7 +506,7 @@ export function SecurityPage({
                     disabled={busy}
                     className={buttonClasses("primary", "md")}
                   >
-                    {busy ? "Disabling…" : "Yes, disable two-factor"}
+                    {busy ? "Turning off…" : "Yes, turn it off"}
                   </button>
                   <button
                     type="button"
@@ -535,8 +535,8 @@ export function SecurityPage({
                   Save your recovery codes
                 </p>
                 <p className="mt-1 text-xs leading-5 text-ink/60">
-                  Each code can be used once. They are shown only now — SHONAX
-                  stores hashed copies, not the codes themselves.
+                  Each code can be used once. They are shown only now and
+                  cannot be viewed again. Keep them somewhere safe.
                 </p>
               </div>
               <div className="flex gap-2">

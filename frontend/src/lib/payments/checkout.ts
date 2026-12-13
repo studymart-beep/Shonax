@@ -6,13 +6,13 @@ import type {
 
 /** Currencies the buyer may actually be charged in on this deployment. */
 export function chargeCurrencies(catalog: CurrencyCatalog): SupportedCurrency[] {
-  return catalog.currencies.filter((currency) => currency.paystackEnabled);
+  return catalog.currencies.filter((currency) => currency.checkoutEnabled);
 }
 
 /**
  * Choose the initial display currency.
  *
- * The link currency is preferred when Paystack supports it, because that avoids
+ * The link currency is preferred when it can be charged directly, because that avoids
  * an unnecessary conversion. Otherwise prefer NGN, then the first enabled
  * currency. The server still issues and locks the quote.
  */

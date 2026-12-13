@@ -344,18 +344,18 @@ export function GuestCheckoutForm({
     return (
       <Notice tone="warning" title="Online checkout is not available yet">
         {providerMessage ??
-          "This payment link can be viewed, but card checkout is not enabled on this deployment. No amount has been charged."}
+          "This payment link can be viewed, but online payment is not available right now. No amount has been charged."}
       </Notice>
     );
   }
 
   if (state.status === "started" && !state.checkoutUrl) {
     return (
-      <Notice tone="info" title="Payment started — awaiting provider confirmation">
+      <Notice tone="info" title="Payment started — awaiting confirmation">
         Payment reference{" "}
         <span className="font-mono text-xs text-ink">{state.reference}</span> has
-        been created and is pending. SHONAX will only show it as paid after
-        verified provider confirmation.{" "}
+        been created and is pending. SHONAX will only show it as paid once
+        the payment is confirmed.{" "}
         <a
           href={`/pay/result?reference=${encodeURIComponent(state.reference)}`}
           className="font-semibold underline"
@@ -370,7 +370,7 @@ export function GuestCheckoutForm({
   const quote = quoteState.status === "ready" ? quoteState.quote : null;
   const expired = quote ? isQuoteExpired(quote) || remainingSeconds <= 0 : false;
   const enabledCurrencies = catalog.currencies.filter(
-    (item) => item.paystackEnabled,
+    (item) => item.checkoutEnabled,
   );
 
   return (
@@ -528,7 +528,7 @@ export function GuestCheckoutForm({
       </button>
 
       <p className="text-center text-xs leading-6 text-ink/60">
-        The final amount is locked by the SHONAX backend and cannot be changed in
+        The final amount is locked by SHONAX and cannot be changed in
         this browser. SHONAX never stores your card details.
       </p>
     </form>

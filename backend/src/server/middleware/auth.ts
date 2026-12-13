@@ -19,7 +19,7 @@ export function createAuthMiddleware(auth: AuthService | null) {
     if (!auth) {
       return next(
         ApiError.unavailable(
-          "Authentication is not configured on this backend deployment.",
+          "Sign-in is temporarily unavailable. Please try again later.",
         ),
       );
     }

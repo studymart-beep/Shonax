@@ -24,8 +24,8 @@ export function createApiRouter(input: {
   const router = Router();
   const { services, auth } = input;
 
-  router.use(healthRouter(services));
-  router.use(docsRouter(services, services.config.apiDocsEnabled));
+  router.use(healthRouter(services, auth.requireAdmin));
+  router.use(docsRouter(services, auth.requireAdmin, services.config.apiDocsEnabled));
   router.use("/webhooks", webhooksRouter(services));
   router.use("/public", publicRouter(services, auth.authenticate));
   router.use("/auth", sessionRouter(auth.authenticate));

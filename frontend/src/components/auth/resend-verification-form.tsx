@@ -41,7 +41,7 @@ export function ResendVerificationForm({ initialEmail = "" }: { initialEmail?: s
       setSent(true);
     } catch {
       setError(
-        "Email verification is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to this deployment.",
+        "Email verification is temporarily unavailable. Please try again later.",
       );
     } finally {
       setPending(false);

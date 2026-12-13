@@ -78,7 +78,7 @@ export function RecentTransactions({
             {available
               ? "Your first verified payment will appear here. No sample records are shown."
               : reason ??
-                "Payment records will appear here after a payment provider is connected and verified."}
+                "Payment records will appear here once your first payment is confirmed."}
           </p>
         </div>
       ) : (

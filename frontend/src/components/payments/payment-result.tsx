@@ -89,13 +89,13 @@ export function PaymentResult({
         </Notice>
       ) : status === "failed" || status === "cancelled" ? (
         <Notice tone="warning" title="Payment not completed">
-          The provider did not confirm this payment. No successful charge was
+          This payment was not confirmed. No successful charge was
           recorded by SHONAX. You can return to the payment link and try again.
         </Notice>
       ) : (
-        <Notice tone="info" title="Waiting for provider confirmation">
-          SHONAX only marks a payment successful after server-side provider
-          verification. This page checks automatically; you can also refresh.
+        <Notice tone="info" title="Waiting for confirmation">
+          SHONAX only marks a payment successful once it has been
+          confirmed. This page checks automatically; you can also refresh.
         </Notice>
       )}
 
@@ -183,7 +183,7 @@ export function PaymentResult({
           disabled={checking}
           className={buttonClasses("primary", "sm")}
         >
-          {checking ? "Checking with provider…" : "Check payment status"}
+          {checking ? "Checking…" : "Check payment status"}
         </button>
         {data?.paymentLinkCode ? (
           <a

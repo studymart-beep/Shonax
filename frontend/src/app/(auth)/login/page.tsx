@@ -12,7 +12,7 @@ export const instant = false;
 
 const queryErrors: Record<string, string> = {
   configuration:
-    "Authentication is not configured for this deployment yet. Add the Supabase environment variables and redeploy.",
+    "Sign-in is temporarily unavailable. Please try again later.",
   callback:
     "We could not complete that sign-in link. It may have expired or already been used. Please try signing in again.",
   verification:

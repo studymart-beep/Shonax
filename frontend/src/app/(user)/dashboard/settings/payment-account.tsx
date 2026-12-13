@@ -43,24 +43,23 @@ export function PaymentAccountPage({
       <div>
         <h2 className="text-base font-semibold text-ink">Payment Account</h2>
         <p className="mt-1 text-xs leading-5 text-ink/60">
-          Connect your bank account to receive payouts from payment links.
-          SHONAX commission is 1% per successful transaction; the merchant share
-          is 99% before payment-provider processing fees. Actual settlement
-          follows Paystack&apos;s applicable settlement process.
+          Connect your bank account to receive settlements from payment
+          links. SHONAX charges 1% per successful transaction, so you receive
+          99% before payment processing fees.
         </p>
       </div>
 
       {loadError ? (
-        <Notice tone="warning" title="Payout account unavailable">
+        <Notice tone="warning" title="Settlement account unavailable">
           <p>{loadError}</p>
         </Notice>
       ) : null}
 
       {!loadError && payout && !account ? (
-        <Notice tone="warning" title="No payout account">
+        <Notice tone="warning" title="No settlement account">
           <p>
-            No payout account is connected yet. Add your bank account below to
-            verify it with Paystack and create your merchant subaccount.
+            No settlement account is connected yet. Add your bank account
+            below and SHONAX will verify it and set up your settlements.
           </p>
         </Notice>
       ) : null}
@@ -74,15 +73,15 @@ export function PaymentAccountPage({
               </span>
               <div>
                 <h3 className="text-sm font-semibold text-ink">
-                  Connected payout account
+                  Settlement account
                 </h3>
                 <p className="mt-0.5 text-xs text-ink/55">
-                  Verified through Paystack account resolution
+                  Bank account verified
                 </p>
               </div>
             </div>
-            <Badge tone={account.subaccountCode ? "neutral" : "accent"}>
-              {account.subaccountCode ? "Connected" : "Verification pending"}
+            <Badge tone={account.settlementReady ? "neutral" : "accent"}>
+              {account.settlementReady ? "Connected" : "Verification pending"}
             </Badge>
           </div>
 
@@ -111,27 +110,24 @@ export function PaymentAccountPage({
             </div>
             <div className="rounded-xl bg-ivory/70 p-3">
               <dt className="text-xs font-medium text-ink/55">
-                Paystack subaccount
+                Settlement account
               </dt>
               <dd className="mt-1 flex items-center gap-2 font-medium text-ink">
-                {account.subaccountCode ? (
+                {account.settlementReady ? (
                   <>
                     <CheckIcon className="h-4 w-4 text-brand-text" />
-                    <span className="font-mono text-xs">
-                      {account.subaccountCode}
-                    </span>
+                    <span>Ready to receive settlements</span>
                   </>
                 ) : (
-                  <span className="text-accent-strong">Not created</span>
+                  <span className="text-accent-strong">Not ready yet</span>
                 )}
               </dd>
             </div>
           </dl>
 
           <p className="mt-4 text-[11px] leading-5 text-ink/55">
-            Only a masked account number is stored and displayed. The raw number
-            is used once for provider onboarding and is never returned by the
-            API.
+            Only a masked account number is stored and displayed. The full
+            number is used once during verification and is never shown again.
             {account.updatedAt
               ? ` Last updated ${formatDashboardDate(account.updatedAt, format)}.`
               : ""}
@@ -149,8 +145,8 @@ export function PaymentAccountPage({
               {account ? "Update bank account" : "Add bank account"}
             </h3>
             <p className="mt-0.5 text-xs leading-5 text-ink/55">
-              SHONAX verifies the account name with Paystack before creating a
-              merchant subaccount for payouts.
+              SHONAX verifies the account name with your bank before setting
+              up settlements.
             </p>
           </div>
         </div>
@@ -161,8 +157,8 @@ export function PaymentAccountPage({
               tone={state.status === "success" ? "info" : "warning"}
               title={
                 state.status === "success"
-                  ? "Payout account updated"
-                  : "Could not update payout account"
+                  ? "Settlement account updated"
+                  : "Could not update settlement account"
               }
             >
               <p>{state.message}</p>
@@ -210,14 +206,14 @@ export function PaymentAccountPage({
               className={buttonClasses("primary", "md")}
             >
               {pending
-                ? "Verifying with Paystack…"
+                ? "Verifying…"
                 : account
                   ? "Verify and update account"
                   : "Verify and connect account"}
             </button>
             <p className="text-[11px] leading-5 text-ink/55">
-              Requires a configured Paystack secret key. Nothing is saved if
-              verification or subaccount creation fails.
+              Nothing is saved if verification fails. You can try again
+              with corrected details.
             </p>
           </div>
         </form>

@@ -152,7 +152,7 @@ export async function serverApiFetch<T>(
       "unavailable",
       null,
       "network_error",
-      "The SHONAX API could not be reached. Please try again.",
+      "We couldn't connect right now. Please try again.",
     );
   }
 
@@ -169,7 +169,7 @@ export async function serverApiFetch<T>(
       mapStatus(response.status),
       response.status,
       body?.error?.code ?? null,
-      body?.error?.message ?? "The SHONAX API could not complete this request.",
+      body?.error?.message ?? "We couldn't complete that request. Please try again.",
     );
   }
 
@@ -179,7 +179,7 @@ export async function serverApiFetch<T>(
       "error",
       response.status,
       "invalid_response",
-      "The SHONAX API returned an unexpected response.",
+      "We received an unexpected response. Please try again.",
     );
   }
 
@@ -219,7 +219,7 @@ export async function serverPublicApiFetch<T>(
       "unavailable",
       null,
       "network_error",
-      "The SHONAX API could not be reached. Please try again.",
+      "We couldn't connect right now. Please try again.",
     );
   }
 
@@ -234,7 +234,7 @@ export async function serverPublicApiFetch<T>(
       response.status,
       (payload as ApiErrorBody | null)?.error?.code ?? null,
       (payload as ApiErrorBody | null)?.error?.message ??
-        "The SHONAX API could not complete this request.",
+        "We couldn't complete that request. Please try again.",
     );
   }
 
@@ -243,7 +243,7 @@ export async function serverPublicApiFetch<T>(
       "error",
       response.status,
       "invalid_response",
-      "The SHONAX API returned an unexpected response.",
+      "We received an unexpected response. Please try again.",
     );
   }
 

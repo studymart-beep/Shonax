@@ -162,10 +162,8 @@ export function SettingsWorkspace({
             ) : (
               <Notice tone="warning" title="Profile record unavailable">
                 <p>
-                  Your auth account is active, but the profile row could not be
-                  loaded. This can be a temporary connection problem. Retry, and
-                  if it continues, confirm the Supabase profiles migration has
-                  been applied.
+                  Your account is active, but your profile couldn’t be loaded.
+                  This can be a temporary problem. Please retry in a moment.
                 </p>
                 <RetryButton label="Retry profile" className="mt-3" />
               </Notice>

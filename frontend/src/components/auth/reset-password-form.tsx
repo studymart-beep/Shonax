@@ -45,7 +45,7 @@ export function ResetPasswordForm({ hasSession }: { hasSession: boolean }) {
       setSuccess(true);
     } catch {
       setError(
-        "Password reset is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to this deployment.",
+        "Password reset is temporarily unavailable. Please try again later.",
       );
     } finally {
       setPending(false);

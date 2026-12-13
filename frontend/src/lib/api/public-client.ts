@@ -46,8 +46,8 @@ export async function publicApiFetch<T>(
           : "backend_not_configured",
       message:
         apiConfig.status === "invalid"
-          ? "The secure payment service URL is not valid on this deployment. No amount has been charged."
-          : "Online payments are not configured for this deployment yet.",
+          ? "Online payments are temporarily unavailable. No amount has been charged."
+          : "Online payments are temporarily unavailable. No amount has been charged.",
     };
   }
 

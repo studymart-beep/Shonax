@@ -91,13 +91,12 @@ export function NotificationsPage({
         </Link>
       </div>
 
-      <Notice tone="info" title="Backend-triggered notifications">
+      <Notice tone="info" title="How notifications work">
         <p>
-          Notifications are created only from verified backend events such as a
-          provider-confirmed payment. In-app notifications always appear in your
-          notification centre. Email delivery depends on the email provider
-          configured for this deployment; when it is not configured, no email is
-          sent.
+          Notifications appear here when something important happens on your
+          account, such as a confirmed payment. Email notifications are sent
+          when email is available for your account; if email isn’t available,
+          notifications still appear in your notification centre.
         </p>
       </Notice>
 
@@ -169,7 +168,7 @@ export function NotificationsPage({
               <ToggleField
                 name="email"
                 label="Email"
-                description="Send an email for the selected events when the deployment has an email provider configured."
+                description="Receive an email for the selected events."
                 defaultChecked={preferences?.email ?? true}
                 disabled={pending}
                 badge="Email"

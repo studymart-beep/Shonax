@@ -97,7 +97,7 @@ export function resolveApiBaseUrl(env: ApiBaseEnv): ApiBaseUrlConfig {
 
 export const API_CONFIG_MESSAGES = {
   missing:
-    "The SHONAX API is not configured for this deployment. Set SHONAX_API_URL (server) and NEXT_PUBLIC_API_URL (browser) to the shared backend URL.",
+    "This feature is temporarily unavailable. Please try again later.",
   invalid:
-    "The SHONAX API URL is invalid. Set SHONAX_API_URL and NEXT_PUBLIC_API_URL to an absolute http(s) backend URL.",
+    "This feature is temporarily unavailable. Please try again later.",
 } as const;

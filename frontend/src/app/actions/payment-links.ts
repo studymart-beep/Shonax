@@ -226,7 +226,7 @@ function readLinkFields(formData: FormData) {
 
 function errorMessage(reason: string, message: string): string {
   return reason === "not_configured"
-    ? "The payment API is not connected on this deployment yet."
+    ? "Payment links are temporarily unavailable. Please try again later."
     : message;
 }
 

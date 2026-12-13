@@ -372,7 +372,7 @@ export class SupabaseDataStore implements DataStore {
   private fail(context: string, error: unknown): never {
     this.logger.error({ err: error, context }, "Database operation failed");
     throw ApiError.databaseUnavailable(
-      "The database could not complete this request. No changes were made.",
+      "We couldn't complete that request. No changes were made. Please try again later.",
     );
   }
 
@@ -458,6 +458,7 @@ export class SupabaseDataStore implements DataStore {
           accountNumber: text(data.account_number),
           verifiedAccountName: text(data.verified_account_name),
           subaccountCode: text(data.subaccount_code),
+          settlementReady: Boolean(text(data.subaccount_code)?.trim()),
           createdAt: nullableText(data.created_at),
           updatedAt: nullableText(data.updated_at),
         },
@@ -501,6 +502,7 @@ export class SupabaseDataStore implements DataStore {
         accountNumber: text(row.account_number),
         verifiedAccountName: text(row.verified_account_name),
         subaccountCode: text(row.subaccount_code),
+        settlementReady: Boolean(text(row.subaccount_code)?.trim()),
         createdAt: nullableText(row.created_at),
         updatedAt: nullableText(row.updated_at),
       },
@@ -2615,7 +2617,7 @@ function mapFxQuote(row: Row): FxQuoteRecord {
     createdAt: iso(row.created_at),
     expiresAt: iso(row.expires_at),
     consumedPaymentId: nullableText(row.consumed_payment_id),
-    paystackMinimumMinor: null,
+    minimumMinor: null,
   };
 }
 

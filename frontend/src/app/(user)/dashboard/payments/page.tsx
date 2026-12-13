@@ -109,8 +109,8 @@ export default async function PaymentsPage() {
             </h2>
             <p className="mt-1.5 max-w-md text-sm leading-6 text-ink/65">
               Share a payment link from Links to receive money. Customers pay
-              securely through our payment provider — card, bank transfer and
-              other options are chosen by the customer at checkout.
+              securely at checkout — card, bank transfer and other options are
+              chosen by the customer.
             </p>
             <Link
               href={ROUTES.dashboardPaymentLinks}
@@ -193,7 +193,7 @@ export default async function PaymentsPage() {
         reason={
           transactionsAvailable
             ? undefined
-            : "Your payment records are temporarily unavailable from the shared API."
+            : "Your payment records are temporarily unavailable. Please try again later."
         }
         format={format}
       />

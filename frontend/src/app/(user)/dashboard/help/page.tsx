@@ -23,7 +23,7 @@ const faqs: { question: string; answer: ReactNode }[] = [
   {
     question: "Why don't I see revenue, payments or transactions?",
     answer:
-      "Payment tables and a payment provider are not connected yet. SHONAX shows an honest empty state instead of sample transactions or invented totals. These figures will appear only after verified payment records exist.",
+      "Figures appear here once payments have been confirmed. Until then SHONAX shows an honest empty state instead of sample transactions or invented totals.",
   },
   {
     question: "How do I update my profile?",
@@ -60,22 +60,22 @@ const faqs: { question: string; answer: ReactNode }[] = [
   {
     question: "How is my email verification handled?",
     answer:
-      "Your dashboard is protected by server-side verification. If your email is not confirmed, the workspace redirects you to the verification screen before any protected content is rendered.",
+      "Your dashboard is protected by secure sign-in verification. If your email is not confirmed, you’ll be taken to the verification screen before any protected content loads.",
   },
   {
     question: "Why are some sections marked “Coming soon”?",
     answer:
-      "Payment links, transactions, customers, payouts and reports depend on payment tables and a provider connection that are separate development milestones. Their navigation entries are real, but the pages clearly state what is still required.",
+      "Some sections open up as more payment features become available to your account. Their navigation entries are real, and the pages clearly state what is still required.",
   },
   {
     question: "Who can see my profile and records?",
     answer:
-      "Only your own authenticated account. Supabase Row Level Security restricts profile access to your own row, and every dashboard route validates your session and email verification on the server.",
+      "Only your own signed-in account. SHONAX restricts every profile and record to your account and checks your sign-in before protected pages load.",
   },
   {
     question: "Can I delete my account here?",
     answer:
-      "Account deletion is not available in this workspace yet. It requires an explicit confirmation workflow and backend support, so no deletion action is exposed.",
+      "Account deletion is not available in this workspace yet. It requires an explicit confirmation process, so no deletion action is exposed.",
   },
 ];
 

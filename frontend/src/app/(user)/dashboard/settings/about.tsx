@@ -43,7 +43,7 @@ export function AboutPage() {
           </dt>
           <dd className="mt-2 text-xs leading-6 text-ink/60">
             Create shareable payment links, collect payments and track
-            settlements through the configured payment provider.
+            settlements in one place.
           </dd>
         </div>
         <div className="rounded-2xl border border-line bg-white p-4">
@@ -52,8 +52,8 @@ export function AboutPage() {
             Account security
           </dt>
           <dd className="mt-2 text-xs leading-6 text-ink/60">
-            Server-side session verification, email verification and
-            owner-scoped records protect access to your workspace.
+            Secure sign-in, email verification and two-step verification
+            protect access to your workspace. Only you can see your records.
           </dd>
         </div>
         <div className="rounded-2xl border border-line bg-white p-4">
@@ -72,9 +72,8 @@ export function AboutPage() {
             Commission
           </dt>
           <dd className="mt-2 text-xs leading-6 text-ink/60">
-            SHONAX charges 1% per successful transaction. Merchants receive 99%
-            before payment-provider processing fees, with settlement following
-            Paystack&apos;s process.
+            SHONAX charges 1% per successful transaction. Merchants receive
+            99% before payment processing fees.
           </dd>
         </div>
       </dl>

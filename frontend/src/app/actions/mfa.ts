@@ -17,10 +17,10 @@ export type MfaActionState =
 
 function failureMessage<T>(result: Extract<ApiResult<T>, { ok: false }>): string {
   if (result.reason === "not_configured") {
-    return "The SHONAX API is not configured for this deployment, so two-factor authentication cannot be changed.";
+    return "Two-step verification settings are temporarily unavailable. Please try again later.";
   }
   if (result.code === "mfa_required") {
-    return "Verify your authenticator code first, then try again.";
+    return "Complete two-step verification first, then try again.";
   }
   if (result.reason === "unauthenticated") {
     return "Your session expired. Sign in again to continue.";
@@ -31,7 +31,7 @@ function failureMessage<T>(result: Extract<ApiResult<T>, { ok: false }>): string
 async function requireSignedIn(): Promise<MfaActionState | null> {
   const user = await getVerifiedUser();
   if (!user) {
-    return { ok: false, message: "Sign in to manage two-factor authentication." };
+    return { ok: false, message: "Sign in to manage two-step verification." };
   }
   return null;
 }
@@ -47,7 +47,7 @@ export async function completeMfaEnrollmentAction(): Promise<MfaActionState> {
   return {
     ok: true,
     message:
-      "Two-factor authentication is now enabled. Generate recovery codes before you close this page.",
+      "Two-step verification is now on. Generate backup recovery codes before you close this page.",
   };
 }
 
@@ -62,7 +62,7 @@ export async function generateRecoveryCodesAction(): Promise<MfaActionState> {
   return {
     ok: true,
     message:
-      "New recovery codes generated. Store them somewhere safe; each code can be used once.",
+      "New backup recovery codes generated. Store them somewhere safe; each code can be used once.",
     codes: result.data.codes,
   };
 }
@@ -78,7 +78,7 @@ export async function disableMfaAction(): Promise<MfaActionState> {
   return {
     ok: true,
     message:
-      "Two-factor authentication was disabled and the authenticator was removed from this account.",
+      "Two-step verification is now off, and the authenticator was removed from this account.",
   };
 }
 
@@ -105,7 +105,7 @@ export async function recoverMfaAction(code: string): Promise<MfaActionState> {
   return {
     ok: true,
     message:
-      "Recovery code accepted. Two-factor authentication was removed — set up your authenticator again as soon as you can.",
+      "Backup recovery code accepted. Two-step verification was removed — set up your authenticator again as soon as you can.",
     recovered: true,
   };
 }

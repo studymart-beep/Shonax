@@ -68,7 +68,7 @@ export function LoginForm({
     const factor = data.totp.find((item) => item.status === "verified");
     if (!factor) {
       setError(
-        "Two-factor authentication is enabled for this account, but no authenticator was found. Use a recovery code to sign in.",
+        "Two-step verification is on for this account, but no authenticator was found. Use a backup recovery code to sign in.",
       );
       setStep("recovery");
       return false;
@@ -107,7 +107,7 @@ export function LoginForm({
           setError(
             assurance.error
               ? getAuthErrorMessage(assurance.error)
-              : "We could not check your two-factor status. Try signing in again.",
+              : "We couldn't check your two-step verification status. Please try signing in again.",
           );
           return;
         }
@@ -123,7 +123,7 @@ export function LoginForm({
       } catch {
         if (!cancelled) {
           setError(
-            "Authentication is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to this deployment.",
+            "Sign-in is temporarily unavailable. Please try again later.",
           );
         }
       } finally {
@@ -169,7 +169,7 @@ export function LoginForm({
         setError(
           assurance.error
             ? getAuthErrorMessage(assurance.error)
-            : "We could not check your two-factor status. Try signing in again.",
+            : "We couldn't check your two-step verification status. Please try signing in again.",
         );
         return;
       }
@@ -185,7 +185,7 @@ export function LoginForm({
       finishSignIn();
     } catch {
       setError(
-        "Authentication is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to this deployment.",
+        "Sign-in is temporarily unavailable. Please try again later.",
       );
     } finally {
       setPending(false);
@@ -248,7 +248,7 @@ export function LoginForm({
 
     const cleaned = recoveryCode.trim().toUpperCase();
     if (!cleaned) {
-      setError("Enter one of your recovery codes.");
+      setError("Enter one of your backup recovery codes.");
       return;
     }
 
@@ -301,7 +301,7 @@ export function LoginForm({
         {step === "mfa"
           ? "Two-Step Verification"
           : step === "recovery"
-            ? "Use a Recovery Code"
+            ? "Use a Backup Recovery Code"
             : step === "recovered"
               ? "Recovered"
               : "Welcome Back"}
@@ -310,9 +310,9 @@ export function LoginForm({
         {step === "mfa"
           ? "Enter the 6-digit code from your authenticator app to finish signing in."
           : step === "recovery"
-            ? "Enter one unused recovery code. It removes your authenticator so you can enrol again."
+            ? "Enter one unused backup recovery code. It removes your authenticator so you can enrol again."
             : step === "recovered"
-              ? "Your recovery code was accepted and two-factor authentication was removed."
+              ? "Your backup recovery code was accepted and two-step verification was removed."
               : "Sign in to your SHONAX account."}
       </p>
       <span aria-hidden="true" className="mt-4 block h-1 w-14 rounded-full bg-accent" />
@@ -489,7 +489,7 @@ export function LoginForm({
               disabled={pending}
               className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-brand-text underline decoration-brand/40 underline-offset-4 transition-colors hover:text-brand-text-strong disabled:opacity-50"
             >
-              <KeyRoundIcon className="h-4 w-4" /> Use a recovery code
+              <KeyRoundIcon className="h-4 w-4" /> Use a backup recovery code
             </button>
             <button
               type="button"
@@ -534,7 +534,7 @@ export function LoginForm({
             disabled={pending}
             className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-6 text-base font-semibold text-on-brand shadow-sm transition-colors hover:bg-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 sm:h-[3.25rem]"
           >
-            {pending ? "Checking code…" : "Use recovery code"}
+            {pending ? "Checking code…" : "Use backup recovery code"}
           </button>
 
           <div className="flex flex-col gap-2 text-center">

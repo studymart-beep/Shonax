@@ -142,7 +142,7 @@ export async function updatePreferencesAction(
   if (!result.ok) {
     return failure(
       result.reason === "not_configured"
-        ? "The shared payment API is not configured for this deployment, so preferences cannot be saved."
+        ? "Preferences can't be saved right now. Please try again later."
         : result.message,
     );
   }
@@ -180,7 +180,7 @@ export async function updateNotificationsAction(
   if (!result.ok) {
     return failure(
       result.reason === "not_configured"
-        ? "The shared payment API is not configured for this deployment, so notification preferences cannot be saved."
+        ? "Notification preferences can't be saved right now. Please try again later."
         : result.message,
     );
   }
@@ -227,7 +227,7 @@ export async function savePayoutAccountAction(
   if (!result.ok) {
     return failure(
       result.reason === "not_configured"
-        ? "The shared payment API is not configured for this deployment, so the payout account cannot be connected."
+        ? "Your settlement account can't be connected right now. Please try again later."
         : result.message,
       result.code === "validation_error"
         ? { accountNumber: "Check the bank details and try again." }
@@ -240,7 +240,7 @@ export async function savePayoutAccountAction(
   const verifiedName = result.data.payout?.verifiedAccountName;
   return success(
     verifiedName
-      ? `Payout account connected for ${verifiedName}. Paystack onboarding is complete.`
-      : "Payout account connected. Paystack onboarding is complete.",
+      ? `Settlement account connected for ${verifiedName}. Your account is ready to receive settlements.`
+      : "Settlement account connected. Your account is ready to receive settlements.",
   );
 }

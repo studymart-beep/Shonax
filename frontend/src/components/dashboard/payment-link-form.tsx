@@ -737,9 +737,8 @@ export function PaymentLinkForm({
       ) : null}
 
       <Notice tone="info" title="How this link works">
-        Buyers pay through a verified payment provider without a SHONAX account.
-        A payment is only marked successful after server-side provider
-        verification or a signed webhook.
+        Buyers pay securely at checkout without a SHONAX account. A payment
+        is only marked successful once SHONAX has confirmed it.
       </Notice>
 
       <div className="border-t border-line pt-4">
