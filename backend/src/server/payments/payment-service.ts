@@ -788,6 +788,40 @@ export class PaymentService {
     });
   }
 
+  async resolveBankAccount(
+    ownerId: string,
+    bankName: string,
+    accountNumber: string,
+  ): Promise<{ success: boolean; verifiedAccountName?: string; error?: string }> {
+    if (!this.provider.configured) {
+      return { success: false, error: "Payment provider is not configured." };
+    }
+    if (this.provider.resolveBankAccount) {
+      return this.provider.resolveBankAccount(ownerId, bankName, accountNumber);
+    }
+    return { success: false, error: "Bank account resolution is not supported by this provider." };
+  }
+
+  async createPaystackSubaccount(
+    ownerId: string,
+    bankName: string,
+    accountName: string,
+    accountNumber: string,
+  ): Promise<{ success: boolean; subaccountCode?: string; error?: string }> {
+    if (!this.provider.configured) {
+      return { success: false, error: "Payment provider is not configured." };
+    }
+    if (this.provider.createPaystackSubaccount) {
+      return this.provider.createPaystackSubaccount(
+        ownerId,
+        bankName,
+        accountName,
+        accountNumber,
+      );
+    }
+    return { success: false, error: "Subaccount creation is not supported by this provider." };
+  }
+
   async reconcile(payment: StoredPayment): Promise<PaymentStatus> {
     if (!payment.providerPaymentId) {
       throw ApiError.conflict("This payment has no provider reference to reconcile.");

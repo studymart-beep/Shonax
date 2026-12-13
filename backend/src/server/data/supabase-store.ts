@@ -51,6 +51,7 @@ import type {
   ProviderEventInput,
   ProviderEventRecord,
   PublicPaymentLinkRecord,
+  PayoutAccount,
   ReportRange,
   StoredExchangeRateSnapshot,
   StoredPayment,
@@ -275,6 +276,89 @@ export class SupabaseDataStore implements DataStore {
           notificationsEnabled: true,
           updatedAt: null,
         };
+  }
+
+  async getPayoutAccount(userId: string): Promise<{ hasAccount: boolean | null; payout: PayoutAccount | null } | null> {
+    try {
+      const { data, error } = await this.client
+        .from("payout_accounts")
+        .select("id, bank_name, account_number, verified_account_name, subaccount_code, created_at, updated_at")
+        .eq("owner_id", userId)
+        .maybeSingle<Row>();
+
+      if (error) {
+        this.logger.error({ err: error, context: "getPayoutAccount" }, "Database operation failed");
+        return null;
+      }
+
+      if (!data) {
+        return { hasAccount: null, payout: null };
+      }
+
+      return {
+        hasAccount: true,
+        payout: {
+          id: text(data.id),
+          bankName: text(data.bank_name),
+          accountNumber: text(data.account_number),
+          verifiedAccountName: text(data.verified_account_name),
+          subaccountCode: text(data.subaccount_code),
+          createdAt: nullableText(data.created_at),
+          updatedAt: nullableText(data.updated_at),
+        },
+      };
+    } catch {
+      return { hasAccount: null, payout: null };
+    }
+  }
+
+  async upsertPayoutAccount(
+    userId: string,
+    patch: { bankName: string; accountNumber: string; verifiedAccountName: string; subaccountCode?: string | null },
+  ): Promise<{ hasAccount: boolean; payout: PayoutAccount }> {
+    const current = await this.getPayoutAccount(userId);
+
+    const { data, error } = await this.client
+      .from("payout_accounts")
+      .upsert(
+        {
+          owner_id: userId,
+          bank_name: patch.bankName,
+          account_number: patch.accountNumber,
+          verified_account_name: patch.verifiedAccountName,
+          subaccount_code: patch.subaccountCode ?? null,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "owner_id" },
+      )
+      .select("id, bank_name, account_number, verified_account_name, subaccount_code, created_at, updated_at")
+      .maybeSingle<Row>();
+
+    if (error) this.fail("upsertPayoutAccount", error);
+
+    const row = data ?? { id: "", bank_name: "", account_number: "", verified_account_name: "", subaccount_code: "", created_at: "", updated_at: "" } as Row;
+
+    return {
+      hasAccount: true,
+      payout: {
+        id: text(row.id),
+        bankName: text(row.bank_name),
+        accountNumber: text(row.account_number),
+        verifiedAccountName: text(row.verified_account_name),
+        subaccountCode: text(row.subaccount_code),
+        createdAt: nullableText(row.created_at),
+        updatedAt: nullableText(row.updated_at),
+      },
+    };
+  }
+
+  async confirmPayoutAccount(userId: string): Promise<void> {
+    const { error } = await this.client
+      .from("payout_accounts")
+      .update({ confirmed_at: new Date().toISOString() })
+      .eq("owner_id", userId);
+
+    if (error) this.fail("confirmPayoutAccount", error);
   }
 
   async updateAccountSettings(

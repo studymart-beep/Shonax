@@ -29,6 +29,16 @@ import type {
   Transaction,
 } from "../../contracts/index.js";
 
+export type PayoutAccount = {
+  id: string;
+  bankName: string;
+  accountNumber: string; // masked/stored as "***MASKED***" never raw
+  verifiedAccountName: string | null;
+  subaccountCode: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
 export type ListOptions = {
   limit: number;
   offset: number;

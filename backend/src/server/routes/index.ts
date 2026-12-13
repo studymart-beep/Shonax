@@ -9,6 +9,7 @@ import { docsRouter } from "./docs.js";
 import { healthRouter } from "./health.js";
 import { paymentLinksRouter } from "./payment-links.js";
 import { payoutsRouter } from "./payouts.js";
+import { payoutAccountRouter } from "./payout-account.js";
 import { publicRouter } from "./public.js";
 import { reportsRouter } from "./reports.js";
 import { transactionsRouter } from "./transactions.js";
@@ -27,6 +28,7 @@ export function createApiRouter(input: {
   router.use("/public", publicRouter(services, auth.authenticate));
   router.use("/auth", sessionRouter(auth.authenticate));
   router.use("/account", accountRouter(services, auth.authenticate));
+  router.use("/account/payout-account", payoutAccountRouter(services));
   router.use("/dashboard", dashboardRouter(services, auth.authenticate));
   router.use("/payment-links", paymentLinksRouter(services, auth.authenticate));
   router.use("/transactions", transactionsRouter(services, auth.authenticate));

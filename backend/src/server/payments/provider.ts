@@ -8,6 +8,10 @@ export type InitializePaymentInput = {
   customerEmail: string | null;
   successUrl: string;
   cancelUrl: string;
+  /** Optional subaccount code for payment split. When provided, percentage_charge is also required. */
+  subaccountCode?: string;
+  /** Optional percentage charge for the subaccount (0-100). The subaccount receives this % of the total. */
+  percentageCharge?: number;
 };
 
 export type InitializedPayment = {
@@ -64,4 +68,6 @@ export interface PaymentProvider {
     headers: Record<string, string | string[] | undefined>,
   ): Promise<VerifiedWebhookEvent>;
   refund(request: RefundRequest): Promise<ProviderRefundResult>;
+  resolveBankAccount?(ownerId: string, bankName: string, accountNumber: string): Promise<{ success: boolean; verifiedAccountName?: string; error?: string }>;
+  createPaystackSubaccount?(ownerId: string, bankName: string, accountName: string, accountNumber: string): Promise<{ success: boolean; subaccountCode?: string; error?: string }>;
 }

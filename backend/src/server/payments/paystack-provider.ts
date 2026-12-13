@@ -247,6 +247,11 @@ export class PaystackPaymentProvider implements PaymentProvider {
           reference: input.reference,
           description: input.description.slice(0, 500),
         },
+        ...(input.subaccountCode && {
+          subaccount: input.subaccountCode,
+          percentage_charge: input.percentageCharge ?? 1,
+        }),
+        bearer: "account",
       }),
     });
 
@@ -362,5 +367,88 @@ export class PaystackPaymentProvider implements PaymentProvider {
       providerRefundId: String(data.id ?? ""),
       status: String(data.status ?? "pending"),
     };
+  }
+
+  async createPaystackSubaccount(
+    ownerId: string,
+    bankName: string,
+    accountName: string,
+    accountNumber: string,
+  ): Promise<{ success: boolean; subaccountCode?: string; error?: string }> {
+    try {
+      const body = await this.request("/subaccount/create", {
+        method: "POST",
+        body: JSON.stringify({
+          type: "nuban",
+          name: accountName,
+          currency: "NGN",
+          bank_name: bankName,
+          account_number: accountNumber,
+        }),
+      });
+
+      if (body.status === true && body.data) {
+        const data = body.data as {
+          id: string;
+          currency: string;
+          overage: string;
+          at: string;
+          domain: string;
+          overage_description: string;
+        };
+        return {
+          success: true,
+          subaccountCode: data.id,
+        };
+      }
+
+      return {
+        success: false,
+        error: typeof body.message === "string" ? body.message : "Subaccount creation failed.",
+      };
+    } catch (error: any) {
+      this.logger.error({ err: error }, "Paystack subaccount creation failed");
+      return {
+        success: false,
+        error: error.message || "Subaccount creation failed.",
+      };
+    }
+  }
+
+  async resolveBankAccount(
+    _ownerId: string,
+    bankName: string,
+    accountNumber: string,
+  ): Promise<{ success: boolean; verifiedAccountName?: string; error?: string }> {
+    try {
+      const body = await this.request("/bank-account/resolve", {
+        method: "POST",
+        body: JSON.stringify({
+          bank_name: bankName,
+          account_number: accountNumber,
+        }),
+      });
+
+      if (body.status === true && body.data) {
+        const data = body.data as { account_name?: string; [key: string]: unknown };
+        return {
+          success: true,
+          verifiedAccountName: typeof data.account_name === "string"
+            ? data.account_name
+            : undefined,
+        };
+      }
+
+      return {
+        success: false,
+        error: typeof body.message === "string" ? body.message : "Bank account resolution failed.",
+      };
+    } catch (error: any) {
+      this.logger.error({ err: error }, "Paystack bank account resolution failed");
+      return {
+        success: false,
+        error: error.message || "Bank account resolution failed.",
+      };
+    }
   }
 }
