@@ -166,6 +166,26 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     sendData(res, preview);
   });
 
+  /**
+   * Re-verify one payment against the provider and reconcile local
+   * state from the verified response. Read-only toward the provider;
+   * the recovery path for a payment stuck in Pending (e.g. missed
+   * webhook). Admin-only via router.use(requireAdmin).
+   */
+  router.post("/payments/:reference/reconcile", async (req, res) => {
+    if (!services.paymentService) {
+      throw ApiError.unavailable(
+        "Payment reconciliation is temporarily unavailable.",
+      );
+    }
+    const { reference } = parseParams(
+      req,
+      z.object({ reference: z.string().trim().min(1).max(128) }),
+    );
+    const result = await services.paymentService.reconcileByReference(reference);
+    sendData(res, result);
+  });
+
   router.get("/refunds", async (req, res) => {
     const store = requireStore(services);
     const options = parseQuery(req, paginationSchema);

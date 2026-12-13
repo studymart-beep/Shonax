@@ -331,6 +331,19 @@ export function publicRouter(services: AppServices, _authenticate: RequestHandle
     sendData(res, status);
   });
 
+  router.get("/payments/:reference/receipt.pdf", async (req, res) => {
+    const paymentService = requirePaymentService(services);
+    const { reference } = parseParams(req, paymentReferenceParamsSchema);
+    const pdf = await paymentService.getPaymentDocument(reference);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="shonax-${reference}.pdf"`,
+    );
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).send(pdf);
+  });
+
   router.post("/payments/:reference/verify", async (req, res) => {
     const paymentService = requirePaymentService(services);
     const { reference } = parseParams(req, paymentReferenceParamsSchema);

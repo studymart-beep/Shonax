@@ -456,6 +456,15 @@ export interface DataStore {
     commissionBps: number;
   }): Promise<void>;
   getPaymentById(paymentId: string): Promise<StoredPayment | null>;
+  /**
+   * Non-terminal payments with a provider reference, created within the
+   * given window, oldest first — the reconciliation sweep worklist.
+   */
+  listPendingPaymentsForReconciliation(input: {
+    createdAfterIso: string;
+    createdBeforeIso: string;
+    limit: number;
+  }): Promise<StoredPayment[]>;
 
   createCommission(input: {
     paymentId: string;

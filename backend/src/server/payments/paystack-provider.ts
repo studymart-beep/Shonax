@@ -188,6 +188,16 @@ export class PaystackPaymentProvider implements PaymentProvider {
     this.secretKey = config.payments.paystack.secretKey;
     this.webhookSecret = config.payments.paystack.webhookSecret;
     this.configured = Boolean(this.secretKey);
+    if (this.configured && !this.webhookSecret) {
+      // Diagnostic only (no secret values logged): without the whsec_
+      // signing secret, modern Paystack-Signature webhooks can never
+      // verify and every delivery is rejected with 401. Legacy
+      // x-paystack-signature verification with the secret key still works.
+      this.logger.warn(
+        {},
+        "Paystack webhook signing secret (PAYSTACK_WEBHOOK_SECRET) is not configured; modern webhooks will be rejected",
+      );
+    }
   }
 
   private requireSecret(): string {

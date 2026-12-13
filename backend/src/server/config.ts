@@ -73,6 +73,11 @@ const envSchema = z.object({
   DEFAULT_TIMEZONE: z.string().trim().default("UTC"),
 
   DATABASE_HEALTH_TIMEOUT_MS: z.coerce.number().int().min(500).default(5_000),
+  PAYMENT_RECONCILIATION_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(10_000)
+    .default(300_000),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).default(10_000),
 
   SUPABASE_CHECKOUT_BUCKET: z.string().trim().default("checkout-uploads"),
@@ -182,6 +187,7 @@ export type AppConfig = {
     recoveryCodeCount: number;
   };
   databaseHealthTimeoutMs: number;
+  paymentReconciliationIntervalMs: number;
   shutdownTimeoutMs: number;
   uploads: {
     bucket: string;
@@ -454,6 +460,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       recoveryCodeCount: value.MFA_RECOVERY_CODE_COUNT,
     },
     databaseHealthTimeoutMs: value.DATABASE_HEALTH_TIMEOUT_MS,
+    paymentReconciliationIntervalMs: value.PAYMENT_RECONCILIATION_INTERVAL_MS,
     shutdownTimeoutMs: value.SHUTDOWN_TIMEOUT_MS,
     uploads: {
       bucket: value.SUPABASE_CHECKOUT_BUCKET,

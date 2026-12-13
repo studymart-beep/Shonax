@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 /**
- * Current year computed after mount. Reading `new Date()` during render
- * is unstable for statically prerendered pages in this Next version.
+ * Current year, read only after hydration. Reading `new Date()` during
+ * render is unstable for statically prerendered pages in this Next
+ * version, so the server snapshot intentionally renders nothing.
  */
 export function FooterYear() {
-  const [year, setYear] = useState<number | null>(null);
-
-  useEffect(() => {
-    setYear(new Date().getFullYear());
-  }, []);
+  const year = useSyncExternalStore(
+    () => () => undefined,
+    () => new Date().getFullYear(),
+    () => null,
+  );
 
   return <>{year ?? ""}</>;
 }

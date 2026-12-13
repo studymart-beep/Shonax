@@ -459,6 +459,7 @@ export type PublicPaymentStatus = {
   status: PaymentStatus;
   paymentLinkCode: string | null;
   paymentLinkTitle: string | null;
+  businessName?: string | null;
   amountMinor: number;
   currency: string;
   baseAmountMinor: number | null;

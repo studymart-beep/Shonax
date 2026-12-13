@@ -14,6 +14,10 @@ import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import type { NotificationService } from "../notifications/notification-service.js";
 import { calculateCommissionMinor } from "./commission.js";
+import {
+  documentKindForStatus,
+  renderPaymentDocument,
+} from "../receipts/payment-document.js";
 import type { PaymentProvider } from "./provider.js";
 import { generatePaymentReference } from "./references.js";
 
@@ -232,6 +236,162 @@ export class PaymentService {
         "Payment notification could not be created",
       );
     }
+    // Buyer confirmation is best-effort and independent: a delivery
+    // problem here must never affect the verified payment outcome.
+    try {
+      await this.notifications.buyerPaymentEmail(payment, status);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, paymentId: payment.id, status },
+        "Buyer payment email could not be queued",
+      );
+    }
+  }
+
+  /**
+   * The single reconciliation core used by webhooks, callback/result-page
+   * verification, the pending-payment sweep, and the admin reconcile
+   * endpoint. The provider's verified response is authoritative: amount,
+   * currency, and reference must match the SHONAX record before any
+   * status is applied. Commission + settlement accrue exactly once, on
+   * the transition into `successful`.
+   */
+  private async reconcileWithProvider(
+    payment: StoredPayment,
+    providerPaymentIdOverride?: string,
+  ): Promise<{ status: PaymentStatus; mismatch: boolean }> {
+    const providerPaymentId =
+      providerPaymentIdOverride ?? payment.providerPaymentId;
+    if (!providerPaymentId) {
+      return { status: payment.status, mismatch: false };
+    }
+
+    const verified = await this.provider.verifyPayment(providerPaymentId);
+    // Snapshot before any write: the transition guards below must compare
+    // against the status as loaded, not whatever the store updates to.
+    const previousStatus = payment.status;
+    const referenceMismatch =
+      Boolean(verified.providerReference) &&
+      verified.providerReference !== payment.reference;
+
+    if (
+      verified.amountMinor !== payment.amountMinor ||
+      verified.currency.toUpperCase() !== payment.currency.toUpperCase() ||
+      referenceMismatch
+    ) {
+      this.logger.error(
+        {
+          paymentId: payment.id,
+          expectedAmountMinor: payment.amountMinor,
+          verifiedAmountMinor: verified.amountMinor,
+          expectedCurrency: payment.currency,
+          verifiedCurrency: verified.currency,
+          referenceMismatch,
+        },
+        "Verified payment does not match the SHONAX payment",
+      );
+      await this.store.markPaymentVerified({
+        paymentId: payment.id,
+        status: "failed",
+        providerPaymentId: verified.providerPaymentId,
+        providerStatus: "amount_currency_or_reference_mismatch",
+        paymentMethod: verified.paymentMethod ?? null,
+      });
+      await this.store.audit({
+        actorId: null,
+        actorRole: "system",
+        action: "payment.verification.mismatch",
+        resourceType: "payment",
+        resourceId: payment.id,
+        metadata: {
+          expectedAmountMinor: payment.amountMinor,
+          verifiedAmountMinor: verified.amountMinor,
+          expectedCurrency: payment.currency,
+          verifiedCurrency: verified.currency,
+          referenceMismatch,
+        },
+        ipAddress: null,
+        userAgent: null,
+      });
+      await this.notifyPayment(payment, "failed");
+      return { status: "failed", mismatch: true };
+    }
+
+    await this.store.markPaymentVerified({
+      paymentId: payment.id,
+      status: verified.status,
+      providerPaymentId: verified.providerPaymentId,
+      providerStatus: verified.providerStatus,
+      paymentMethod: verified.paymentMethod ?? null,
+    });
+
+    if (verified.status === "successful" && previousStatus !== "successful") {
+      await this.accrueCommission(payment);
+    }
+
+    if (previousStatus !== verified.status) {
+      await this.notifyPayment(payment, verified.status);
+    }
+
+    return { status: verified.status, mismatch: false };
+  }
+
+  /**
+   * Re-verify one payment by reference (admin-triggered reconciliation).
+   * Read-only toward the provider; updates local state only from the
+   * verified provider response.
+   */
+  async reconcileByReference(reference: string): Promise<PublicPaymentStatus> {
+    const payment = await this.store.getPaymentByReference(reference);
+    if (!payment || payment.provider !== this.provider.name) {
+      throw ApiError.notFound("No SHONAX payment matches this reference.");
+    }
+
+    if (
+      payment.status === "successful" ||
+      payment.status === "refunded" ||
+      payment.status === "partially_refunded" ||
+      payment.status === "failed" ||
+      payment.status === "cancelled"
+    ) {
+      return this.publicStatus(payment);
+    }
+
+    const result = await this.reconcileWithProvider(payment);
+    const updated = await this.store.getPaymentByReference(payment.reference);
+    void result;
+    return this.publicStatus(updated ?? payment);
+  }
+
+  /**
+   * Sweep: re-verify recent non-terminal payments against the provider.
+   * This is the safety net for missed/failed webhooks (signature or
+   * delivery failures, bank-transfer confirmation delays, customers who
+   * never return to the result page). Returns how many payments changed
+   * status. Per-payment failures are logged and skipped.
+   */
+  async reconcilePendingPayments(limit = 25): Promise<number> {
+    const now = Date.now();
+    const pending = await this.store.listPendingPaymentsForReconciliation({
+      createdAfterIso: new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString(),
+      createdBeforeIso: new Date(now - 60_000).toISOString(),
+      limit,
+    });
+
+    let changed = 0;
+    for (const payment of pending) {
+      const before = payment.status;
+      try {
+        const result = await this.reconcileWithProvider(payment);
+        if (result.status !== before) changed += 1;
+      } catch (error) {
+        this.logger.warn(
+          { err: error, paymentId: payment.id, reference: payment.reference },
+          "Pending payment reconciliation failed; will retry next sweep",
+        );
+      }
+    }
+    return changed;
   }
 
   async initializeGuestCheckout(
@@ -599,52 +759,9 @@ export class PaymentService {
         };
       }
 
-      const verified = await this.provider.verifyPayment(providerPaymentId);
-
-      const referenceMismatch =
-        Boolean(verified.providerReference) &&
-        verified.providerReference !== payment.reference;
-
-      if (
-        verified.amountMinor !== payment.amountMinor ||
-        verified.currency.toUpperCase() !== payment.currency.toUpperCase() ||
-        referenceMismatch
-      ) {
-        this.logger.error(
-          {
-            paymentId: payment.id,
-            expectedAmountMinor: payment.amountMinor,
-            verifiedAmountMinor: verified.amountMinor,
-            expectedCurrency: payment.currency,
-            verifiedCurrency: verified.currency,
-            referenceMismatch,
-          },
-          "Verified payment does not match the SHONAX payment",
-        );
-        await this.store.markPaymentVerified({
-          paymentId: payment.id,
-          status: "failed",
-          providerPaymentId: verified.providerPaymentId,
-          providerStatus: "amount_currency_or_reference_mismatch",
-          paymentMethod: verified.paymentMethod ?? null,
-        });
-        await this.store.finishProviderEvent(
-          recordId,
-          "failed",
-          "Verified amount, currency or reference did not match.",
-        );
-        await this.notifyPayment(payment, "failed");
-        return {
-          received: true,
-          duplicate: false,
-          ignored: false,
-          paymentStatus: "failed",
-        };
-      }
-
-      // Never downgrade a payment already verified as successful because of an
-      // out-of-order or late non-success webhook.
-      if (payment.status === "successful" && verified.status !== "successful") {
+      // Never downgrade (or re-accrue) a payment already verified as
+      // successful because of an out-of-order or late webhook.
+      if (payment.status === "successful") {
         await this.store.finishProviderEvent(
           recordId,
           "processed",
@@ -658,23 +775,23 @@ export class PaymentService {
         };
       }
 
-      await this.store.markPaymentVerified({
-        paymentId: payment.id,
-        status: verified.status,
-        providerPaymentId: verified.providerPaymentId,
-        providerStatus: verified.providerStatus,
-        paymentMethod: verified.paymentMethod ?? null,
-      });
+      const result = await this.reconcileWithProvider(payment, providerPaymentId);
 
-      if (verified.status === "successful" && payment.status !== "successful") {
-        await this.accrueCommission(payment);
+      if (result.mismatch) {
+        await this.store.finishProviderEvent(
+          recordId,
+          "failed",
+          "Verified amount, currency or reference did not match.",
+        );
+        return {
+          received: true,
+          duplicate: false,
+          ignored: false,
+          paymentStatus: "failed",
+        };
       }
 
       await this.store.finishProviderEvent(recordId, "processed");
-
-      if (payment.status !== verified.status) {
-        await this.notifyPayment(payment, verified.status);
-      }
 
       await this.store.audit({
         actorId: null,
@@ -685,7 +802,7 @@ export class PaymentService {
         metadata: {
           provider: this.provider.name,
           eventType: event.eventType,
-          status: verified.status,
+          status: result.status,
         },
         ipAddress: null,
         userAgent: null,
@@ -695,7 +812,7 @@ export class PaymentService {
         received: true,
         duplicate: false,
         ignored: false,
-        paymentStatus: verified.status,
+        paymentStatus: result.status,
       };
     } catch (error) {
       await this.store.finishProviderEvent(
@@ -712,11 +829,22 @@ export class PaymentService {
       ? await this.store.getPaymentLink(payment.ownerId, payment.paymentLinkId)
       : null;
 
+    let businessName: string | null = null;
+    if (link?.code) {
+      try {
+        const record = await this.store.getPublicPaymentLink(link.code);
+        businessName = record?.businessName ?? null;
+      } catch {
+        businessName = null;
+      }
+    }
+
     return {
       reference: payment.reference,
       status: payment.status,
       paymentLinkCode: link?.code ?? null,
       paymentLinkTitle: link?.title ?? null,
+      businessName,
       amountMinor: payment.amountMinor,
       currency: payment.currency,
       baseAmountMinor: payment.baseAmountMinor,
@@ -733,6 +861,58 @@ export class PaymentService {
       throw ApiError.notFound("No SHONAX payment matches this reference.");
     }
     return this.publicStatus(payment);
+  }
+
+  /**
+   * Verified payment document (paid receipt / failed confirmation /
+   * cancelled confirmation) rendered from the stored record. The
+   * unguessable payment reference is the access capability, consistent
+   * with the public status endpoint; contents always come from the
+   * database record, never from request input.
+   */
+  async getPaymentDocument(reference: string): Promise<Buffer> {
+    const payment = await this.store.getPaymentByReference(reference);
+    if (!payment || payment.provider !== this.provider.name) {
+      throw ApiError.notFound("No SHONAX payment matches this reference.");
+    }
+
+    if (!documentKindForStatus(payment.status)) {
+      throw ApiError.conflict(
+        "A payment document is available once the payment outcome has been verified.",
+      );
+    }
+
+    let businessName: string | null = null;
+    let description: string | null = payment.description ?? null;
+    if (payment.paymentLinkId) {
+      const link = await this.store.getPaymentLink(
+        payment.ownerId,
+        payment.paymentLinkId,
+      );
+      description = link?.title ?? description;
+      if (link?.code) {
+        try {
+          const record = await this.store.getPublicPaymentLink(link.code);
+          businessName = record?.businessName ?? null;
+        } catch {
+          businessName = null;
+        }
+      }
+    }
+
+    return renderPaymentDocument({
+      status: payment.status,
+      reference: payment.reference,
+      amountMinor: payment.amountMinor,
+      currency: payment.currency,
+      businessName,
+      description,
+      customerName: payment.customerName,
+      customerEmail: payment.customerEmail,
+      paymentMethod: payment.paymentMethod,
+      createdAt: payment.createdAt,
+      verifiedAt: payment.verifiedAt,
+    });
   }
 
   /**
@@ -759,60 +939,13 @@ export class PaymentService {
       return this.publicStatus(payment);
     }
 
-    const verified = await this.provider.verifyPayment(payment.providerPaymentId);
-    const referenceMismatch =
-      Boolean(verified.providerReference) &&
-      verified.providerReference !== payment.reference;
-
-    if (
-      verified.amountMinor !== payment.amountMinor ||
-      verified.currency.toUpperCase() !== payment.currency.toUpperCase() ||
-      referenceMismatch
-    ) {
-      await this.store.markPaymentVerified({
-        paymentId: payment.id,
-        status: "failed",
-        providerPaymentId: verified.providerPaymentId,
-        providerStatus: "amount_currency_or_reference_mismatch",
-        paymentMethod: verified.paymentMethod ?? null,
-      });
-      await this.store.audit({
-        actorId: null,
-        actorRole: "system",
-        action: "payment.verification.mismatch",
-        resourceType: "payment",
-        resourceId: payment.id,
-        metadata: {
-          expectedAmountMinor: payment.amountMinor,
-          verifiedAmountMinor: verified.amountMinor,
-          expectedCurrency: payment.currency,
-          verifiedCurrency: verified.currency,
-        },
-        ipAddress: null,
-        userAgent: null,
-      });
-      await this.notifyPayment(payment, "failed");
+    const result = await this.reconcileWithProvider(payment);
+    if (result.mismatch) {
       throw new ApiError(
         409,
         "payment_provider_error",
         "We couldn't match this payment to our records, so it was not marked successful.",
       );
-    }
-
-    await this.store.markPaymentVerified({
-      paymentId: payment.id,
-      status: verified.status,
-      providerPaymentId: verified.providerPaymentId,
-      providerStatus: verified.providerStatus,
-      paymentMethod: verified.paymentMethod ?? null,
-    });
-
-    if (payment.status !== verified.status) {
-      await this.notifyPayment(payment, verified.status);
-    }
-
-    if (verified.status === "successful") {
-      await this.accrueCommission(payment);
     }
 
     const updated = await this.store.getPaymentByReference(payment.reference);
@@ -904,43 +1037,7 @@ export class PaymentService {
       throw ApiError.conflict("This payment has no provider reference to reconcile.");
     }
 
-    const verified = await this.provider.verifyPayment(payment.providerPaymentId);
-    const referenceMismatch =
-      Boolean(verified.providerReference) &&
-      verified.providerReference !== payment.reference;
-
-    if (
-      verified.amountMinor !== payment.amountMinor ||
-      verified.currency.toUpperCase() !== payment.currency.toUpperCase() ||
-      referenceMismatch
-    ) {
-      await this.store.markPaymentVerified({
-        paymentId: payment.id,
-        status: "failed",
-        providerPaymentId: verified.providerPaymentId,
-        providerStatus: "amount_currency_or_reference_mismatch",
-        paymentMethod: verified.paymentMethod ?? null,
-      });
-      await this.notifyPayment(payment, "failed");
-      return "failed";
-    }
-
-    await this.store.markPaymentVerified({
-      paymentId: payment.id,
-      status: verified.status,
-      providerPaymentId: verified.providerPaymentId,
-      providerStatus: verified.providerStatus,
-      paymentMethod: verified.paymentMethod ?? null,
-    });
-
-    if (payment.status !== verified.status) {
-      await this.notifyPayment(payment, verified.status);
-    }
-
-    if (verified.status === "successful" && payment.status !== "successful") {
-      await this.accrueCommission(payment);
-    }
-
-    return verified.status;
+    const result = await this.reconcileWithProvider(payment);
+    return result.status;
   }
 }

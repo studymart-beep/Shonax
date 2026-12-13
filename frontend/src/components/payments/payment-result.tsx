@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PublicPaymentStatus } from "@shonax/backend/contracts";
-import { publicApiFetch } from "@/lib/api/public-client";
+import { getPublicApiBaseUrl, publicApiFetch } from "@/lib/api/public-client";
 import { buttonClasses } from "@/components/ui/button";
 import { Badge, Notice } from "@/components/ui/feedback";
 import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
@@ -107,17 +107,38 @@ export function PaymentResult({
   const status = data?.status;
   const checking = state.status === "checking";
 
+  // Verified-outcome document (paid receipt or failed/cancelled
+  // confirmation), generated server-side from the stored record.
+  const apiBase = getPublicApiBaseUrl();
+  const documentable =
+    status !== undefined &&
+    ["successful", "failed", "cancelled", "refunded", "partially_refunded"].includes(
+      status,
+    );
+  const documentUrl =
+    documentable && apiBase
+      ? `${apiBase}/api/v1/public/payments/${encodeURIComponent(reference)}/receipt.pdf`
+      : null;
+
   return (
     <div className="space-y-5">
       {status === "successful" ? (
-        <Notice tone="info" title="Payment confirmed">
-          The payment provider verified this payment. Your receipt email is sent
-          to the address entered at checkout.
+        <Notice tone="info" title="Successful payment">
+          This payment has been verified. You can download your receipt
+          below, and a confirmation email is sent to the address entered at
+          checkout where available.
         </Notice>
-      ) : status === "failed" || status === "cancelled" ? (
-        <Notice tone="warning" title="Payment not completed">
-          This payment was not confirmed. No successful charge was
-          recorded by SHONAX. You can return to the payment link and try again.
+      ) : status === "failed" ? (
+        <Notice tone="warning" title="Failed payment">
+          This payment attempt was verified as failed. No successful
+          charge was recorded by SHONAX. You can return to the payment
+          link and try again.
+        </Notice>
+      ) : status === "cancelled" ? (
+        <Notice tone="warning" title="Cancelled payment">
+          This payment was cancelled or abandoned and was not completed.
+          No charge was recorded by SHONAX. You can return to the payment
+          link and try again.
         </Notice>
       ) : isNotFound ? (
         <Notice tone="warning" title="Payment not found">
@@ -204,6 +225,17 @@ export function PaymentResult({
           <dd className="mt-1 text-sm font-medium text-ink">
             {data?.paymentLinkTitle ?? "SHONAX payment"}
           </dd>
+          {data?.businessName ? (
+            <p className="text-xs text-ink/50">{data.businessName}</p>
+          ) : null}
+        </div>
+        <div>
+          <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/55">
+            Payment method
+          </dt>
+          <dd className="mt-1 text-sm text-ink/70">
+            {data?.paymentMethod ?? "—"}
+          </dd>
         </div>
         <div>
           <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/55">
@@ -241,7 +273,22 @@ export function PaymentResult({
             href={`/pay/${encodeURIComponent(data.paymentLinkCode)}`}
             className={buttonClasses("secondary", "sm")}
           >
-            Return to payment link
+            {status === "failed" || status === "cancelled"
+              ? "Try again"
+              : "Return to payment link"}
+          </a>
+        ) : null}
+        {documentUrl ? (
+          <a
+            href={documentUrl}
+            download
+            className={buttonClasses("primary", "sm")}
+          >
+            {status === "successful" ||
+            status === "refunded" ||
+            status === "partially_refunded"
+              ? "Download receipt"
+              : "Download confirmation"}
           </a>
         ) : null}
       </div>

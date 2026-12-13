@@ -371,6 +371,77 @@ export class NotificationService {
     });
   }
 
+  /**
+   * Buyer-facing payment outcome email. Deduped per payment+category via
+   * a dedicated (inApp=false) notification record, so retries of webhook
+   * or callback reconciliation never send twice and the record never
+   * appears in the merchant's notification centre. Best-effort: delivery
+   * goes through the same queued/retrying email pipeline as owner mail.
+   */
+  async buyerPaymentEmail(
+    payment: StoredPayment,
+    status: PaymentStatus,
+  ): Promise<void> {
+    const buyerEmail = payment.customerEmail?.trim();
+    if (!buyerEmail) return;
+
+    const category = paymentCategory(status);
+    // Pending/processing outcomes never claim success to the buyer.
+    if (category === "payment_pending") return;
+
+    let settings: AccountSettings;
+    try {
+      settings = await this.store.getAccountSettings(payment.ownerId);
+    } catch {
+      return;
+    }
+    if (!settings.notificationsEnabled) return;
+    if (!categoryEnabled(settings.notificationPreferences, category)) return;
+    if (!settings.notificationPreferences.email) return;
+
+    const amount = formatAmount(payment.amountMinor, payment.currency);
+    const successful = category === "payment_successful";
+    const title = successful
+      ? `Payment successful — ${amount}`
+      : `Payment ${status} — ${amount}`;
+    const body = successful
+      ? `Your payment of ${amount} (${payment.currency}) was successful. Reference ${payment.reference}.`
+      : `Your payment attempt of ${amount} (${payment.currency}) ended as ${status} and was not completed. Reference ${payment.reference}.`;
+
+    const dedupeKey = `payment-buyer:${payment.id}:${category}`;
+    const record = await this.store.createNotification({
+      ownerId: payment.ownerId,
+      category,
+      title,
+      body,
+      metadata: {
+        audience: "buyer",
+        paymentId: payment.id,
+        reference: payment.reference,
+        status,
+        amountMinor: payment.amountMinor,
+        currency: payment.currency,
+      },
+      dedupeKey,
+      inApp: false,
+    });
+    if (!record.created) return;
+
+    await this.enqueueEmail(
+      record.id,
+      {
+        ownerId: payment.ownerId,
+        category,
+        title,
+        body,
+        dedupeKey,
+        recipientEmail: buyerEmail,
+        metadata: {},
+      },
+      buyerEmail,
+    );
+  }
+
   async paymentLinkActivity(
     ownerId: string,
     link: { id: string; code: string; title: string; status: string; updatedAt?: string | null },

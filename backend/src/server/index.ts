@@ -136,6 +136,36 @@ try {
     timer.unref();
   }
 
+  // Pending-payment reconciliation sweep: re-verify recent non-terminal
+  // payments against the provider so a missed/failed webhook (or a
+  // customer who never returns from hosted checkout, e.g. after a bank
+  // transfer) cannot strand a payment in Pending forever.
+  if (services.paymentService && services.provider.configured) {
+    const reconcilePending = async () => {
+      try {
+        const changed =
+          await services.paymentService!.reconcilePendingPayments(25);
+        if (changed > 0) {
+          services.logger.info(
+            { changed },
+            "Pending payment reconciliation updated payments",
+          );
+        }
+      } catch (error) {
+        services.logger.warn(
+          { err: error },
+          "Pending payment reconciliation sweep failed",
+        );
+      }
+    };
+    void reconcilePending();
+    const timer = setInterval(
+      () => void reconcilePending(),
+      services.config.paymentReconciliationIntervalMs,
+    );
+    timer.unref();
+  }
+
   server.listen(services.config.port, "0.0.0.0", () => {
     services.logger.info(
       {

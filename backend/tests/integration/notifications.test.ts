@@ -35,11 +35,18 @@ test("a provider-verified payment creates one in-app notification and a confirme
   assert.equal(list.body.data.items[0].readAt, null);
 
   // Email is only claimed delivered after the provider confirms it.
-  assert.equal(ctx.emailProvider.sent.length, 1);
-  assert.equal(ctx.deliveries.length, 1);
-  assert.equal(ctx.deliveries[0]!.status, "delivered");
-  assert.equal(ctx.deliveries[0]!.providerMessageId, "re_test_1");
-  assert.equal(ctx.deliveries[0]!.recipient, "customer@example.com");
+  // Two deliveries: the owner's notification email and the buyer's
+  // payment confirmation email (queued through the same pipeline).
+  assert.equal(ctx.emailProvider.sent.length, 2);
+  assert.equal(ctx.deliveries.length, 2);
+  const ownerDelivery = ctx.deliveries.find(
+    (d) => d.recipient === "customer@example.com",
+  )!;
+  assert.equal(ownerDelivery.status, "delivered");
+  assert.equal(ownerDelivery.providerMessageId, "re_test_1");
+  assert.ok(
+    ctx.deliveries.some((d) => d.recipient === "buyer@example.com"),
+  );
 });
 
 test("replayed webhook events do not create duplicate notifications", async () => {
@@ -48,7 +55,10 @@ test("replayed webhook events do not create duplicate notifications", async () =
   await webhook(ctx.app);
   await webhook(ctx.app);
 
-  assert.equal(ctx.notifications.length, 1);
+  // Exactly one owner in-app notification (plus the buyer's separate
+  // email-only record, which never appears in the owner's centre).
+  assert.equal(ctx.notifications.filter((n) => n.inApp).length, 1);
+  assert.equal(ctx.notifications.length, 2);
 });
 
 test("category preferences suppress notifications without affecting payment processing", async () => {
@@ -94,8 +104,9 @@ test("an unconfigured email provider is recorded as not_configured, never delive
   await webhook(ctx.app);
 
   assert.equal(ctx.emailProvider.sent.length, 0);
-  assert.equal(ctx.deliveries.length, 1);
-  assert.equal(ctx.deliveries[0]!.status, "not_configured");
+  // Both the owner and buyer emails are recorded as not_configured.
+  assert.equal(ctx.deliveries.length, 2);
+  assert.ok(ctx.deliveries.every((d) => d.status === "not_configured"));
 });
 
 test("failed email delivery is retried with backoff and then delivered", async () => {

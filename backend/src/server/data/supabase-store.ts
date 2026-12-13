@@ -1759,6 +1759,25 @@ export class SupabaseDataStore implements DataStore {
     return data ? mapStoredPayment(data) : null;
   }
 
+  async listPendingPaymentsForReconciliation(input: {
+    createdAfterIso: string;
+    createdBeforeIso: string;
+    limit: number;
+  }): Promise<StoredPayment[]> {
+    const { data, error } = await this.client
+      .from("payments")
+      .select("*")
+      .in("status", ["pending", "processing", "requires_action"])
+      .not("provider_payment_id", "is", null)
+      .gte("created_at", input.createdAfterIso)
+      .lte("created_at", input.createdBeforeIso)
+      .order("created_at", { ascending: true })
+      .limit(input.limit);
+
+    if (error) this.fail("listPendingPaymentsForReconciliation", error);
+    return ((data ?? []) as Row[]).map(mapStoredPayment);
+  }
+
   async recordProviderEvent(
     input: ProviderEventInput,
   ): Promise<ProviderEventRecord> {

@@ -232,6 +232,8 @@ export function createTestContext(options?: {
   };
   const events = new Set<string>();
   const processedEvents = new Set<string>();
+  const commissionedPaymentIds = new Set<string>();
+  const settledPaymentIds = new Set<string>();
   const fakeRefunds: Array<{
     id: string;
     paymentId: string;
@@ -328,11 +330,31 @@ export function createTestContext(options?: {
     confirmPayoutAccount: async () => {
       calls.confirmPayoutAccount = [...(calls.confirmPayoutAccount ?? []), []];
     },
-    recordSettlementForPayment: async (input: unknown) => {
+    recordSettlementForPayment: async (input: { paymentId: string }) => {
+      // Emulate the DB unique constraint on payout_items.payment_id:
+      // repeat recordings for the same payment are ignored, so `calls`
+      // reflects effective (non-duplicate) settlements.
+      if (settledPaymentIds.has(input.paymentId)) return;
+      settledPaymentIds.add(input.paymentId);
       calls.recordSettlementForPayment = [
         ...(calls.recordSettlementForPayment ?? []),
         [input],
       ];
+    },
+    listPendingPaymentsForReconciliation: async (input: {
+      createdAfterIso: string;
+      createdBeforeIso: string;
+      limit: number;
+    }) => {
+      calls.listPendingPaymentsForReconciliation = [
+        ...(calls.listPendingPaymentsForReconciliation ?? []),
+        [input],
+      ];
+      return ["pending", "processing", "requires_action"].includes(
+        payment.status,
+      ) && payment.providerPaymentId
+        ? [payment]
+        : [];
     },
     getPaymentById: async (paymentId: string) =>
       paymentId === payment.id ? payment : null,
@@ -860,11 +882,24 @@ export function createTestContext(options?: {
         ...(calls.markPaymentVerified ?? []),
         [input],
       ];
+      // Emulate the DB update so subsequent reads see the new status,
+      // matching SupabaseDataStore.markPaymentVerified semantics.
+      payment.status = input.status;
+      payment.providerStatus = input.providerStatus ?? payment.providerStatus;
+      if (input.providerPaymentId) {
+        payment.providerPaymentId = input.providerPaymentId;
+      }
+      if (input.status === "successful") {
+        payment.verifiedAt = nowIso;
+      }
     },
     setPaymentCheckout: async (input) => {
       calls.setPaymentCheckout = [...(calls.setPaymentCheckout ?? []), [input]];
     },
-    createCommission: async (input) => {
+    createCommission: async (input: { paymentId: string }) => {
+      // Emulate ON CONFLICT (payment_id) DO NOTHING: duplicates ignored.
+      if (commissionedPaymentIds.has(input.paymentId)) return;
+      commissionedPaymentIds.add(input.paymentId);
       calls.createCommission = [...(calls.createCommission ?? []), [input]];
     },
     finishProviderEvent: async (id: string, status?: string) => {
