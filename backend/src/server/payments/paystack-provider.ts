@@ -51,8 +51,10 @@ function parsePaystackSignature(header: string): ParsedPaystackSignature | null 
     if (key === "t" && /^\d+$/.test(value)) {
       timestamp = Number(value);
     } else if (key === "v1") {
+      // Format is `v1=<key-id>:<hex>`; the key id only selects which secret
+      // the sender used during rotation. Accept a bare hex value too.
       const colon = value.indexOf(":");
-      if (colon !== -1) signatures.push(value.slice(colon + 1));
+      signatures.push(colon !== -1 ? value.slice(colon + 1) : value);
     }
   }
 

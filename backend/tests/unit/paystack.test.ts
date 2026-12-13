@@ -90,6 +90,71 @@ test("modern Paystack-Signature rejects malformed headers", () => {
   }
 });
 
+test("multiple v1 signatures verify when any one matches (secret rotation)", () => {
+  const now = 1_800_000_000;
+  const current = createHmac("sha512", SIGNING_SECRET)
+    .update(`${now}.`)
+    .update(rawBody)
+    .digest("hex");
+  const stale = createHmac("sha512", "whsec_rotated_out_secret")
+    .update(`${now}.`)
+    .update(rawBody)
+    .digest("hex");
+
+  // Sender attaches signatures from both the outgoing and incoming secrets;
+  // the incoming one is second and must still validate.
+  const header = `t=${now},v1=kid_old:${stale},v1=kid_new:${current}`;
+  assert.equal(
+    verifyPaystackSignatureHeader(rawBody, header, SIGNING_SECRET, now),
+    true,
+  );
+
+  // After rotation completes, a header carrying only the old secret's
+  // signature must fail against the new secret.
+  const oldOnly = `t=${now},v1=kid_old:${stale}`;
+  assert.equal(
+    verifyPaystackSignatureHeader(rawBody, oldOnly, SIGNING_SECRET, now),
+    false,
+  );
+
+  // No matching signature among several candidates fails closed.
+  const noneMatch = `t=${now},v1=kid_a:${"0".repeat(128)},v1=kid_b:${stale}`;
+  assert.equal(
+    verifyPaystackSignatureHeader(rawBody, noneMatch, SIGNING_SECRET, now),
+    false,
+  );
+});
+
+test("test-mode and live-mode signing secrets are not interchangeable", () => {
+  const now = 1_800_000_000;
+  const liveSecret = "whsec_live_signing_secret";
+  const header = modernHeader(now, liveSecret);
+
+  // A signature produced with the live signing secret never validates under
+  // the test secret, and vice versa: verification fails closed.
+  assert.equal(
+    verifyPaystackSignatureHeader(rawBody, header, SIGNING_SECRET, now),
+    false,
+  );
+  assert.equal(
+    verifyPaystackSignatureHeader(rawBody, modernHeader(now), liveSecret, now),
+    false,
+  );
+});
+
+test("bare v1 hex without a key id is accepted when it matches", () => {
+  const now = 1_800_000_000;
+  const digest = createHmac("sha512", SIGNING_SECRET)
+    .update(`${now}.`)
+    .update(rawBody)
+    .digest("hex");
+
+  assert.equal(
+    verifyPaystackSignatureHeader(rawBody, `t=${now},v1=${digest}`, SIGNING_SECRET, now),
+    true,
+  );
+});
+
 test("legacy x-paystack-signature validates the exact raw body", () => {
   assert.equal(
     verifyLegacyPaystackSignature(rawBody, legacySignature(), SECRET_KEY),
