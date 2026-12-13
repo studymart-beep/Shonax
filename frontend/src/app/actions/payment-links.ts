@@ -262,7 +262,11 @@ export async function createPaymentLinkAction(
   }
 
   revalidatePath(ROUTES.dashboardPaymentLinks);
-  redirect(paymentLinkDetailRoute(result.data.id));
+  revalidatePath(ROUTES.dashboard);
+  revalidatePath(ROUTES.dashboardPayments);
+  // Land on the new link's details page, which shows the success screen
+  // (generated URL with Copy / Share actions) when `created=1` is present.
+  redirect(`${paymentLinkDetailRoute(result.data.id)}?created=1`);
 }
 
 export async function updatePaymentLinkAction(

@@ -382,7 +382,13 @@ export class SupabaseDataStore implements DataStore {
       .order("created_at", { ascending: false })
       .range(options.offset, options.offset + options.limit - 1);
 
-    if (options.status === "expired") {
+    if (options.status === "inactive") {
+      // Inactive = merchant-disabled links plus formerly active links whose
+      // expiry has passed. Mirrors the derived `expired` status mapping.
+      query = query.or(
+        `status.eq.disabled,and(status.eq.active,expires_at.lte.${new Date().toISOString()})`,
+      );
+    } else if (options.status === "expired") {
       query = query.eq("status", "active").lte("expires_at", new Date().toISOString());
     } else if (options.status === "active") {
       query = query

@@ -1,7 +1,9 @@
 import type { ComponentType, SVGProps } from "react";
 import {
   BarChartIcon,
-  DashboardIcon,
+  CreditCardIcon,
+  DotsIcon,
+  HomeIcon,
   LifeBuoyIcon,
   LinkIcon,
   PlusIcon,
@@ -29,10 +31,10 @@ export type DashboardNavItem = {
 const workspaceItems: DashboardNavItem[] = [
   {
     id: "overview",
-    label: "Overview",
-    shortLabel: "Overview",
+    label: "Dashboard",
+    shortLabel: "Dashboard",
     href: ROUTES.dashboard,
-    icon: DashboardIcon,
+    icon: HomeIcon,
     description: "Workspace summary and account status",
     status: "available",
   },
@@ -51,6 +53,15 @@ const workspaceItems: DashboardNavItem[] = [
     href: ROUTES.dashboardPaymentLinks,
     icon: LinkIcon,
     description: "Manage your collection links",
+    status: "available",
+  },
+  {
+    id: "payments",
+    label: "Payments",
+    shortLabel: "Payments",
+    href: ROUTES.dashboardPayments,
+    icon: CreditCardIcon,
+    description: "Collect payments and track activity",
     status: "available",
   },
   {
@@ -91,6 +102,14 @@ const workspaceItems: DashboardNavItem[] = [
 
 const accountItems: DashboardNavItem[] = [
   {
+    id: "more",
+    label: "More",
+    href: ROUTES.dashboardMore,
+    icon: DotsIcon,
+    description: "Transaction history, customers, analytics and settings",
+    status: "available",
+  },
+  {
     id: "settings",
     label: "Settings",
     href: ROUTES.dashboardSettings,
@@ -119,17 +138,30 @@ export const DASHBOARD_NAV_GROUPS: {
 export const DASHBOARD_NAV_ITEMS: DashboardNavItem[] =
   DASHBOARD_NAV_GROUPS.flatMap((group) => group.items);
 
-export const MOBILE_PRIMARY_NAV: DashboardNavItem[] = DASHBOARD_NAV_ITEMS.filter(
-  (item) =>
-    item.id === "overview" ||
-    item.id === "payment-links" ||
-    item.id === "transactions" ||
-    item.id === "customers",
-);
+/**
+ * Approved mobile bottom navigation: Dashboard | Links | Payments | More.
+ * "More" is a real page (`/dashboard/more`) that links to transaction
+ * history, customers, analytics, settings and help.
+ */
+export const MOBILE_PRIMARY_NAV: DashboardNavItem[] = [
+  "overview",
+  "payment-links",
+  "payments",
+  "more",
+]
+  .map((id) => DASHBOARD_NAV_ITEMS.find((item) => item.id === id))
+  .filter((item): item is DashboardNavItem => Boolean(item));
 
-export const MOBILE_MORE_NAV: DashboardNavItem[] = DASHBOARD_NAV_ITEMS.filter(
-  (item) => !MOBILE_PRIMARY_NAV.some((primary) => primary.id === item.id),
-);
+/** Destinations reached from the More page; these highlight the More tab. */
+export const MOBILE_MORE_TAB_IDS: string[] = [
+  "more",
+  "transactions",
+  "customers",
+  "payouts",
+  "reports",
+  "settings",
+  "help",
+];
 
 /**
  * Pick the most specific nav destination for the current pathname so

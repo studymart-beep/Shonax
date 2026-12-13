@@ -15,6 +15,8 @@ export const ROUTES = {
   dashboardPaymentLinks: "/dashboard/payment-links",
   payResult: "/pay/result",
   dashboardTransactions: "/dashboard/transactions",
+  dashboardPayments: "/dashboard/payments",
+  dashboardMore: "/dashboard/more",
   dashboardCustomers: "/dashboard/customers",
   dashboardPayouts: "/dashboard/payouts",
   dashboardReports: "/dashboard/reports",

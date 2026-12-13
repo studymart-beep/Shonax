@@ -12,6 +12,7 @@ import {
   updatePaymentLinkAction,
 } from "@/app/actions/payment-links";
 import { initialPaymentLinkFormState } from "@/lib/dashboard/payment-link-form-state";
+import { minorToMajorInput } from "@/lib/dashboard/format";
 import { isoToDateTimeLocal } from "@/lib/payments/links";
 import {
   FIELD_TYPE_OPTIONS,
@@ -60,9 +61,12 @@ function emptyField(createId: () => string): PaymentLinkField {
 
 export function PaymentLinkForm({
   defaultCurrency = "USD",
+  currencyOptions = [],
   link,
 }: {
   defaultCurrency?: string;
+  /** Supported pricing currency codes from the public catalog, when available. */
+  currencyOptions?: string[];
   link?: PaymentLink;
 }) {
   const isEdit = Boolean(link);
@@ -163,8 +167,8 @@ export function PaymentLinkForm({
         <TextField
           id="link-title"
           name="title"
-          label="Payment title"
-          placeholder="e.g. Design retainer — June"
+          label="Payment Title *"
+          placeholder="e.g. Online Course Access"
           maxLength={160}
           defaultValue={link?.title}
           required
@@ -175,9 +179,70 @@ export function PaymentLinkForm({
         <FieldError id="link-title-error" message={state.fieldErrors.title} />
       </div>
 
+      <div className="grid grid-cols-[1fr_7.5rem] gap-3 sm:grid-cols-[1fr_10rem]">
+        <div>
+          <TextField
+            id="link-amount"
+            name="amount"
+            label="Amount *"
+            inputMode="decimal"
+            placeholder="150.00"
+            defaultValue={
+              link ? minorToMajorInput(link.amountMinor, link.currency) : undefined
+            }
+            required
+            disabled={pending}
+            aria-invalid={Boolean(state.fieldErrors.amount)}
+            aria-describedby={state.fieldErrors.amount ? "link-amount-error" : undefined}
+          />
+          <FieldError id="link-amount-error" message={state.fieldErrors.amount} />
+        </div>
+
+        <div>
+          <label htmlFor="link-currency" className="text-sm font-medium text-ink/70">
+            Currency
+          </label>
+          {currencyOptions.length > 0 ? (
+            <select
+              id="link-currency"
+              name="currency"
+              defaultValue={link?.currency ?? defaultCurrency}
+              required
+              disabled={pending}
+              aria-invalid={Boolean(state.fieldErrors.currency)}
+              aria-describedby={
+                state.fieldErrors.currency ? "link-currency-error" : undefined
+              }
+              className="mt-2 h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink shadow-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-ivory/70"
+            >
+              {currencyOptions.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              id="link-currency"
+              name="currency"
+              defaultValue={link?.currency ?? defaultCurrency}
+              maxLength={3}
+              required
+              disabled={pending}
+              aria-invalid={Boolean(state.fieldErrors.currency)}
+              aria-describedby={
+                state.fieldErrors.currency ? "link-currency-error" : undefined
+              }
+              className="mt-2 h-11 w-full rounded-xl border border-line bg-white px-3 text-sm uppercase text-ink shadow-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-ivory/70"
+            />
+          )}
+          <FieldError id="link-currency-error" message={state.fieldErrors.currency} />
+        </div>
+      </div>
+
       <div>
         <label htmlFor="link-description" className="text-sm font-medium text-ink">
-          Description (optional)
+          Description (Optional)
         </label>
         <textarea
           id="link-description"
@@ -200,64 +265,10 @@ export function PaymentLinkForm({
 
       <div>
         <TextField
-          id="link-image"
-          name="imageUrl"
-          type="url"
-          label="Cover image URL (optional)"
-          placeholder="https://example.com/image.jpg"
-          defaultValue={link?.imageUrl ?? ""}
-          disabled={pending}
-          aria-invalid={Boolean(state.fieldErrors.imageUrl)}
-          aria-describedby={state.fieldErrors.imageUrl ? "link-image-error" : undefined}
-        />
-        <FieldError id="link-image-error" message={state.fieldErrors.imageUrl} />
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <TextField
-            id="link-amount"
-            name="amount"
-            label="Amount"
-            inputMode="decimal"
-            placeholder="150.00"
-            defaultValue={
-              link
-                ? (link.amountMinor / 100).toFixed(2)
-                : undefined
-            }
-            required
-            disabled={pending}
-            aria-invalid={Boolean(state.fieldErrors.amount)}
-            aria-describedby={state.fieldErrors.amount ? "link-amount-error" : undefined}
-          />
-          <FieldError id="link-amount-error" message={state.fieldErrors.amount} />
-        </div>
-
-        <div>
-          <TextField
-            id="link-currency"
-            name="currency"
-            label="Pricing currency"
-            defaultValue={link?.currency ?? defaultCurrency}
-            maxLength={3}
-            required
-            disabled={pending}
-            aria-invalid={Boolean(state.fieldErrors.currency)}
-            aria-describedby={
-              state.fieldErrors.currency ? "link-currency-error" : undefined
-            }
-          />
-          <FieldError id="link-currency-error" message={state.fieldErrors.currency} />
-        </div>
-      </div>
-
-      <div>
-        <TextField
           id="link-expires"
           name="expiresAt"
           type="datetime-local"
-          label="Expiry"
+          label="Expiry Date (Optional)"
           defaultValue={isoToDateTimeLocal(link?.expiresAt ?? null)}
           disabled={pending || neverExpires}
           aria-invalid={Boolean(state.fieldErrors.expiresAt)}
@@ -280,6 +291,21 @@ export function PaymentLinkForm({
           Expired links cannot create quotes or start checkout. Leave “Never expires”
           on to keep the link open until you disable it.
         </p>
+      </div>
+
+      <div>
+        <TextField
+          id="link-image"
+          name="imageUrl"
+          type="url"
+          label="Cover image URL (optional)"
+          placeholder="https://example.com/image.jpg"
+          defaultValue={link?.imageUrl ?? ""}
+          disabled={pending}
+          aria-invalid={Boolean(state.fieldErrors.imageUrl)}
+          aria-describedby={state.fieldErrors.imageUrl ? "link-image-error" : undefined}
+        />
+        <FieldError id="link-image-error" message={state.fieldErrors.imageUrl} />
       </div>
 
       <fieldset className="rounded-2xl border border-line bg-ivory/50 p-4">
@@ -720,7 +746,7 @@ export function PaymentLinkForm({
         <button
           type="submit"
           disabled={pending}
-          className={buttonClasses("primary", "md")}
+          className={buttonClasses("primary", "md", "h-12 w-full text-base sm:w-auto sm:min-w-56")}
         >
           {pending
             ? isEdit
@@ -728,7 +754,7 @@ export function PaymentLinkForm({
               : "Creating link…"
             : isEdit
               ? "Save changes"
-              : "Create payment link"}
+              : "Create Link"}
         </button>
       </div>
     </form>

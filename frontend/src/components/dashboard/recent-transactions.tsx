@@ -46,10 +46,10 @@ export function RecentTransactions({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-ink">
-            Recent transactions
+            Recent payment activity
           </h2>
           <p className="mt-1 text-xs leading-5 text-ink/60">
-            Verified payment records from your account.
+            Latest payment records from your account.
           </p>
         </div>
         <Link
@@ -87,13 +87,21 @@ export function RecentTransactions({
                 className="rounded-xl border border-line bg-ivory/40 p-3.5"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-ink/55">
-                      {transaction.reference}
-                    </p>
-                    <p className="mt-1 truncate text-sm font-semibold text-ink">
-                      {transaction.customerName}
-                    </p>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DCE9F7] text-[11px] font-bold text-[#2B5C8A]"
+                    >
+                      {(transaction.customerName.trim()[0] ?? "?").toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-ink/55">
+                        {transaction.reference}
+                      </p>
+                      <p className="mt-0.5 truncate text-sm font-semibold text-ink">
+                        {transaction.customerName}
+                      </p>
+                    </div>
                   </div>
                   <StatusBadge status={transaction.status} />
                 </div>

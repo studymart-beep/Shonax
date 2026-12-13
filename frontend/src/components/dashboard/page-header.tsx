@@ -33,7 +33,7 @@ export function DashboardPageHeader({
                   href={ROUTES.dashboard}
                   className="transition-colors hover:text-brand"
                 >
-                  Overview
+                  Dashboard
                 </Link>
               </li>
               {breadcrumbs.map((crumb) => (

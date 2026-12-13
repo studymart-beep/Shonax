@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { PaymentLinkForm } from "@/components/dashboard/payment-link-form";
 import { Badge, Notice } from "@/components/ui/feedback";
-import { getPaymentLink } from "@/lib/api/resources";
+import { getPaymentLink, getPublicCurrencyCatalog } from "@/lib/api/resources";
 import { ROUTES } from "@/lib/routes";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 
@@ -20,7 +20,13 @@ export default async function EditPaymentLinkPage({
 }) {
   await requireVerifiedUser();
   const { id } = await params;
-  const result = await getPaymentLink(id);
+  const [result, catalog] = await Promise.all([
+    getPaymentLink(id),
+    getPublicCurrencyCatalog(),
+  ]);
+  const currencyOptions = catalog.ok
+    ? catalog.data.currencies.map((item) => item.code)
+    : [];
 
   if (!result.ok) {
     if (result.reason === "not_found") notFound();
@@ -56,7 +62,7 @@ export default async function EditPaymentLinkPage({
       />
 
       <section className="max-w-2xl rounded-2xl border border-line bg-white p-5 sm:p-6">
-        <PaymentLinkForm link={link} />
+        <PaymentLinkForm link={link} currencyOptions={currencyOptions} />
       </section>
     </div>
   );

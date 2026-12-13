@@ -49,6 +49,45 @@ export function majorToMinor(value: string, currency: string): number | null {
   return Number.isSafeInteger(minor) && minor > 0 ? minor : null;
 }
 
+/** Convert integer minor units back to a major-unit input value (edit forms). */
+export function minorToMajorInput(amountMinor: number, currency: string): string {
+  const exponent = getMinorUnitExponent(currency.toUpperCase());
+  return (amountMinor / 10 ** exponent).toFixed(exponent);
+}
+
+export function formatDashboardDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+/**
+ * Short relative label ("Today", "Yesterday", "3 days ago") for recent
+ * records, falling back to the absolute dashboard date after 30 days.
+ * Day boundaries are compared in UTC so results are deterministic.
+ */
+export function formatRelativeDate(value: string, now: Date = new Date()): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+
+  const startOfDay = (d: Date) =>
+    Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days > 1 && days < 30) return `${days} days ago`;
+  return formatDashboardDate(value);
+}
+
 export function formatDashboardDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";

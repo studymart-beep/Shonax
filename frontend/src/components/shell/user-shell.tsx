@@ -5,7 +5,7 @@ import { logoutAction } from "@/app/actions/auth";
 import { ShonaxLogo, PoweredByRoyce } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/feedback";
 import { SkipLink } from "@/components/ui/skip-link";
-import { LogOutIcon } from "@/components/ui/icons";
+import { ChevronDownIcon, LogOutIcon } from "@/components/ui/icons";
 import { DesktopDashboardNav, MobileDashboardNav } from "./dashboard-navigation";
 
 function initials(name: string) {
@@ -92,23 +92,30 @@ export function UserShell({
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-16 items-center justify-between gap-4 border-b border-line bg-white px-4 sm:px-6 lg:hidden">
+          <header className="flex h-16 items-center justify-between gap-4 bg-brand-strong px-4 sm:px-6 lg:hidden">
             <Link
               href={ROUTES.dashboard}
               className="rounded-md"
               aria-label="SHONAX workspace"
             >
-              <ShonaxLogo />
+              <ShonaxLogo tone="light" size="sm" />
             </Link>
-            <div className="flex items-center gap-2.5">
-              <Badge tone="neutral">Email verified</Badge>
+            <Link
+              href={ROUTES.dashboardSettings}
+              className="flex min-w-0 items-center gap-2.5 rounded-full"
+              aria-label={`Account settings for ${user.name}`}
+            >
+              <span className="hidden max-w-[9rem] truncate text-sm font-medium text-white min-[400px]:block">
+                {user.name}
+              </span>
               <span
                 aria-hidden="true"
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-[10px] font-semibold text-white"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-semibold text-white ring-1 ring-white/25"
               >
                 {initials(user.name)}
               </span>
-            </div>
+              <ChevronDownIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-white/70" />
+            </Link>
           </header>
 
           <header className="hidden h-16 items-center justify-between gap-4 border-b border-line bg-white px-8 lg:flex">
@@ -130,6 +137,13 @@ export function UserShell({
           >
             {children}
           </main>
+
+          <footer
+            className="bg-brand-strong py-2.5 text-center lg:hidden"
+            style={{ marginBottom: "calc(4rem + env(safe-area-inset-bottom))" }}
+          >
+            <PoweredByRoyce tone="light" />
+          </footer>
 
           <MobileDashboardNav />
         </div>

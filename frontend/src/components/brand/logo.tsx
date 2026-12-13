@@ -100,7 +100,15 @@ export function PoweredByRoyce({
       } ${className}`}
     >
       <span>Powered by</span>
-      <span className="font-semibold tracking-[0.08em]">Royce</span>
+      <span
+        className={
+          tone === "light"
+            ? "font-semibold tracking-[0.08em] text-accent"
+            : "font-semibold tracking-[0.08em]"
+        }
+      >
+        Royce
+      </span>
     </span>
   );
 }
