@@ -255,12 +255,24 @@ export class PaystackPaymentProvider implements PaymentProvider {
     const callbackUrl = new URL(input.successUrl);
     callbackUrl.searchParams.set("reference", input.reference);
 
+    const currency = input.currency.toUpperCase();
+
     const body = await this.request("/transaction/initialize", {
       method: "POST",
       body: JSON.stringify({
         email: input.customerEmail,
         amount: input.amountMinor,
-        currency: input.currency.toUpperCase(),
+        currency,
+        // Explicitly request the supported channels. Omitting `channels`
+        // uses Paystack's default set, which does not include
+        // bank_transfer even when it is enabled on the account, so the
+        // hosted checkout showed only Card and USSD. `bank_transfer`
+        // (temporary virtual account) is distinct from `bank`
+        // (pay-with-bank) and is only available for NGN transactions.
+        channels:
+          currency === "NGN"
+            ? ["card", "ussd", "bank_transfer"]
+            : ["card", "ussd"],
         reference: input.reference,
         callback_url: callbackUrl.toString(),
         metadata: {

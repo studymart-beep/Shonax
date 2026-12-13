@@ -306,6 +306,40 @@ test("transaction initialization sends subaccount and bearer account, never perc
   assert.equal(body.reference, "shx_test_reference");
   assert.ok(!("percentage_charge" in body));
   assert.match(String(body.callback_url), /reference=shx_test_reference/);
+  // Bank transfer (temporary virtual account) must be explicitly
+  // requested; Paystack's default channel set omits it.
+  assert.deepEqual(body.channels, ["card", "ussd", "bank_transfer"]);
+});
+
+test("transaction initialization omits bank_transfer for non-NGN currencies", async (t) => {
+  const captured = mockPaystackFetch(t, () => ({
+    status: true,
+    data: {
+      authorization_url: "https://checkout.paystack.com/test-session-usd",
+      reference: "shx_test_reference_usd",
+    },
+  }));
+
+  const provider = testProvider();
+  await provider.initializePayment({
+    reference: "shx_test_reference_usd",
+    amountMinor: 2000,
+    currency: "USD",
+    description: "Test payment",
+    customerEmail: "buyer@example.com",
+    successUrl: "https://example.com/pay/result",
+    cancelUrl: "https://example.com/pay/result",
+    subaccountCode: "ACCT_test_split_1",
+  });
+
+  assert.equal(captured.length, 1);
+  const body = captured[0]!.body!;
+  assert.equal(body.currency, "USD");
+  assert.deepEqual(body.channels, ["card", "ussd"]);
+  // Split routing is preserved regardless of currency.
+  assert.equal(body.subaccount, "ACCT_test_split_1");
+  assert.equal(body.bearer, "account");
+  assert.ok(!("percentage_charge" in body));
 });
 
 test("subaccount creation posts percentage_charge to /subaccount and returns the ACCT code", async (t) => {
