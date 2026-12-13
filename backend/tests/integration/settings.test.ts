@@ -17,13 +17,20 @@ test("account settings expose persisted notification preferences", async () => {
   assert.equal(response.status, 200);
   assert.equal(response.body.data.payoutCurrency, "USD");
   assert.equal(response.body.data.timezone, "UTC");
+  assert.equal(response.body.data.theme, "system");
+  assert.equal(response.body.data.language, "en");
+  assert.equal(response.body.data.country, "NG");
+  assert.equal(response.body.data.dateFormat, "system");
+  assert.equal(response.body.data.currencyDisplay, "symbol");
   assert.equal(response.body.data.notificationsEnabled, true);
   assert.deepEqual(response.body.data.notificationPreferences, {
     successfulPayments: true,
     failedPayments: true,
     pendingPayments: true,
+    paymentLinkActivity: true,
     accountUpdates: true,
     securityAlerts: true,
+    payoutAccount: true,
     email: true,
     inApp: true,
   });
@@ -60,6 +67,58 @@ test("account settings persist currency, timezone and notification preferences",
 
   assert.equal(calls.updateAccountSettings?.length, 1);
   assert.equal(calls.audit?.length, 1);
+});
+
+test("account settings persist appearance and regional preferences", async () => {
+  const { app } = createTestContext();
+
+  const response = await request(app)
+    .patch("/api/v1/account/settings")
+    .set(privateHeaders())
+    .send({
+      theme: "dark",
+      language: "en",
+      country: "gb",
+      dateFormat: "DD/MM/YYYY",
+      currencyDisplay: "code",
+    });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.data.theme, "dark");
+  assert.equal(response.body.data.language, "en");
+  assert.equal(response.body.data.country, "GB");
+  assert.equal(response.body.data.dateFormat, "DD/MM/YYYY");
+  assert.equal(response.body.data.currencyDisplay, "code");
+
+  const reread = await request(app)
+    .get("/api/v1/account/settings")
+    .set(privateHeaders());
+
+  assert.equal(reread.body.data.theme, "dark");
+  assert.equal(reread.body.data.country, "GB");
+  assert.equal(reread.body.data.currencyDisplay, "code");
+});
+
+test("account settings reject invalid appearance and regional values", async () => {
+  const { app, calls } = createTestContext();
+
+  const invalidTheme = await request(app)
+    .patch("/api/v1/account/settings")
+    .set(privateHeaders())
+    .send({ theme: "midnight" });
+  const invalidTimezone = await request(app)
+    .patch("/api/v1/account/settings")
+    .set(privateHeaders())
+    .send({ timezone: "Mars/Olympus" });
+  const invalidCountry = await request(app)
+    .patch("/api/v1/account/settings")
+    .set(privateHeaders())
+    .send({ country: "NGA" });
+
+  assert.equal(invalidTheme.status, 400);
+  assert.equal(invalidTimezone.status, 400);
+  assert.equal(invalidCountry.status, 400);
+  assert.equal(calls.updateAccountSettings, undefined);
 });
 
 test("account settings reject invalid preference payloads", async () => {

@@ -19,7 +19,7 @@ const FOOTER_LINKS = [
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-[#fdfaf0]">
+    <div className="relative flex min-h-full flex-1 flex-col overflow-hidden bg-[#fdfaf0] fixed-light">
       <SkipLink />
 
       {/* Decorative ribbons, matching the approved auth references */}
@@ -40,7 +40,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <svg
           viewBox="0 0 700 260"
           preserveAspectRatio="none"
-          className="absolute -bottom-24 -right-10 h-64 w-[44rem] max-w-none text-brand/15"
+          className="absolute -bottom-24 -right-10 h-64 w-[44rem] max-w-none text-brand-text/15"
         >
           <path
             d="M0 230 C 220 110 460 70 700 140 L700 260 L0 260 Z"
@@ -61,7 +61,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
                 <Link
                   key={link.label}
                   href={link.href}
-                  className="text-[15px] font-medium text-ink/80 transition-colors hover:text-brand"
+                  className="text-[15px] font-medium text-ink/80 transition-colors hover:text-brand-text"
                 >
                   {link.label}
                 </Link>
@@ -70,7 +70,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
             <Link
               href={ROUTES.signup}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-strong"
+              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-on-brand transition-colors hover:bg-brand-strong"
             >
               Get Started
               <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
@@ -82,7 +82,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           {children}
         </main>
 
-        <footer className="bg-brand text-white">
+        <footer className="bg-brand text-on-brand">
           <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-5 py-6 sm:px-8 md:flex-row md:items-center">
             <Link
               href={ROUTES.home}
@@ -92,21 +92,21 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
               <ShonaxLogo tone="light" />
             </Link>
 
-            <span aria-hidden="true" className="hidden h-8 w-px bg-white/20 md:block" />
+            <span aria-hidden="true" className="hidden h-8 w-px bg-on-brand/20 md:block" />
 
             <nav aria-label="Legal" className="flex flex-wrap items-center gap-x-8 gap-y-2">
               {FOOTER_LINKS.map((link) => (
                 <Link
                   key={link.label}
                   href={link.href}
-                  className="text-sm text-white/75 transition-colors hover:text-white"
+                  className="text-sm text-on-brand/75 transition-colors hover:text-on-brand"
                 >
                   {link.label}
                 </Link>
               ))}
             </nav>
 
-            <p className="text-sm text-white/75 md:ml-auto">
+            <p className="text-sm text-on-brand/75 md:ml-auto">
               Powered by{" "}
               <span className="font-bold text-accent">Royce</span>
             </p>

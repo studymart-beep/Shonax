@@ -31,7 +31,7 @@ export function DashboardPageHeader({
               <li>
                 <Link
                   href={ROUTES.dashboard}
-                  className="transition-colors hover:text-brand"
+                  className="transition-colors hover:text-brand-text"
                 >
                   Dashboard
                 </Link>
@@ -44,7 +44,7 @@ export function DashboardPageHeader({
                   {crumb.href ? (
                     <Link
                       href={crumb.href}
-                      className="transition-colors hover:text-brand"
+                      className="transition-colors hover:text-brand-text"
                     >
                       {crumb.label}
                     </Link>
@@ -64,7 +64,7 @@ export function DashboardPageHeader({
           </p>
         ) : null}
 
-        <h1 className="mt-2 break-words text-2xl font-semibold tracking-[-0.03em] text-brand sm:text-3xl">
+        <h1 className="mt-2 break-words text-2xl font-semibold tracking-[-0.03em] text-brand-text sm:text-3xl">
           {title}
         </h1>
 

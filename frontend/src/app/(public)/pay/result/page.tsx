@@ -31,7 +31,7 @@ export default async function PaymentResultPage({
           </Link>
           <div className="mt-8 rounded-3xl border border-line bg-white p-6 sm:p-8">
             <Badge tone="muted">Payment result</Badge>
-            <h1 className="mt-3 text-2xl font-semibold text-brand">
+            <h1 className="mt-3 text-2xl font-semibold text-brand-text">
               No payment reference
             </h1>
             <Notice tone="warning" title="Nothing to check" className="mt-5">
@@ -58,7 +58,7 @@ export default async function PaymentResultPage({
               <span className="h-1.5 w-1.5 rounded-full bg-accent" />
               Secure payment result
             </p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-[-0.035em] text-brand">
+            <h1 className="mt-3 text-3xl font-semibold tracking-[-0.035em] text-brand-text">
               Payment status.
             </h1>
             <p className="mt-2 text-sm leading-7 text-ink/65">
@@ -82,7 +82,7 @@ export default async function PaymentResultPage({
         </section>
 
         <div className="mt-6 flex items-center justify-between gap-4">
-          <Link href={ROUTES.home} className="text-sm font-semibold text-brand">
+          <Link href={ROUTES.home} className="text-sm font-semibold text-brand-text">
             SHONAX home
           </Link>
           <PoweredByRoyce />

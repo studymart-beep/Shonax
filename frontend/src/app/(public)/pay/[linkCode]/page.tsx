@@ -70,7 +70,7 @@ export default async function GuestPaymentPage({ params }: PageProps) {
                 <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                 Secure payment
               </p>
-              <h1 className="mt-3 text-3xl font-semibold tracking-[-0.035em] text-brand sm:text-4xl">
+              <h1 className="mt-3 text-3xl font-semibold tracking-[-0.035em] text-brand-text sm:text-4xl">
                 Complete your payment.
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-7 text-ink/70 sm:text-base">
@@ -84,7 +84,7 @@ export default async function GuestPaymentPage({ params }: PageProps) {
           <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
             <div className="rounded-3xl border border-line bg-white p-6 sm:p-8">
               <Badge tone="muted">Payment link</Badge>
-              <h2 className="mt-4 text-2xl font-semibold tracking-[-0.02em] text-brand">
+              <h2 className="mt-4 text-2xl font-semibold tracking-[-0.02em] text-brand-text">
                 {notFound ? "Payment link not found" : "Payment link unavailable"}
               </h2>
               <p className="mt-3 text-sm leading-7 text-ink/70">
@@ -124,7 +124,7 @@ export default async function GuestPaymentPage({ params }: PageProps) {
               </div>
               <div className="mt-6 rounded-2xl bg-brand-soft/60 p-4 text-sm leading-7 text-ink/70">
                 <div className="flex items-start gap-3">
-                  <ShieldCheckIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+                  <ShieldCheckIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-text" />
                   <p>
                     When this link is active, you’ll see the business name,
                     amount, and payment details here before paying.
@@ -158,7 +158,7 @@ export default async function GuestPaymentPage({ params }: PageProps) {
               <span className="h-1.5 w-1.5 rounded-full bg-accent" />
               Secure payment
             </p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-[-0.035em] text-brand sm:text-4xl">
+            <h1 className="mt-3 text-3xl font-semibold tracking-[-0.035em] text-brand-text sm:text-4xl">
               Complete your payment.
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-7 text-ink/70 sm:text-base">
@@ -184,7 +184,7 @@ export default async function GuestPaymentPage({ params }: PageProps) {
                 <p className="break-words text-xs font-semibold uppercase tracking-[0.14em] text-ink/65">
                   {link.businessName}
                 </p>
-                <h2 className="mt-2 break-words text-2xl font-semibold tracking-[-0.02em] text-brand">
+                <h2 className="mt-2 break-words text-2xl font-semibold tracking-[-0.02em] text-brand-text">
                   {link.title}
                 </h2>
                 {link.description ? (
@@ -242,7 +242,7 @@ export default async function GuestPaymentPage({ params }: PageProps) {
                 </div>
                 <div className="flex items-center justify-between gap-4">
                   <span className="shrink-0 text-ink/65">Listed amount</span>
-                  <span className="min-w-0 text-right text-lg font-semibold text-brand">
+                  <span className="min-w-0 text-right text-lg font-semibold text-brand-text">
                     {formatMinorCurrency(link.amountMinor, link.currency)}
                   </span>
                 </div>
@@ -257,7 +257,7 @@ export default async function GuestPaymentPage({ params }: PageProps) {
               </div>
               <div className="mt-6 rounded-2xl bg-ivory p-4">
                 <div className="flex items-start gap-3">
-                  <LockIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+                  <LockIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-text" />
                   <div>
                     <p className="text-sm font-medium text-ink">Secure payment information</p>
                     <p className="mt-1 text-xs leading-6 text-ink/65">
@@ -271,7 +271,7 @@ export default async function GuestPaymentPage({ params }: PageProps) {
 
             <div className="rounded-3xl border border-line bg-white p-6">
               <div className="flex items-start gap-3">
-                <ClockIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+                <ClockIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-text" />
                 <div>
                   <p className="text-sm font-semibold text-ink">Exchange rates</p>
                   <p className="mt-1 text-xs leading-6 text-ink/65">

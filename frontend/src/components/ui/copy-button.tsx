@@ -56,7 +56,7 @@ export function CopyButton({
         {(copied || error) ? (
           <span
             role="status"
-            className={`text-[11px] font-medium ${error ? "text-accent-strong" : "text-brand"}`}
+            className={`text-[11px] font-medium ${error ? "text-accent-strong" : "text-brand-text"}`}
           >
             {display}
           </span>

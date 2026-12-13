@@ -89,18 +89,125 @@ export type NotificationPreferences = {
   successfulPayments: boolean;
   failedPayments: boolean;
   pendingPayments: boolean;
+  paymentLinkActivity: boolean;
   accountUpdates: boolean;
   securityAlerts: boolean;
+  payoutAccount: boolean;
   email: boolean;
   inApp: boolean;
 };
 
+export const THEME_PREFERENCES = ["light", "dark", "system"] as const;
+export type ThemePreference = (typeof THEME_PREFERENCES)[number];
+
+export const DATE_FORMATS = [
+  "system",
+  "DD/MM/YYYY",
+  "MM/DD/YYYY",
+  "YYYY-MM-DD",
+] as const;
+export type DateFormatPreference = (typeof DATE_FORMATS)[number];
+
+export const CURRENCY_DISPLAY_PREFERENCES = ["symbol", "code"] as const;
+export type CurrencyDisplayPreference =
+  (typeof CURRENCY_DISPLAY_PREFERENCES)[number];
+
+/**
+ * Languages with a translated interface. Only English is translated today;
+ * the list exists so additional locales can be added without a schema change.
+ */
+export const SUPPORTED_LANGUAGES = ["en"] as const;
+export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
+
 export type AccountSettings = {
   payoutCurrency: string;
   timezone: string;
+  theme: ThemePreference;
+  language: SupportedLanguage;
+  country: string;
+  dateFormat: DateFormatPreference;
+  currencyDisplay: CurrencyDisplayPreference;
   notificationsEnabled: boolean;
   notificationPreferences: NotificationPreferences;
   updatedAt: string | null;
+};
+
+export const NOTIFICATION_CATEGORIES = [
+  "payment_successful",
+  "payment_failed",
+  "payment_pending",
+  "payment_link_activity",
+  "security_alert",
+  "account_update",
+  "payout_account",
+] as const;
+export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
+
+export type NotificationRecord = {
+  id: string;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  metadata: Record<string, unknown>;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type NotificationList = {
+  items: NotificationRecord[];
+  total: number;
+  unreadCount: number;
+};
+
+export type NotificationDeliveryStatus =
+  | "queued"
+  | "sending"
+  | "delivered"
+  | "failed"
+  | "skipped"
+  | "not_configured";
+
+export type NotificationDeliveryRecord = {
+  id: string;
+  notificationId: string;
+  ownerId: string;
+  channel: "email";
+  recipient: string;
+  subject: string;
+  body: string;
+  status: NotificationDeliveryStatus;
+  attempts: number;
+  maxAttempts: number;
+  lastError: string | null;
+  nextAttemptAt: string;
+  providerMessageId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type MfaFactorSummary = {
+  id: string;
+  type: string;
+  status: string;
+  friendlyName: string | null;
+  createdAt: string;
+};
+
+export type MfaStatus = {
+  enabled: boolean;
+  aal: string;
+  factors: MfaFactorSummary[];
+  recoveryCodesRemaining: number;
+};
+
+export type MfaRecoveryCodesResponse = {
+  codes: string[];
+  remaining: number;
+};
+
+export type MfaRecoveryResponse = {
+  recovered: boolean;
+  factorsDeleted: number;
 };
 
 export type PayoutAccount = {

@@ -32,7 +32,7 @@ export default async function CreatePaymentLinkPage() {
         <Link
           href={ROUTES.dashboardPaymentLinks}
           aria-label="Back to payment links"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:text-brand"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:text-brand-text"
         >
           <ArrowLeftIcon className="h-4 w-4" />
         </Link>
@@ -52,7 +52,7 @@ export default async function CreatePaymentLinkPage() {
               aria-hidden="true"
               className="absolute -right-8 top-2 h-4 w-4 -rotate-12 text-[#1F9D55]"
             />
-            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#DFF3E4] text-brand">
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#DFF3E4] fixed-light text-brand-text">
               <LinkIcon className="h-9 w-9" />
             </span>
           </div>

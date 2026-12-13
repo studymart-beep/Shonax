@@ -4,6 +4,7 @@ import { Badge, Notice } from "@/components/ui/feedback";
 import { UsersIcon } from "@/components/ui/icons";
 import { listCustomers } from "@/lib/api/resources";
 import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
+import { getDisplayFormat } from "@/lib/dashboard/preferences";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
 
 export default async function CustomersPage() {
   await requireVerifiedUser();
+  const format = await getDisplayFormat();
   const result = await listCustomers({ limit: 100 });
   const customers = result.ok ? result.data : [];
 
@@ -41,7 +43,7 @@ export default async function CustomersPage() {
         </Notice>
       ) : customers.length === 0 ? (
         <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white px-6 py-16 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand-text">
             <UsersIcon className="h-5 w-5" />
           </span>
           <h2 className="mt-4 text-base font-semibold text-ink">
@@ -71,11 +73,11 @@ export default async function CustomersPage() {
                   {customer.paymentCount === 1 ? "payment" : "payments"}
                 </p>
                 <div className="mt-3 flex items-end justify-between gap-3">
-                  <p className="text-sm font-semibold text-brand">
-                    {formatMinorCurrency(customer.totalPaidMinor, customer.currency)}
+                  <p className="text-sm font-semibold text-brand-text">
+                    {formatMinorCurrency(customer.totalPaidMinor, customer.currency, format)}
                   </p>
                   <p className="text-[11px] text-ink/60">
-                    Since {formatDashboardDate(customer.createdAt)}
+                    Since {formatDashboardDate(customer.createdAt, format)}
                   </p>
                 </div>
               </li>
@@ -107,11 +109,11 @@ export default async function CustomersPage() {
                   <td className="px-4 py-3 text-xs text-ink/60">
                     {customer.paymentCount}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 font-semibold text-brand">
-                    {formatMinorCurrency(customer.totalPaidMinor, customer.currency)}
+                  <td className="whitespace-nowrap px-4 py-3 font-semibold text-brand-text">
+                    {formatMinorCurrency(customer.totalPaidMinor, customer.currency, format)}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-xs text-ink/55">
-                    {formatDashboardDate(customer.createdAt)}
+                    {formatDashboardDate(customer.createdAt, format)}
                   </td>
                 </tr>
               ))}

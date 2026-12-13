@@ -51,7 +51,7 @@ export function ResendVerificationForm({ initialEmail = "" }: { initialEmail?: s
   if (sent) {
     return (
       <div className="rounded-2xl border border-brand/15 bg-brand/[0.04] p-4">
-        <p className="text-sm font-semibold text-brand">Verification email sent</p>
+        <p className="text-sm font-semibold text-brand-text">Verification email sent</p>
         <p className="mt-1 text-sm leading-6 text-ink/70">
           Check your inbox for a new verification link. If you don&apos;t see it,
           check your spam folder.
@@ -86,7 +86,7 @@ export function ResendVerificationForm({ initialEmail = "" }: { initialEmail?: s
       <button type="submit" disabled={pending} className={buttonClasses("primary", "md", "w-full")}>
         {pending ? "Sending…" : "Resend verification email"}
       </button>
-      <Link href={ROUTES.login} className="block text-center text-sm font-semibold text-brand hover:text-brand-strong">
+      <Link href={ROUTES.login} className="block text-center text-sm font-semibold text-brand-text hover:text-brand-text-strong">
         Back to sign in
       </Link>
     </form>

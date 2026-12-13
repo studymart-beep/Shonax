@@ -14,6 +14,7 @@ import {
   formatMinorCurrency,
   formatRelativeDate,
 } from "@/lib/dashboard/format";
+import { getDisplayFormat } from "@/lib/dashboard/preferences";
 import { buildPaymentLinkUrl } from "@/lib/payments/links";
 import { getConfiguredSiteUrl, siteUrlFromHeaders } from "@/lib/site-url";
 import {
@@ -36,7 +37,7 @@ type LinkFilter = "" | "active" | "inactive";
 function statusPill(status: "active" | "disabled" | "expired") {
   if (status === "active") {
     return (
-      <span className="inline-flex shrink-0 items-center rounded-full bg-[#D8F3DC] px-2.5 py-1 text-[11px] font-semibold text-[#137333]">
+      <span className="inline-flex shrink-0 items-center rounded-full bg-[#D8F3DC] fixed-light px-2.5 py-1 text-[11px] font-semibold text-[#137333]">
         Active
       </span>
     );
@@ -88,6 +89,7 @@ export default async function PaymentLinksPage({
   searchParams: Promise<{ error?: string; q?: string; status?: string; page?: string }>;
 }) {
   await requireVerifiedUser();
+  const format = await getDisplayFormat();
   const params = await searchParams;
   const q = (params.q ?? "").trim().slice(0, 100);
   const filter: LinkFilter =
@@ -122,7 +124,7 @@ export default async function PaymentLinksPage({
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3.5">
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#DFF3E4] text-brand">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#DFF3E4] fixed-light text-brand-text">
           <LinkIcon className="h-7 w-7" />
         </span>
         <div className="min-w-0 flex-1">
@@ -173,8 +175,8 @@ export default async function PaymentLinksPage({
                 aria-current={active ? "true" : undefined}
                 className={`inline-flex h-10 shrink-0 items-center rounded-full px-5 text-sm font-semibold transition-colors ${
                   active
-                    ? "bg-brand text-white"
-                    : "bg-ink/5 text-ink/65 hover:bg-brand-soft hover:text-brand"
+                    ? "bg-brand text-on-brand"
+                    : "bg-ink/5 text-ink/65 hover:bg-brand-soft hover:text-brand-text"
                 }`}
               >
                 {option.label}
@@ -219,7 +221,7 @@ export default async function PaymentLinksPage({
         </Notice>
       ) : links.length === 0 ? (
         <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white px-6 py-16 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand-text">
             <LinkIcon className="h-5 w-5" />
           </span>
           <h2 className="mt-4 text-base font-semibold text-ink">
@@ -252,22 +254,22 @@ export default async function PaymentLinksPage({
                 className="rounded-2xl border border-line bg-white p-4 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-5"
               >
                 <div className="flex items-start gap-3">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DFF3E4] text-brand">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DFF3E4] fixed-light text-brand-text">
                     <LinkIcon className="h-5 w-5" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <h2 className="break-words text-base font-bold leading-snug text-ink">
                       <Link
                         href={paymentLinkDetailRoute(link.id)}
-                        className="hover:text-brand"
+                        className="hover:text-brand-text"
                       >
                         {link.title}
                       </Link>
                     </h2>
                     <p className="mt-0.5 text-xs text-ink/55">
-                      {formatMinorCurrency(link.amountMinor, link.currency)}
+                      {formatMinorCurrency(link.amountMinor, link.currency, format)}
                       {" · Created "}
-                      {formatRelativeDate(link.createdAt)}
+                      {formatRelativeDate(link.createdAt, new Date(), format)}
                     </p>
                     {link.description ? (
                       <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-ink/60">
@@ -289,7 +291,7 @@ export default async function PaymentLinksPage({
 
                 <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink/55">
                   <span>
-                    <span className="font-semibold text-brand">
+                    <span className="font-semibold text-brand-text">
                       {link.stats.successfulPayments}
                     </span>{" "}
                     paid
@@ -302,15 +304,15 @@ export default async function PaymentLinksPage({
                     ? collected.map((total) => (
                         <span
                           key={total.currency}
-                          className="rounded-full bg-brand/5 px-2 py-0.5 font-semibold text-brand"
+                          className="rounded-full bg-brand/5 px-2 py-0.5 font-semibold text-brand-text"
                         >
-                          {formatMinorCurrency(total.amountMinor, total.currency)}{" "}
+                          {formatMinorCurrency(total.amountMinor, total.currency, format)}{" "}
                           collected
                         </span>
                       ))
                     : null}
                   {link.expiresAt ? (
-                    <span>Expires {formatDashboardDate(link.expiresAt)}</span>
+                    <span>Expires {formatDashboardDate(link.expiresAt, format)}</span>
                   ) : null}
                 </p>
 

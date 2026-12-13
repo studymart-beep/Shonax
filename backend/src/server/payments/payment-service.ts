@@ -12,6 +12,7 @@ import type {
 } from "../data/types.js";
 import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
+import type { NotificationService } from "../notifications/notification-service.js";
 import { calculateCommissionMinor } from "./commission.js";
 import type { PaymentProvider } from "./provider.js";
 import { generatePaymentReference } from "./references.js";
@@ -210,7 +211,28 @@ export class PaymentService {
     private readonly store: DataStore,
     private readonly provider: PaymentProvider,
     private readonly logger: Logger,
+    private readonly notifications: NotificationService | null = null,
   ) {}
+
+  /**
+   * Notifications must never change the outcome of a payment operation. A
+   * delivery problem is logged and swallowed; the provider-verified status is
+   * already persisted.
+   */
+  private async notifyPayment(
+    payment: StoredPayment,
+    status: PaymentStatus,
+  ): Promise<void> {
+    if (!this.notifications) return;
+    try {
+      await this.notifications.paymentStatusChanged(payment, status);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, paymentId: payment.id, status },
+        "Payment notification could not be created",
+      );
+    }
+  }
 
   async initializeGuestCheckout(
     publicLink: PublicPaymentLinkRecord,
@@ -421,6 +443,7 @@ export class PaymentService {
     }
 
     if (payment.checkoutUrl && payment.providerPaymentId) {
+      await this.notifyPayment(payment, payment.status);
       return this.checkoutResult(payment, quote, null, submission.id);
     }
 
@@ -446,6 +469,8 @@ export class PaymentService {
         providerPaymentId: initialized.providerPaymentId,
         checkoutUrl: initialized.checkoutUrl,
       });
+
+      await this.notifyPayment(payment, payment.status);
 
       return this.checkoutResult(payment, quote, initialized.checkoutUrl, submission.id);
     } catch (error) {
@@ -580,6 +605,7 @@ export class PaymentService {
           "failed",
           "Verified amount, currency or reference did not match.",
         );
+        await this.notifyPayment(payment, "failed");
         return {
           received: true,
           duplicate: false,
@@ -631,6 +657,10 @@ export class PaymentService {
       }
 
       await this.store.finishProviderEvent(recorded.id, "processed");
+
+      if (payment.status !== verified.status) {
+        await this.notifyPayment(payment, verified.status);
+      }
 
       await this.store.audit({
         actorId: null,
@@ -747,6 +777,7 @@ export class PaymentService {
         ipAddress: null,
         userAgent: null,
       });
+      await this.notifyPayment(payment, "failed");
       throw new ApiError(
         409,
         "payment_provider_error",
@@ -761,6 +792,10 @@ export class PaymentService {
       providerStatus: verified.providerStatus,
       paymentMethod: verified.paymentMethod ?? null,
     });
+
+    if (payment.status !== verified.status) {
+      await this.notifyPayment(payment, verified.status);
+    }
 
     if (verified.status === "successful") {
       await this.accrueCommission(payment);

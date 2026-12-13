@@ -5,6 +5,9 @@ export type AuthContext = {
   email: string | null;
   role: Role;
   emailVerified: boolean;
+  mfaRequired: boolean;
+  mfaVerified: boolean;
+  aal: string;
   token: string;
 };
 

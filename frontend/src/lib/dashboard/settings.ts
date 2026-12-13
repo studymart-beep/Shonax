@@ -14,8 +14,10 @@ export type NotificationPreferenceKey =
   | "successfulPayments"
   | "failedPayments"
   | "pendingPayments"
+  | "paymentLinkActivity"
   | "accountUpdates"
-  | "securityAlerts";
+  | "securityAlerts"
+  | "payoutAccount";
 
 export const notificationPreferenceOptions: {
   key: NotificationPreferenceKey;
@@ -38,15 +40,72 @@ export const notificationPreferenceOptions: {
     description: "When a payment is created but has not settled yet.",
   },
   {
+    key: "paymentLinkActivity",
+    label: "Payment link activity",
+    description: "When one of your payment links is created, edited or disabled.",
+  },
+  {
+    key: "payoutAccount",
+    label: "Payout account",
+    description: "When your payout bank account is saved or confirmed.",
+  },
+  {
     key: "accountUpdates",
     label: "Account updates",
-    description: "Profile, payout account and account-level changes.",
+    description: "Profile and account-level changes.",
   },
   {
     key: "securityAlerts",
     label: "Security alerts",
-    description: "Sign-in and account security notifications.",
+    description: "Sign-in, two-factor and account security events.",
   },
+];
+
+export const themeOptions: {
+  value: "light" | "dark" | "system";
+  label: string;
+  description: string;
+}[] = [
+  { value: "system", label: "System", description: "Match this device's appearance." },
+  { value: "light", label: "Light", description: "Always use the light theme." },
+  { value: "dark", label: "Dark", description: "Always use the dark theme." },
+];
+
+export const languageOptions: { value: "en"; label: string }[] = [
+  { value: "en", label: "English" },
+];
+
+export const countryOptions: { value: string; label: string }[] = [
+  { value: "NG", label: "Nigeria" },
+  { value: "GH", label: "Ghana" },
+  { value: "KE", label: "Kenya" },
+  { value: "ZA", label: "South Africa" },
+  { value: "GB", label: "United Kingdom" },
+  { value: "US", label: "United States" },
+  { value: "CA", label: "Canada" },
+  { value: "DE", label: "Germany" },
+  { value: "FR", label: "France" },
+  { value: "AE", label: "United Arab Emirates" },
+  { value: "IN", label: "India" },
+];
+
+export const dateFormatOptions: {
+  value: "system" | "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY-MM-DD";
+  label: string;
+}[] = [
+  { value: "system", label: "System default" },
+  { value: "DD/MM/YYYY", label: "DD/MM/YYYY" },
+  { value: "MM/DD/YYYY", label: "MM/DD/YYYY" },
+  { value: "YYYY-MM-DD", label: "YYYY-MM-DD" },
+];
+
+export const currencyDisplayOptions: {
+  value: "symbol" | "code";
+  label: string;
+  example: string;
+}[] = [
+  { value: "symbol", label: "Currency symbol", example: "US$1,000.00" },
+  { value: "code", label: "Currency code", example: "USD 1,000.00" },
 ];
 
 /**

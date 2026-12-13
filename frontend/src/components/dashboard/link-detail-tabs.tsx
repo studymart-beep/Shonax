@@ -46,8 +46,8 @@ export function LinkDetailTabs({
               onClick={() => setActive(tab.id)}
               className={`shrink-0 border-b-2 px-4 py-3 text-sm font-semibold transition-colors sm:px-5 ${
                 selected
-                  ? "border-brand text-brand"
-                  : "border-transparent text-ink/55 hover:text-brand"
+                  ? "border-brand text-brand-text"
+                  : "border-transparent text-ink/55 hover:text-brand-text"
               }`}
             >
               {tab.label}

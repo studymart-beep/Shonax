@@ -16,6 +16,7 @@ import { RecentTransactions } from "@/components/dashboard/recent-transactions";
 import { buttonClasses } from "@/components/ui/button";
 import { listTransactions } from "@/lib/api/resources";
 import { formatMinorCurrency } from "@/lib/dashboard/format";
+import { getDisplayFormat } from "@/lib/dashboard/preferences";
 import { getDashboardPaymentData, mapTransaction } from "@/lib/dashboard/payments";
 import { ROUTES } from "@/lib/routes";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
@@ -54,6 +55,7 @@ function SummaryCard({
 
 export default async function PaymentsPage() {
   await requireVerifiedUser();
+  const format = await getDisplayFormat();
 
   const [paymentData, transactionsResult] = await Promise.all([
     getDashboardPaymentData(),
@@ -71,7 +73,7 @@ export default async function PaymentsPage() {
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3.5">
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#DFF3E4] text-brand">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#DFF3E4] fixed-light text-brand-text">
           <CreditCardIcon className="h-7 w-7" />
         </span>
         <div className="min-w-0">
@@ -84,13 +86,13 @@ export default async function PaymentsPage() {
         </div>
       </div>
 
-      <section className="overflow-hidden rounded-3xl bg-[#E9F7EE] p-5 sm:p-6">
+      <section className="overflow-hidden rounded-3xl bg-[#E9F7EE] fixed-light p-5 sm:p-6">
         <div className="flex items-center gap-4 sm:gap-6">
           <div
             aria-hidden="true"
             className="hidden w-28 shrink-0 rotate-[-4deg] rounded-[1.4rem] border-2 border-brand bg-white p-3 text-center shadow-[0_20px_40px_-24px_rgba(16,61,50,0.5)] min-[420px]:block sm:w-32"
           >
-            <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#1F9D55] text-white">
+            <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#1F9D55] text-on-brand">
               <CheckIcon className="h-5 w-5" />
             </span>
             <p className="mt-2 text-xs font-bold leading-4 text-ink">
@@ -134,12 +136,12 @@ export default async function PaymentsPage() {
             id="payment-summary-heading"
             className="flex items-center gap-2 text-base font-bold text-ink"
           >
-            <BarChartIcon className="h-5 w-5 text-brand" />
+            <BarChartIcon className="h-5 w-5 text-brand-text" />
             Payment Activity Summary
           </h2>
           <Link
             href={ROUTES.dashboardTransactions}
-            className="inline-flex items-center gap-0.5 text-sm font-semibold text-brand hover:text-brand-strong"
+            className="inline-flex items-center gap-0.5 text-sm font-semibold text-brand-text hover:text-brand-text-strong"
           >
             View All
             <ChevronRightIcon className="h-4 w-4" />
@@ -158,29 +160,29 @@ export default async function PaymentsPage() {
             label="Successful Payments"
             value={summary ? summary.successfulCount.toLocaleString("en") : null}
             icon={<CheckIcon className="h-5 w-5" />}
-            iconClassName="bg-[#1F9D55] text-white"
+            iconClassName="bg-[#1F9D55] text-on-brand"
           />
           <SummaryCard
             label="Pending Payments"
             value={summary ? summary.pendingCount.toLocaleString("en") : null}
             icon={<ClockIcon className="h-5 w-5" />}
-            iconClassName="bg-accent text-white"
+            iconClassName="bg-accent text-on-brand"
           />
           <SummaryCard
             label="Failed Payments"
             value={summary ? summary.failedCount.toLocaleString("en") : null}
             icon={<XIcon className="h-5 w-5" />}
-            iconClassName="bg-[#E5484D] text-white"
+            iconClassName="bg-[#E5484D] text-on-brand"
           />
           <SummaryCard
             label="Amount Collected"
             value={
               summary
-                ? formatMinorCurrency(summary.revenueMinor, summary.currency)
+                ? formatMinorCurrency(summary.revenueMinor, summary.currency, format)
                 : null
             }
             icon={<WalletIcon className="h-5 w-5" />}
-            iconClassName="bg-[#CBEED6] text-brand"
+            iconClassName="bg-[#CBEED6] fixed-light text-brand-text"
           />
         </div>
       </section>
@@ -193,13 +195,14 @@ export default async function PaymentsPage() {
             ? undefined
             : "Your payment records are temporarily unavailable from the shared API."
         }
+        format={format}
       />
 
       <Link
         href={ROUTES.dashboardHelp}
-        className="group flex items-center gap-3.5 rounded-2xl bg-[#E3F4E8] p-4 transition-colors hover:bg-[#D6EFDf] sm:p-5"
+        className="group flex items-center gap-3.5 rounded-2xl bg-[#E3F4E8] fixed-light p-4 transition-colors hover:bg-[#D6EFDf] fixed-light sm:p-5"
       >
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1F9D55] text-white">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1F9D55] text-on-brand">
           <ShieldCheckIcon className="h-5 w-5" />
         </span>
         <span className="min-w-0 flex-1">
@@ -208,7 +211,7 @@ export default async function PaymentsPage() {
             Your payments are protected with industry-standard security.
           </span>
         </span>
-        <ChevronRightIcon className="h-5 w-5 shrink-0 text-brand transition-colors group-hover:text-brand-strong" />
+        <ChevronRightIcon className="h-5 w-5 shrink-0 text-brand-text transition-colors group-hover:text-brand-text-strong" />
       </Link>
     </div>
   );

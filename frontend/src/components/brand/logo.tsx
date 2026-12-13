@@ -96,7 +96,7 @@ export function PoweredByRoyce({
   return (
     <span
       className={`inline-flex items-center gap-1.5 text-xs ${
-        tone === "light" ? "text-white/65" : "text-ink/65"
+        tone === "light" ? "text-on-brand/65" : "text-ink/65"
       } ${className}`}
     >
       <span>Powered by</span>

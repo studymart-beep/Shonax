@@ -107,7 +107,7 @@ const faqs = [
 
 function SectionEyebrow({ label }: { label: string }) {
   return (
-    <p className="flex items-center justify-center gap-3 text-sm font-semibold text-brand sm:text-base">
+    <p className="flex items-center justify-center gap-3 text-sm font-semibold text-brand-text sm:text-base">
       <span aria-hidden="true" className="h-0.5 w-8 rounded-full bg-accent sm:w-12" />
       {label}
       <span aria-hidden="true" className="h-0.5 w-8 rounded-full bg-accent sm:w-12" />
@@ -137,7 +137,7 @@ export default function HomePage() {
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -left-40 bottom-24 h-48 w-48 rounded-full bg-[#e4efe0]"
+          className="pointer-events-none absolute -left-40 bottom-24 h-48 w-48 rounded-full bg-[#e4efe0] fixed-light"
         />
         <svg
           aria-hidden="true"
@@ -154,13 +154,13 @@ export default function HomePage() {
 
         <div className="relative mx-auto grid w-full max-w-7xl items-center gap-14 px-5 pb-24 pt-12 sm:px-8 sm:pb-28 sm:pt-16 lg:grid-cols-[1.02fr_0.98fr] lg:gap-12 lg:pb-32 lg:pt-20">
           <div className="max-w-xl">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#dcebd9] px-4 py-2 text-xs font-semibold text-brand shadow-sm sm:text-sm">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#dcebd9] fixed-light px-4 py-2 text-xs font-semibold text-brand-text shadow-sm sm:text-sm">
               <BoltIcon className="h-4 w-4 text-accent" />
               Smart Payment Solutions
             </span>
 
             <div className="relative mt-6">
-              <h1 className="text-[2.75rem] font-extrabold leading-[1.04] tracking-tight text-brand sm:text-6xl lg:text-[4.35rem]">
+              <h1 className="text-[2.75rem] font-extrabold leading-[1.04] tracking-tight text-brand-text sm:text-6xl lg:text-[4.35rem]">
                 Collect Payments
                 <span className="block">
                   with <span className="text-accent">Ease.</span>
@@ -196,7 +196,7 @@ export default function HomePage() {
                 href="#how-it-works"
                 className={buttonClasses("secondary", "lg")}
               >
-                <PlayIcon className="h-4 w-4 text-brand" />
+                <PlayIcon className="h-4 w-4 text-brand-text" />
                 See How It Works
               </a>
             </div>
@@ -213,7 +213,7 @@ export default function HomePage() {
                       className={`h-5 w-5 ${
                         item.label === "Instant Setup"
                           ? "text-accent"
-                          : "text-brand"
+                          : "text-brand-text"
                       }`}
                     />
                     {item.label}
@@ -223,7 +223,7 @@ export default function HomePage() {
             </ul>
 
             <p className="mt-6 flex max-w-md items-start gap-2 text-xs leading-5 text-ink/60">
-              <LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand/70" />
+              <LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-text/70" />
               Accounts are available now — live payment processing is being
               finalized with our payment provider.
             </p>
@@ -236,10 +236,10 @@ export default function HomePage() {
       </section>
 
       {/* ---------- Features ---------- */}
-      <section id="features" className="scroll-mt-24 bg-[#fbf8ee] py-16 sm:py-20">
+      <section id="features" className="scroll-mt-24 bg-[#fbf8ee] fixed-light py-16 sm:py-20">
         <div className="mx-auto w-full max-w-7xl px-5 sm:px-8">
           <SectionEyebrow label="Powerful Features" />
-          <h2 className="mx-auto mt-3 max-w-2xl text-center text-3xl font-extrabold tracking-tight text-brand sm:text-4xl">
+          <h2 className="mx-auto mt-3 max-w-2xl text-center text-3xl font-extrabold tracking-tight text-brand-text sm:text-4xl">
             Everything You Need to Collect Payments
           </h2>
 
@@ -251,7 +251,7 @@ export default function HomePage() {
                   key={feature.title}
                   className="group rounded-3xl bg-white p-6 text-center shadow-[0_14px_35px_-22px_rgba(16,61,50,0.35)] ring-1 ring-line/70 transition-shadow hover:shadow-[0_22px_45px_-22px_rgba(16,61,50,0.45)]"
                 >
-                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#dff0e2] text-brand transition-colors group-hover:bg-brand group-hover:text-white">
+                  <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#dff0e2] fixed-light text-brand-text transition-colors group-hover:bg-brand group-hover:text-on-brand">
                     <Icon className="h-6 w-6" />
                   </span>
                   <h3 className="mt-4 text-base font-bold tracking-tight text-ink">
@@ -270,11 +270,11 @@ export default function HomePage() {
       {/* ---------- How it works ---------- */}
       <section
         id="how-it-works"
-        className="scroll-mt-24 bg-[#fbf8ee] pb-20 pt-4 sm:pb-24"
+        className="scroll-mt-24 bg-[#fbf8ee] fixed-light pb-20 pt-4 sm:pb-24"
       >
         <div className="mx-auto w-full max-w-7xl px-5 sm:px-8">
           <SectionEyebrow label="How It Works" />
-          <h2 className="mt-3 text-center text-3xl font-extrabold tracking-tight text-brand sm:text-4xl">
+          <h2 className="mt-3 text-center text-3xl font-extrabold tracking-tight text-brand-text sm:text-4xl">
             Get Started in 3 Simple Steps
           </h2>
 
@@ -284,11 +284,11 @@ export default function HomePage() {
               return (
                 <li key={step.title} className="contents">
                   <div className="flex w-full max-w-sm items-center gap-4 lg:max-w-xs">
-                    <span className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-[#fbf3d3] text-brand sm:h-24 sm:w-24">
+                    <span className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-[#fbf3d3] fixed-light text-brand-text sm:h-24 sm:w-24">
                       <Icon className="h-9 w-9 sm:h-11 sm:w-11" strokeWidth={1.6} />
                       <span
                         aria-hidden="true"
-                        className="absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-brand text-xs font-bold text-white shadow-md"
+                        className="absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-brand text-xs font-bold text-on-brand shadow-md"
                       >
                         {index + 1}
                       </span>
@@ -306,7 +306,7 @@ export default function HomePage() {
                   {index < steps.length - 1 ? (
                     <span
                       aria-hidden="true"
-                      className="flex h-10 w-10 shrink-0 rotate-90 items-center justify-center rounded-full text-brand/60 lg:rotate-0"
+                      className="flex h-10 w-10 shrink-0 rotate-90 items-center justify-center rounded-full text-brand-text/60 lg:rotate-0"
                     >
                       <ChevronRightIcon className="h-6 w-6" strokeWidth={2.2} />
                     </span>
@@ -329,10 +329,10 @@ export default function HomePage() {
       </section>
 
       {/* ---------- FAQ ---------- */}
-      <section id="faq" className="scroll-mt-24 bg-[#fbf8ee] pb-20 sm:pb-24">
+      <section id="faq" className="scroll-mt-24 bg-[#fbf8ee] fixed-light pb-20 sm:pb-24">
         <div className="mx-auto w-full max-w-3xl px-5 sm:px-8">
           <SectionEyebrow label="Frequently Asked Questions" />
-          <h2 className="mt-3 text-center text-3xl font-extrabold tracking-tight text-brand sm:text-4xl">
+          <h2 className="mt-3 text-center text-3xl font-extrabold tracking-tight text-brand-text sm:text-4xl">
             Questions, Answered
           </h2>
 
@@ -343,11 +343,11 @@ export default function HomePage() {
                 open={index === 0}
                 className="group rounded-2xl bg-white shadow-[0_12px_30px_-22px_rgba(16,61,50,0.35)] ring-1 ring-line/70"
               >
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-left text-[0.95rem] font-semibold text-ink transition-colors hover:text-brand sm:px-6 sm:text-base [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-left text-[0.95rem] font-semibold text-ink transition-colors hover:text-brand-text sm:px-6 sm:text-base [&::-webkit-details-marker]:hidden">
                   {faq.question}
                   <span
                     aria-hidden="true"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand transition-transform duration-200 group-open:rotate-180"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-text transition-transform duration-200 group-open:rotate-180"
                   >
                     <ChevronDownIcon className="h-4 w-4" />
                   </span>
@@ -363,7 +363,7 @@ export default function HomePage() {
             Already have an account?{" "}
             <Link
               href={ROUTES.login}
-              className="font-semibold text-brand underline-offset-4 hover:underline"
+              className="font-semibold text-brand-text underline-offset-4 hover:underline"
             >
               Log in to your dashboard
             </Link>

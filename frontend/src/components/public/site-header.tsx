@@ -12,7 +12,7 @@ const navigation = [
 
 export function SiteHeader() {
   return (
-    <header className="border-b border-line/70 bg-[#fbf8ee]/95">
+    <header className="border-b border-line/70 bg-[#fbf8ee] fixed-light/95">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
         <Link
           href={ROUTES.home}
@@ -30,7 +30,7 @@ export function SiteHeader() {
             <a
               key={item.href}
               href={item.href}
-              className="text-sm font-medium text-ink/75 transition-colors hover:text-brand"
+              className="text-sm font-medium text-ink/75 transition-colors hover:text-brand-text"
             >
               {item.label}
             </a>
@@ -46,7 +46,7 @@ export function SiteHeader() {
           </Link>
           <Link
             href={ROUTES.signup}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-white shadow-[0_12px_24px_-12px_rgba(244,119,53,0.8)] transition-colors hover:bg-accent-strong"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-on-brand shadow-[0_12px_24px_-12px_rgba(244,119,53,0.8)] transition-colors hover:bg-accent-strong"
           >
             Get Started
             <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
@@ -55,7 +55,7 @@ export function SiteHeader() {
 
         <details className="group relative md:hidden">
           <summary
-            className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-brand/15 bg-white text-brand shadow-sm [&::-webkit-details-marker]:hidden"
+            className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-full border border-brand/15 bg-white text-brand-text shadow-sm [&::-webkit-details-marker]:hidden"
             aria-label="Toggle navigation menu"
           >
             <MenuIcon className="h-5 w-5" />
@@ -67,7 +67,7 @@ export function SiteHeader() {
                 <a
                   key={item.href}
                   href={item.href}
-                  className="rounded-xl px-3 py-2.5 text-sm font-medium text-ink/75 hover:bg-ivory hover:text-brand"
+                  className="rounded-xl px-3 py-2.5 text-sm font-medium text-ink/75 hover:bg-ivory hover:text-brand-text"
                 >
                   {item.label}
                 </a>
@@ -82,7 +82,7 @@ export function SiteHeader() {
               </Link>
               <Link
                 href={ROUTES.signup}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-white transition-colors hover:bg-accent-strong"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-on-brand transition-colors hover:bg-accent-strong"
               >
                 Get Started
                 <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />

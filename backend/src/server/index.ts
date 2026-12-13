@@ -2,9 +2,14 @@ import "dotenv/config";
 import { createServer } from "node:http";
 import { createApp, type AppServices } from "./app.js";
 import { SupabaseAuthService } from "./auth/auth-service.js";
+import { MfaService } from "./auth/mfa-service.js";
 import { ConfigurationError, loadConfig } from "./config.js";
 import { SupabaseDataStore } from "./data/supabase-store.js";
 import { createLogger } from "./logger.js";
+import {
+  createEmailProvider,
+} from "./notifications/email-provider.js";
+import { NotificationService } from "./notifications/notification-service.js";
 import { createPaymentProvider } from "./payments/provider-factory.js";
 import { OpenErApiRateProvider } from "./payments/currency-provider.js";
 import { CurrencyService } from "./payments/currency-service.js";
@@ -23,8 +28,27 @@ function bootstrap(): AppServices {
     ? new SupabaseDataStore(config, logger)
     : null;
   const provider = createPaymentProvider(config, logger);
+  const emailProvider = createEmailProvider(config);
+  const notificationService = store
+    ? new NotificationService(store, emailProvider, logger, {
+        siteUrl: config.notifications.siteUrl,
+        retryMaxAttempts: config.notifications.retryMaxAttempts,
+        retryBaseDelayMs: config.notifications.retryBaseDelayMs,
+      })
+    : null;
   const paymentService = store
-    ? new PaymentService(config, store, provider, logger)
+    ? new PaymentService(
+        config,
+        store,
+        provider,
+        logger,
+        notificationService,
+      )
+    : null;
+  const mfaService = store
+    ? new MfaService(store, auth, notificationService, logger, {
+        recoveryCodeCount: config.mfa.recoveryCodeCount,
+      })
     : null;
   const currencyService = new CurrencyService(
     config,
@@ -47,6 +71,9 @@ function bootstrap(): AppServices {
     currencyService,
     settlementService,
     storage,
+    emailProvider,
+    notificationService,
+    mfaService,
   };
 }
 
@@ -77,6 +104,35 @@ try {
     };
     void cleanupExpiredUploads();
     const timer = setInterval(() => void cleanupExpiredUploads(), 60 * 60 * 1000);
+    timer.unref();
+  }
+
+  // Retry queued notification emails. When no email provider is configured the
+  // service records deliveries as not_configured and this loop is skipped.
+  if (services.notificationService && services.emailProvider?.configured) {
+    const processNotifications = async () => {
+      try {
+        const processed = await services.notificationService!.processDueDeliveries(
+          25,
+        );
+        if (processed > 0) {
+          services.logger.info(
+            { processed },
+            "Processed due notification deliveries",
+          );
+        }
+      } catch (error) {
+        services.logger.warn(
+          { err: error },
+          "Notification delivery worker failed",
+        );
+      }
+    };
+    void processNotifications();
+    const timer = setInterval(
+      () => void processNotifications(),
+      services.config.notifications.workerIntervalMs,
+    );
     timer.unref();
   }
 

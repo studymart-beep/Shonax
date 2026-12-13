@@ -17,6 +17,7 @@ import { StatCard } from "@/components/dashboard/stat-card";
 import { PeriodSelect } from "@/components/dashboard/period-select";
 import { ROUTES } from "@/lib/routes";
 import { formatMinorCurrency } from "@/lib/dashboard/format";
+import { getDisplayFormat } from "@/lib/dashboard/preferences";
 import {
   eligibleAttemptCount,
   resolveSalesPeriod,
@@ -49,6 +50,7 @@ export default async function DashboardPage({
 }) {
   const user = await requireVerifiedUser();
   const profile = await getCurrentProfile();
+  const format = await getDisplayFormat();
   const period = resolveSalesPeriod((await searchParams).period);
 
   const [paymentData, linksResult, customersResult, transactionsResult] =
@@ -82,7 +84,7 @@ export default async function DashboardPage({
   const rate = summary ? successRatePercent(summary) : null;
 
   const formatCount = (value: number | null) =>
-    value === null ? null : value.toLocaleString("en");
+    value === null ? null : value.toLocaleString(format.language ?? "en");
 
   return (
     <div className="space-y-5">
@@ -116,7 +118,7 @@ export default async function DashboardPage({
             value={formatCount(totalLinks)}
             note={
               summary
-                ? `${summary.activeLinkCount.toLocaleString("en")} active now`
+                ? `${summary.activeLinkCount.toLocaleString(format.language ?? "en")} active now`
                 : "Payment links you have created"
             }
             icon={LinkIcon}
@@ -127,7 +129,7 @@ export default async function DashboardPage({
             label="Total Revenue"
             value={
               summary
-                ? formatMinorCurrency(summary.revenueMinor, summary.currency)
+                ? formatMinorCurrency(summary.revenueMinor, summary.currency, format)
                 : null
             }
             note={
@@ -159,8 +161,8 @@ export default async function DashboardPage({
             pending={totalCustomers === null}
           />
 
-          <div className="col-span-2 flex items-center gap-4 rounded-2xl bg-[#F0E9FA] p-4 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-5 lg:col-span-4">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#7C3AED] text-white">
+          <div className="col-span-2 flex items-center gap-4 rounded-2xl bg-[#F0E9FA] fixed-light p-4 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-5 lg:col-span-4">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#7C3AED] text-on-brand">
               <CheckIcon className="h-5 w-5" />
             </span>
             <div className="min-w-0">
@@ -177,7 +179,7 @@ export default async function DashboardPage({
               <p className="mt-0.5 text-[11px] leading-5 text-ink/60">
                 {summary
                   ? attempts > 0
-                    ? `${summary.successfulCount.toLocaleString("en")} successful of ${attempts.toLocaleString("en")} attempts (${summary.currency.toUpperCase()} payments)`
+                    ? `${summary.successfulCount.toLocaleString(format.language ?? "en")} successful of ${attempts.toLocaleString(format.language ?? "en")} attempts (${summary.currency.toUpperCase()} payments)`
                     : "No payment attempts recorded yet"
                   : "Shared API unavailable"}
               </p>
@@ -198,6 +200,7 @@ export default async function DashboardPage({
             : "Verified payments will appear here once they are recorded."
         }
         headerAction={<PeriodSelect value={period} id="sales-period-chart" />}
+        format={format}
       />
 
       <div className="grid items-start gap-5 xl:grid-cols-[1.55fr_1fr]">
@@ -209,6 +212,7 @@ export default async function DashboardPage({
           reason={
             paymentData.state === "unavailable" ? paymentData.reason : undefined
           }
+          format={format}
         />
 
         <div className="space-y-5">
@@ -223,13 +227,13 @@ export default async function DashboardPage({
       </div>
 
       <div className="flex items-start gap-2.5 rounded-2xl border border-line bg-white px-4 py-3 text-xs leading-5 text-ink/60">
-        <ShieldCheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+        <ShieldCheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" />
         <p>
           Only your own profile and records are accessible to this account. Row
           Level Security on the shared Supabase project enforces this access.{" "}
           <Link
             href={ROUTES.dashboardSettings}
-            className="font-semibold text-brand hover:text-brand-strong"
+            className="font-semibold text-brand-text hover:text-brand-text-strong"
           >
             Review account settings
           </Link>

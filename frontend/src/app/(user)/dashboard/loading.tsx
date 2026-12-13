@@ -11,7 +11,7 @@ export default function DashboardLoading() {
         <div className="h-6 w-24 shrink-0 rounded-full bg-line/80" />
       </div>
 
-      <div className="h-20 rounded-2xl border border-line bg-white/70" />
+      <div className="h-20 rounded-2xl border border-line bg-surface/70" />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-5">
         {Array.from({ length: 5 }).map((_, index) => (

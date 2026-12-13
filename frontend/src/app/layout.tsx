@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { THEME_COOKIE } from "@/lib/theme";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -33,16 +34,30 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#103D32",
-  colorScheme: "light",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#103D32" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B1512" },
+  ],
+  colorScheme: "light dark",
 };
+
+/**
+ * Paint the persisted appearance before the first frame. This runs inline in
+ * <head>, so it must stay tiny, dependency-free and resilient: if anything
+ * fails we simply fall back to the system theme.
+ */
+const themeScript = `(function(){try{var match=document.cookie.match(new RegExp("(?:^|; )${THEME_COOKIE}=([^;]*)"));var theme=match?decodeURIComponent(match[1]):"system";if(theme!=="light"&&theme!=="dark"&&theme!=="system"){theme="system";}document.documentElement.dataset.theme=theme;}catch(e){document.documentElement.dataset.theme="system";}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

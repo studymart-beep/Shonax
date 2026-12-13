@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import type { AccountSettings } from "@shonax/backend/contracts";
 import { updateNotificationsAction } from "@/app/actions/settings";
 import { buttonClasses } from "@/components/ui/button";
 import { Notice } from "@/components/ui/feedback";
 import { BellIcon, MailIcon } from "@/components/ui/icons";
+import { ROUTES } from "@/lib/routes";
 import {
   initialSettingsActionState,
   notificationPreferenceOptions,
@@ -81,14 +83,21 @@ export function NotificationsPage({
           Choose which account events you want to be notified about and which
           channels are preferred.
         </p>
+        <Link
+          href={ROUTES.dashboardNotifications}
+          className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-text underline decoration-brand/40 underline-offset-4 hover:text-brand-text-strong"
+        >
+          Open notification centre
+        </Link>
       </div>
 
-      <Notice tone="info" title="Preference management, not delivery">
+      <Notice tone="info" title="Backend-triggered notifications">
         <p>
-          SHONAX stores these notification preferences, but email and in-app
-          delivery are not implemented in this deployment yet. Turning a
-          preference on does not send a notification today; it records what
-          should be delivered once the delivery service exists.
+          Notifications are created only from verified backend events such as a
+          provider-confirmed payment. In-app notifications always appear in your
+          notification centre. Email delivery depends on the email provider
+          configured for this deployment; when it is not configured, no email is
+          sent.
         </p>
       </Notice>
 
@@ -117,7 +126,7 @@ export function NotificationsPage({
 
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <BellIcon className="h-4 w-4 text-brand" />
+              <BellIcon className="h-4 w-4 text-brand-text" />
               <h3 className="text-sm font-semibold text-ink">
                 Notification events
               </h3>
@@ -150,7 +159,7 @@ export function NotificationsPage({
 
           <div className="space-y-3 border-t border-line pt-5">
             <div className="flex items-center gap-2">
-              <MailIcon className="h-4 w-4 text-brand" />
+              <MailIcon className="h-4 w-4 text-brand-text" />
               <h3 className="text-sm font-semibold text-ink">
                 Preferred delivery channels
               </h3>
@@ -160,18 +169,18 @@ export function NotificationsPage({
               <ToggleField
                 name="email"
                 label="Email"
-                description="Preferred channel for the selected events, once email delivery is available."
+                description="Send an email for the selected events when the deployment has an email provider configured."
                 defaultChecked={preferences?.email ?? true}
                 disabled={pending}
-                badge="Preference only"
+                badge="Email"
               />
               <ToggleField
                 name="inApp"
                 label="In-app"
-                description="Preferred channel for notifications inside the dashboard, once in-app delivery is available."
+                description="Show the selected events in your dashboard notification centre."
                 defaultChecked={preferences?.inApp ?? true}
                 disabled={pending}
-                badge="Preference only"
+                badge="In-app"
               />
             </div>
           </div>
@@ -185,8 +194,8 @@ export function NotificationsPage({
               {pending ? "Saving…" : "Save notification preferences"}
             </button>
             <p className="text-[11px] leading-5 text-ink/55">
-              Delivery is not active yet. Only the preferences themselves are
-              persisted.
+              Security alert emails respect this preference too. Keep them on so
+              you hear about sign-in and two-factor changes.
             </p>
           </div>
         </form>

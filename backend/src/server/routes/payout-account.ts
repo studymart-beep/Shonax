@@ -93,6 +93,21 @@ export function payoutAccountRouter(
           },
         });
 
+        try {
+          await services.notificationService?.accountEvent(auth.userId, {
+            category: "payout_account",
+            title: "Payout account saved",
+            body: `Your payout bank account at ${bankName} ending in ${last4} was verified and saved.`,
+            dedupeKey: `payout-account:${auth.userId}:${subaccountCreation.subaccountCode}`,
+            metadata: { bankName, last4 },
+          });
+        } catch (error) {
+          services.logger.warn(
+            { err: error, userId: auth.userId },
+            "Payout account notification could not be created",
+          );
+        }
+
         sendData(res, { hasAccount: true, payout });
       } catch (error: any) {
         services.logger.error({ err: error }, "payout-account post error");
@@ -131,6 +146,21 @@ export function payoutAccountRouter(
         resourceId: auth.userId,
         metadata: {},
       });
+
+      try {
+        await services.notificationService?.accountEvent(auth.userId, {
+          category: "payout_account",
+          title: "Payout account confirmed",
+          body: "Your payout account was confirmed and is ready to receive settlements.",
+          dedupeKey: `payout-account-confirmed:${auth.userId}`,
+          metadata: {},
+        });
+      } catch (error) {
+        services.logger.warn(
+          { err: error, userId: auth.userId },
+          "Payout confirmation notification could not be created",
+        );
+      }
 
       sendData(res, { alreadyConfirmed: false, payout });
     } catch (error: any) {

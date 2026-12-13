@@ -283,7 +283,7 @@ export function PaymentLinkForm({
             checked={neverExpires}
             onChange={(event) => setNeverExpires(event.target.checked)}
             disabled={pending}
-            className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+            className="h-4 w-4 rounded border-line text-brand-text focus:ring-brand"
           />
           Never expires
         </label>
@@ -319,7 +319,7 @@ export function PaymentLinkForm({
               name="collectName"
               defaultChecked={link?.collectName ?? true}
               disabled={pending}
-              className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand"
+              className="mt-0.5 h-4 w-4 rounded border-line text-brand-text focus:ring-brand"
             />
             <span>
               Full name
@@ -333,7 +333,7 @@ export function PaymentLinkForm({
               type="checkbox"
               checked
               disabled
-              className="mt-0.5 h-4 w-4 rounded border-line text-brand"
+              className="mt-0.5 h-4 w-4 rounded border-line text-brand-text"
             />
             <span>
               Email address (always required)
@@ -348,7 +348,7 @@ export function PaymentLinkForm({
               name="collectPhone"
               defaultChecked={link?.collectPhone ?? false}
               disabled={pending}
-              className="mt-0.5 h-4 w-4 rounded border-line text-brand focus:ring-brand"
+              className="mt-0.5 h-4 w-4 rounded border-line text-brand-text focus:ring-brand"
             />
             <span>
               Phone number
@@ -485,7 +485,7 @@ export function PaymentLinkForm({
                           updateCustomField(index, { required: event.target.checked })
                         }
                         disabled={pending}
-                        className="h-4 w-4 rounded border-line text-brand"
+                        className="h-4 w-4 rounded border-line text-brand-text"
                       />
                       Required
                     </label>
@@ -622,7 +622,7 @@ export function PaymentLinkForm({
                               checked={(field.allowedFileTypes ?? []).includes(option.value)}
                               onChange={(event) => toggleAllowedType(index, option.value, event.target.checked)}
                               disabled={pending}
-                              className="h-4 w-4 rounded border-line text-brand"
+                              className="h-4 w-4 rounded border-line text-brand-text"
                             />
                             {option.label}
                           </label>
@@ -709,7 +709,7 @@ export function PaymentLinkForm({
               name="active"
               defaultChecked={link?.status === "active"}
               disabled={pending}
-              className="mt-0.5 h-4 w-4 rounded border-line text-brand"
+              className="mt-0.5 h-4 w-4 rounded border-line text-brand-text"
             />
             <span>
               Accept new payments
@@ -723,7 +723,7 @@ export function PaymentLinkForm({
               type="checkbox"
               name="confirmHistoricalImpact"
               disabled={pending}
-              className="mt-0.5 h-4 w-4 rounded border-line text-brand"
+              className="mt-0.5 h-4 w-4 rounded border-line text-brand-text"
             />
             <span>
               Apply amount or currency changes only to future payments

@@ -15,6 +15,9 @@ import { apiRateLimiter } from "./middleware/rate-limit.js";
 import { requestId } from "./middleware/request-id.js";
 import { securityHeaders } from "./middleware/security.js";
 import type { AuthService } from "./auth/auth-service.js";
+import type { MfaService } from "./auth/mfa-service.js";
+import type { EmailProvider } from "./notifications/email-provider.js";
+import type { NotificationService } from "./notifications/notification-service.js";
 import type { PaymentProvider } from "./payments/provider.js";
 import type { CurrencyService } from "./payments/currency-service.js";
 import { PaymentService } from "./payments/payment-service.js";
@@ -33,6 +36,9 @@ export type AppServices = {
   currencyService: CurrencyService | null;
   settlementService: DataStoreSettlementService | null;
   storage?: CheckoutStorage | null;
+  emailProvider?: EmailProvider | null;
+  notificationService?: NotificationService | null;
+  mfaService?: MfaService | null;
 };
 
 export function createApp(services: AppServices) {
@@ -164,6 +170,26 @@ export function requireCheckoutStorage(services: AppServices): CheckoutStorage {
     );
   }
   return services.storage;
+}
+
+export function requireNotificationService(
+  services: AppServices,
+): NotificationService {
+  if (!services.notificationService) {
+    throw ApiError.unavailable(
+      "Notifications are not configured on this backend deployment.",
+    );
+  }
+  return services.notificationService;
+}
+
+export function requireMfaService(services: AppServices): MfaService {
+  if (!services.mfaService) {
+    throw ApiError.unavailable(
+      "Multi-factor authentication is not configured on this backend deployment.",
+    );
+  }
+  return services.mfaService;
 }
 
 export function requireAuthUser(req: Request) {

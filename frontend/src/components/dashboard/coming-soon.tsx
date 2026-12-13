@@ -30,7 +30,7 @@ export function ComingSoonPage({
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
         <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand-text">
             <Icon className="h-5 w-5" />
           </span>
 
@@ -52,7 +52,7 @@ export function ComingSoonPage({
                   key={dependency}
                   className="flex items-start gap-3 text-sm leading-6 text-ink/70"
                 >
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-brand ring-1 ring-line">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-brand-text ring-1 ring-line">
                     {index + 1}
                   </span>
                   <span>{dependency}</span>
@@ -99,7 +99,7 @@ export function ComingSoonPage({
 
           <section className="rounded-2xl border border-line bg-white p-5">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
                 <ShieldCheckIcon className="h-5 w-5" />
               </span>
               <div>

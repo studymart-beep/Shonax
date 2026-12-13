@@ -13,6 +13,10 @@ import type {
   Dispute,
   FxQuote,
   LinkPayment,
+  NotificationCategory,
+  NotificationDeliveryRecord,
+  NotificationDeliveryStatus,
+  NotificationList,
   Pagination,
   PaymentLink,
   PaymentLinkAuditEntry,
@@ -169,6 +173,49 @@ export type AuditInput = {
   metadata: Record<string, unknown>;
   ipAddress: string | null;
   userAgent: string | null;
+};
+
+export type CreateNotificationInput = {
+  ownerId: string;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  metadata: Record<string, unknown>;
+  dedupeKey: string;
+  /** Whether this record should appear in the in-app notification center. */
+  inApp: boolean;
+};
+
+export type CreateNotificationResult = {
+  id: string;
+  created: boolean;
+};
+
+export type NotificationDeliveryInput = {
+  notificationId: string;
+  ownerId: string;
+  channel: "email";
+  recipient: string;
+  subject: string;
+  body: string;
+  status: NotificationDeliveryStatus;
+  lastError: string | null;
+  nextAttemptAt: string;
+};
+
+export type NotificationDeliveryUpdate = {
+  id: string;
+  status: NotificationDeliveryStatus;
+  attempts: number;
+  lastError: string | null;
+  nextAttemptAt: string;
+  providerMessageId: string | null;
+};
+
+export type RecoveryCodeRecord = {
+  id: string;
+  codeHash: string;
+  createdAt: string;
 };
 
 export type CustomerInput = {
@@ -393,6 +440,26 @@ export interface DataStore {
   ): Promise<void>;
 
   audit(input: AuditInput): Promise<void>;
+
+  createNotification(input: CreateNotificationInput): Promise<CreateNotificationResult>;
+  listNotifications(
+    ownerId: string,
+    options: { limit: number; offset: number },
+  ): Promise<NotificationList>;
+  markNotificationRead(ownerId: string, id: string): Promise<boolean>;
+  markAllNotificationsRead(ownerId: string): Promise<number>;
+  createNotificationDelivery(input: NotificationDeliveryInput): Promise<string>;
+  updateNotificationDelivery(input: NotificationDeliveryUpdate): Promise<void>;
+  listDueNotificationDeliveries(
+    nowIso: string,
+    limit: number,
+  ): Promise<NotificationDeliveryRecord[]>;
+
+  replaceRecoveryCodes(ownerId: string, codeHashes: string[]): Promise<void>;
+  listUnusedRecoveryCodes(ownerId: string): Promise<RecoveryCodeRecord[]>;
+  consumeRecoveryCode(ownerId: string, id: string): Promise<boolean>;
+  countUnusedRecoveryCodes(ownerId: string): Promise<number>;
+  deleteRecoveryCodes(ownerId: string): Promise<void>;
 
   adminOverview(currency: string): Promise<AdminOverview>;
   adminListUsers(options: ListOptions): Promise<ListResult<AdminUser>>;

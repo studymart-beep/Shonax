@@ -30,7 +30,7 @@ export function ProfileSummary({
         </div>
         <Link
           href={ROUTES.dashboardSettings}
-          className="shrink-0 text-xs font-semibold text-brand transition-colors hover:text-brand-strong"
+          className="shrink-0 text-xs font-semibold text-brand-text transition-colors hover:text-brand-text-strong"
         >
           Edit profile
         </Link>
@@ -75,7 +75,7 @@ export function ProfileSummary({
         <div className="mt-5 rounded-2xl border border-line bg-ivory/50 p-3.5">
           <div className="flex items-center justify-between gap-3 text-xs">
             <span className="font-medium text-ink/65">Profile completion</span>
-            <span className="font-semibold text-brand">
+            <span className="font-semibold text-brand-text">
               {completion.percent}%
             </span>
           </div>

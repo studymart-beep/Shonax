@@ -4,6 +4,7 @@ import { Badge, Notice } from "@/components/ui/feedback";
 import { WalletIcon } from "@/components/ui/icons";
 import { listPayouts } from "@/lib/api/resources";
 import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
+import { getDisplayFormat } from "@/lib/dashboard/preferences";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
@@ -22,6 +23,7 @@ const statusTone = {
 
 export default async function PayoutsPage() {
   await requireVerifiedUser();
+  const format = await getDisplayFormat();
   const result = await listPayouts({ limit: 100 });
   const payouts = result.ok ? result.data : [];
 
@@ -49,7 +51,7 @@ export default async function PayoutsPage() {
         </Notice>
       ) : payouts.length === 0 ? (
         <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white px-6 py-16 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand-text">
             <WalletIcon className="h-5 w-5" />
           </span>
           <h2 className="mt-4 text-base font-semibold text-ink">
@@ -75,17 +77,17 @@ export default async function PayoutsPage() {
                       {payout.reference}
                     </span>
                   </div>
-                  <p className="mt-2 text-sm font-semibold text-brand">
-                    {formatMinorCurrency(payout.amountMinor, payout.currency)}
+                  <p className="mt-2 text-sm font-semibold text-brand-text">
+                    {formatMinorCurrency(payout.amountMinor, payout.currency, format)}
                   </p>
                   <p className="mt-1 text-xs text-ink/55">
                     {payout.periodStart && payout.periodEnd
-                      ? `${formatDashboardDate(payout.periodStart)} – ${formatDashboardDate(payout.periodEnd)}`
-                      : `Created ${formatDashboardDate(payout.createdAt)}`}
+                      ? `${formatDashboardDate(payout.periodStart, format)} – ${formatDashboardDate(payout.periodEnd, format)}`
+                      : `Created ${formatDashboardDate(payout.createdAt, format)}`}
                   </p>
                 </div>
                 <p className="text-xs text-ink/55">
-                  Updated {formatDashboardDate(payout.updatedAt)}
+                  Updated {formatDashboardDate(payout.updatedAt, format)}
                 </p>
               </li>
             ))}

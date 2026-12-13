@@ -52,7 +52,7 @@ export function PasswordResetCard({ email }: { email: string }) {
     <div aria-live="polite">
       {sent ? (
         <div className="rounded-2xl border border-brand/15 bg-brand/[0.04] p-4">
-          <p className="text-sm font-semibold text-brand">Reset link sent</p>
+          <p className="text-sm font-semibold text-brand-text">Reset link sent</p>
           <p className="mt-1 text-sm leading-6 text-ink/65">
             If the account email is available, a secure single-use link was sent
             to <span className="font-medium text-ink">{email}</span>. Open it to

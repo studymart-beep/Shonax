@@ -31,6 +31,7 @@ import {
   formatDashboardDateTime,
   formatMinorCurrency,
 } from "@/lib/dashboard/format";
+import { getDisplayFormat } from "@/lib/dashboard/preferences";
 import { bucketByDay } from "@/lib/dashboard/metrics";
 import {
   buildPaymentLinkUrl,
@@ -84,6 +85,7 @@ export default async function PaymentLinkDetailPage({
   searchParams?: Promise<{ error?: string; created?: string }>;
 }) {
   await requireVerifiedUser();
+  const format = await getDisplayFormat();
   const { id } = await params;
   const query = searchParams ? await searchParams : {};
   const pageError = query.error;
@@ -98,7 +100,7 @@ export default async function PaymentLinkDetailPage({
           <Link
             href={ROUTES.dashboardPaymentLinks}
             aria-label="Back to payment links"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:text-brand"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:text-brand-text"
           >
             <ArrowLeftIcon className="h-4 w-4" />
           </Link>
@@ -168,7 +170,7 @@ export default async function PaymentLinkDetailPage({
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
                           aria-hidden="true"
-                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DCE9F7] text-[11px] font-bold text-[#2B5C8A]"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DCE9F7] fixed-light text-[11px] font-bold text-[#2B5C8A]"
                         >
                           {(payment.customerName ?? "?").trim().charAt(0).toUpperCase() || "?"}
                         </span>
@@ -205,7 +207,7 @@ export default async function PaymentLinkDetailPage({
                     <div className="mt-3 flex items-end justify-between gap-3">
                       <div>
                         <p className="font-semibold text-ink">
-                          {formatMinorCurrency(payment.amountMinor, payment.currency)}
+                          {formatMinorCurrency(payment.amountMinor, payment.currency, format)}
                         </p>
                         {payment.baseCurrency &&
                         payment.baseAmountMinor !== null &&
@@ -214,16 +216,17 @@ export default async function PaymentLinkDetailPage({
                             {formatMinorCurrency(
                               payment.baseAmountMinor,
                               payment.baseCurrency,
+                              format,
                             )}{" "}
                             base
                           </p>
                         ) : null}
                       </div>
                       <div className="text-right text-[11px] text-ink/60">
-                        <p>{formatDashboardDateTime(payment.createdAt)}</p>
+                        <p>{formatDashboardDateTime(payment.createdAt, format)}</p>
                         <p>
                           {payment.verifiedAt
-                            ? `Verified ${formatDashboardDate(payment.verifiedAt)}`
+                            ? `Verified ${formatDashboardDate(payment.verifiedAt, format)}`
                             : "Not verified yet"}
                         </p>
                       </div>
@@ -274,7 +277,7 @@ export default async function PaymentLinkDetailPage({
                       </td>
                       <td className="px-5 py-3">
                         <p className="font-semibold text-ink">
-                          {formatMinorCurrency(payment.amountMinor, payment.currency)}
+                          {formatMinorCurrency(payment.amountMinor, payment.currency, format)}
                         </p>
                         {payment.baseCurrency &&
                         payment.baseAmountMinor !== null &&
@@ -283,6 +286,7 @@ export default async function PaymentLinkDetailPage({
                             {formatMinorCurrency(
                               payment.baseAmountMinor,
                               payment.baseCurrency,
+                              format,
                             )}{" "}
                             base
                           </p>
@@ -294,11 +298,11 @@ export default async function PaymentLinkDetailPage({
                         </Badge>
                       </td>
                       <td className="px-5 py-3 text-xs text-ink/60">
-                        {formatDashboardDate(payment.createdAt)}
+                        {formatDashboardDate(payment.createdAt, format)}
                       </td>
                       <td className="px-5 py-3 text-xs text-ink/60">
                         {payment.verifiedAt
-                          ? formatDashboardDate(payment.verifiedAt)
+                          ? formatDashboardDate(payment.verifiedAt, format)
                           : "—"}
                       </td>
                     </tr>
@@ -321,8 +325,8 @@ export default async function PaymentLinkDetailPage({
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/55">
             Link amount
           </p>
-          <p className="mt-2 text-2xl font-semibold text-brand">
-            {formatMinorCurrency(link.amountMinor, link.currency)}
+          <p className="mt-2 text-2xl font-semibold text-brand-text">
+            {formatMinorCurrency(link.amountMinor, link.currency, format)}
           </p>
           <p className="mt-1 text-xs text-ink/50">{link.currency} pricing currency</p>
         </div>
@@ -342,7 +346,7 @@ export default async function PaymentLinkDetailPage({
             Last payment
           </p>
           <p className="mt-2 text-sm font-semibold text-ink">
-            {stats?.lastPaymentAt ? formatDashboardDate(stats.lastPaymentAt) : "No payments yet"}
+            {stats?.lastPaymentAt ? formatDashboardDate(stats.lastPaymentAt, format) : "No payments yet"}
           </p>
           <p className="mt-1 text-xs text-ink/50">Only provider-verified payments count</p>
         </div>
@@ -351,10 +355,10 @@ export default async function PaymentLinkDetailPage({
             Expiry
           </p>
           <p className="mt-2 text-sm font-semibold text-ink">
-            {link.expiresAt ? formatDashboardDate(link.expiresAt) : "No expiry"}
+            {link.expiresAt ? formatDashboardDate(link.expiresAt, format) : "No expiry"}
           </p>
           <p className="mt-1 text-xs text-ink/50">
-            Created {formatDashboardDate(link.createdAt)}
+            Created {formatDashboardDate(link.createdAt, format)}
           </p>
         </div>
       </section>
@@ -375,8 +379,8 @@ export default async function PaymentLinkDetailPage({
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink/55">
                   {total.currency}
                 </p>
-                <p className="mt-1 text-lg font-semibold text-brand">
-                  {formatMinorCurrency(total.amountMinor, total.currency)}
+                <p className="mt-1 text-lg font-semibold text-brand-text">
+                  {formatMinorCurrency(total.amountMinor, total.currency, format)}
                 </p>
                 <p className="mt-1 text-xs text-ink/50">
                   {total.count} verified {total.count === 1 ? "payment" : "payments"}
@@ -398,7 +402,7 @@ export default async function PaymentLinkDetailPage({
     <div className="space-y-5">
       <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
         <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DFF3E4] text-brand">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DFF3E4] fixed-light text-brand-text">
             <LinkIcon className="h-5 w-5" />
           </span>
           <div className="min-w-0">
@@ -431,7 +435,7 @@ export default async function PaymentLinkDetailPage({
       </section>
 
       <p className="flex items-start gap-2 text-xs leading-5 text-ink/60">
-        <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+        <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" />
         Share counts are not tracked by SHONAX — sharing happens on your device
         or in the app you choose, so no share totals are shown. Payment figures
         always come from verified payments on this link.
@@ -451,7 +455,7 @@ export default async function PaymentLinkDetailPage({
         <Link
           href={ROUTES.dashboardPaymentLinks}
           aria-label="Back to payment links"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:text-brand"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:text-brand-text"
         >
           <ArrowLeftIcon className="h-4 w-4" />
         </Link>
@@ -518,7 +522,7 @@ export default async function PaymentLinkDetailPage({
               />
             </div>
             <label className="flex items-center gap-2 pb-2 text-sm text-ink/75">
-              <input type="checkbox" name="neverExpires" value="true" className="h-4 w-4 rounded border-line text-brand" />
+              <input type="checkbox" name="neverExpires" value="true" className="h-4 w-4 rounded border-line text-brand-text" />
               Never expires
             </label>
             <button type="submit" className={buttonClasses("primary", "sm")}>
@@ -530,7 +534,7 @@ export default async function PaymentLinkDetailPage({
 
       {justCreated ? (
         <section className="rounded-3xl border border-line bg-white p-6 text-center shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-8">
-          <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#1F9D55] text-white">
+          <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#1F9D55] text-on-brand">
             <CheckIcon className="h-10 w-10" />
           </span>
           <h2 className="mt-4 text-xl font-bold tracking-[-0.02em] text-ink">
@@ -541,7 +545,7 @@ export default async function PaymentLinkDetailPage({
           </p>
           {shareUrl ? (
             <>
-              <div className="mx-auto mt-5 flex max-w-md items-center gap-2 rounded-full bg-[#E3F4E8] px-4 py-3">
+              <div className="mx-auto mt-5 flex max-w-md items-center gap-2 rounded-full bg-[#E3F4E8] fixed-light px-4 py-3">
                 <span className="min-w-0 flex-1 truncate text-left font-mono text-xs text-ink/75">
                   {shareUrl}
                 </span>
@@ -579,7 +583,7 @@ export default async function PaymentLinkDetailPage({
         className="scroll-mt-24 rounded-3xl border border-line bg-white p-5 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-6"
       >
         <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DFF3E4] text-brand">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DFF3E4] fixed-light text-brand-text">
             <LinkIcon className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
@@ -619,6 +623,7 @@ export default async function PaymentLinkDetailPage({
               {formatMinorCurrency(
                 primaryTotal?.amountMinor ?? 0,
                 primaryTotal?.currency ?? link.currency,
+                format,
               )}
             </p>
             <p className="mt-1 text-xs text-ink/55">
@@ -627,7 +632,7 @@ export default async function PaymentLinkDetailPage({
               {otherTotals.length > 0
                 ? ` · ${otherTotals
                     .map((total) =>
-                      formatMinorCurrency(total.amountMinor, total.currency),
+                      formatMinorCurrency(total.amountMinor, total.currency, format),
                     )
                     .join(" · ")} in other currencies`
                 : ""}
@@ -709,14 +714,14 @@ export default async function PaymentLinkDetailPage({
                     <Badge tone="muted">Submission saved</Badge>
                   )}
                   <span className="text-xs text-ink/50">
-                    {formatDashboardDate(submission.createdAt)}
+                    {formatDashboardDate(submission.createdAt, format)}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-ink/55">
                   {submission.customerEmail ?? submission.customerPhone ?? ""}
                   {submission.paymentReference ? ` · ${submission.paymentReference}` : ""}
                   {submission.amountMinor !== null && submission.currency
-                    ? ` · ${formatMinorCurrency(submission.amountMinor, submission.currency)}`
+                    ? ` · ${formatMinorCurrency(submission.amountMinor, submission.currency, format)}`
                     : ""}
                 </p>
                 {submission.answers.length > 0 ? (
@@ -794,7 +799,7 @@ export default async function PaymentLinkDetailPage({
                     </p>
                   </div>
                   <p className="text-xs text-ink/50">
-                    {formatDashboardDate(entry.createdAt)}
+                    {formatDashboardDate(entry.createdAt, format)}
                   </p>
                 </li>
               ))}

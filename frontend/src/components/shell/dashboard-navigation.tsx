@@ -14,8 +14,8 @@ function navLinkClasses(active: boolean) {
   return [
     "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
     active
-      ? "bg-brand text-white shadow-[0_10px_24px_-16px_rgba(16,61,50,0.85)]"
-      : "text-ink/70 hover:bg-ivory hover:text-brand",
+      ? "bg-brand text-on-brand shadow-[0_10px_24px_-16px_rgba(16,61,50,0.85)]"
+      : "text-ink/70 hover:bg-ivory hover:text-brand-text",
   ].join(" ");
 }
 
@@ -44,14 +44,14 @@ export function DesktopDashboardNav() {
                 >
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      active ? "text-accent" : "text-ink/55 group-hover:text-brand"
+                      active ? "text-accent" : "text-ink/55 group-hover:text-brand-text"
                     }`}
                   />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.status === "pending" ? (
                     <span
                       className={`text-[9px] font-semibold uppercase tracking-[0.1em] ${
-                        active ? "text-white/60" : "text-ink/60"
+                        active ? "text-on-brand/60" : "text-ink/60"
                       }`}
                     >
                       Soon
@@ -75,7 +75,7 @@ export function MobileDashboardNav() {
   return (
     <nav
       aria-label="Customer workspace"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 shadow-[0_-12px_30px_-24px_rgba(16,61,50,0.6)] backdrop-blur-sm lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 shadow-[0_-12px_30px_-24px_rgba(16,61,50,0.6)] backdrop-blur-sm lg:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <div className="mx-auto grid max-w-lg grid-cols-4">

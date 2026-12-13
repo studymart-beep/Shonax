@@ -23,7 +23,7 @@ export default async function ForgotPasswordPage({
     <div className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
       <div className="max-w-2xl">
         <Badge>Account recovery</Badge>
-        <h1 className="mt-5 text-3xl font-semibold tracking-[-0.035em] text-brand sm:text-4xl">
+        <h1 className="mt-5 text-3xl font-semibold tracking-[-0.035em] text-brand-text sm:text-4xl">
           Reset your password.
         </h1>
         <p className="mt-4 text-base leading-8 text-ink/70">
@@ -35,7 +35,7 @@ export default async function ForgotPasswordPage({
         <div className="order-2 max-w-lg lg:order-1">
           <div className="rounded-3xl border border-line bg-white p-6">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
                 <ShieldCheckIcon className="h-5 w-5" />
               </span>
               <div>

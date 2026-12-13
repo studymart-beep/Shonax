@@ -24,7 +24,7 @@ export default function DashboardError({
           <AlertTriangleIcon className="h-5 w-5" />
         </span>
 
-        <h1 className="mt-4 text-xl font-semibold tracking-[-0.02em] text-brand sm:text-2xl">
+        <h1 className="mt-4 text-xl font-semibold tracking-[-0.02em] text-brand-text sm:text-2xl">
           We couldn&apos;t load this section
         </h1>
         <p className="mx-auto mt-2 max-w-md text-sm leading-7 text-ink/65">
@@ -53,7 +53,7 @@ export default function DashboardError({
           If this keeps happening, open{" "}
           <Link
             href={ROUTES.dashboardHelp}
-            className="font-medium text-brand hover:text-brand-strong"
+            className="font-medium text-brand-text hover:text-brand-text-strong"
           >
             Help &amp; Support
           </Link>{" "}

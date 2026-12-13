@@ -463,7 +463,7 @@ export function GuestCheckoutForm({
                 Fetching rate…
               </span>
             ) : quote && !expired ? (
-              <span className="text-lg font-semibold text-brand">
+              <span className="text-lg font-semibold text-brand-text">
                 {formatMinorCurrency(quote.convertedAmountMinor, quote.currency)}
               </span>
             ) : (
@@ -617,7 +617,7 @@ function GuestCustomField({
                 value={option}
                 required={field.required && field.type === "radio"}
                 disabled={disabled}
-                className="h-4 w-4 rounded border-line text-brand focus:ring-brand"
+                className="h-4 w-4 rounded border-line text-brand-text focus:ring-brand"
               />
               {option}
             </label>
@@ -648,7 +648,7 @@ function GuestCustomField({
           {`PDF up to ${maxMb} MB.`}
         </p>
         {fileState?.file ? (
-          <p className={`mt-1 break-all text-xs ${fileState.status === "error" ? "text-accent-strong" : "text-brand"}`}>
+          <p className={`mt-1 break-all text-xs ${fileState.status === "error" ? "text-accent-strong" : "text-brand-text"}`}>
             {fileState.file.name} — {fileState.message ?? fileState.status}
           </p>
         ) : null}

@@ -6,6 +6,10 @@ import type {
   Customer,
   DashboardOverview,
   LinkPayment,
+  MfaRecoveryCodesResponse,
+  MfaRecoveryResponse,
+  MfaStatus,
+  NotificationList,
   PaymentLink,
   PaymentLinkAuditEntry,
   PaymentLinkField,
@@ -241,7 +245,17 @@ export function getAccountSettings(): Promise<ApiResult<AccountSettings>> {
 }
 
 export type AccountSettingsUpdate = Partial<
-  Pick<AccountSettings, "payoutCurrency" | "timezone" | "notificationsEnabled">
+  Pick<
+    AccountSettings,
+    | "payoutCurrency"
+    | "timezone"
+    | "theme"
+    | "language"
+    | "country"
+    | "dateFormat"
+    | "currencyDisplay"
+    | "notificationsEnabled"
+  >
 > & {
   notificationPreferences?: Partial<AccountSettings["notificationPreferences"]>;
 };
@@ -253,6 +267,68 @@ export function updateAccountSettings(
     method: "PATCH",
     body,
   });
+}
+
+export function listNotifications(
+  options: { limit?: number; offset?: number } = {},
+): Promise<ApiResult<NotificationList>> {
+  const params = new URLSearchParams();
+  if (options.limit !== undefined) params.set("limit", String(options.limit));
+  if (options.offset !== undefined) params.set("offset", String(options.offset));
+  const query = params.toString();
+  return serverApiFetch(
+    `/api/v1/account/notifications${query ? `?${query}` : ""}`,
+  );
+}
+
+export function markNotificationRead(
+  id: string,
+): Promise<ApiResult<{ read: boolean }>> {
+  return serverApiFetch(
+    `/api/v1/account/notifications/${encodeURIComponent(id)}/read`,
+    { method: "POST" },
+  );
+}
+
+export function markAllNotificationsRead(): Promise<
+  ApiResult<{ updated: number }>
+> {
+  return serverApiFetch("/api/v1/account/notifications/read-all", {
+    method: "POST",
+  });
+}
+
+export function getMfaStatus(): Promise<ApiResult<MfaStatus>> {
+  return serverApiFetch("/api/v1/account/mfa/status");
+}
+
+export function completeMfaEnrollment(): Promise<
+  ApiResult<{ enabled: boolean }>
+> {
+  return serverApiFetch("/api/v1/account/mfa/enrollment-complete", {
+    method: "POST",
+  });
+}
+
+export function generateMfaRecoveryCodes(): Promise<
+  ApiResult<MfaRecoveryCodesResponse>
+> {
+  return serverApiFetch("/api/v1/account/mfa/recovery-codes", {
+    method: "POST",
+  });
+}
+
+export function recoverMfaWithCode(
+  code: string,
+): Promise<ApiResult<MfaRecoveryResponse>> {
+  return serverApiFetch("/api/v1/account/mfa/recover", {
+    method: "POST",
+    body: { code },
+  });
+}
+
+export function disableMfa(): Promise<ApiResult<{ disabled: boolean }>> {
+  return serverApiFetch("/api/v1/account/mfa/disable", { method: "POST" });
 }
 
 export function getPayoutAccount(): Promise<ApiResult<PayoutAccountResponse>> {

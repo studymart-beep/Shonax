@@ -20,11 +20,11 @@ const queryErrors: Record<string, string> = {
 };
 
 type LoginPageProps = {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; mfa?: string }>;
 };
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
-  const { error, next } = searchParams ? await searchParams : {};
+  const { error, next, mfa } = searchParams ? await searchParams : {};
   const initialError = error
     ? (queryErrors[error] ??
       "We could not complete that request. Please try again.")
@@ -40,6 +40,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <div className="order-1 w-full lg:order-2">
           <LoginForm
             initialError={initialError}
+            initialMfa={mfa === "1"}
             nextPath={safeRedirectPath(next, "/dashboard")}
           />
         </div>

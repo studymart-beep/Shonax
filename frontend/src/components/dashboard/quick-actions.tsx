@@ -72,10 +72,10 @@ export function QuickActions() {
               className="group flex min-h-[7.5rem] flex-col justify-between rounded-2xl border border-line bg-ivory/40 p-3.5 transition-colors hover:border-brand/25 hover:bg-white sm:p-4"
             >
               <div className="flex items-start justify-between gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-brand shadow-sm ring-1 ring-line">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-brand-text shadow-sm ring-1 ring-line">
                   <Icon className="h-4 w-4" />
                 </span>
-                <ArrowUpRightIcon className="h-3.5 w-3.5 shrink-0 text-ink/60 transition-colors group-hover:text-brand" />
+                <ArrowUpRightIcon className="h-3.5 w-3.5 shrink-0 text-ink/60 transition-colors group-hover:text-brand-text" />
               </div>
 
               <div className="mt-3">

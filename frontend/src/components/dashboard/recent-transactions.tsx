@@ -4,6 +4,7 @@ import { ReceiptIcon, ArrowRightIcon } from "@/components/ui/icons";
 import {
   formatDashboardDate,
   formatMinorCurrency,
+  type DisplayFormatOptions,
 } from "@/lib/dashboard/format";
 import type {
   PaymentStatus,
@@ -11,7 +12,7 @@ import type {
 } from "@/lib/dashboard/payments";
 
 const statusStyles: Record<PaymentStatus, string> = {
-  successful: "bg-brand/[0.07] text-brand ring-brand/15",
+  successful: "bg-brand/[0.07] text-brand-text ring-brand/15",
   pending: "bg-accent-soft text-ink ring-accent/30",
   failed: "bg-ink/5 text-ink/65 ring-ink/10",
 };
@@ -36,10 +37,12 @@ export function RecentTransactions({
   transactions,
   available,
   reason,
+  format,
 }: {
   transactions: RecentTransaction[];
   available: boolean;
   reason?: string;
+  format?: DisplayFormatOptions;
 }) {
   return (
     <section className="rounded-2xl border border-line bg-white p-4 sm:p-6">
@@ -54,7 +57,7 @@ export function RecentTransactions({
         </div>
         <Link
           href={ROUTES.dashboardTransactions}
-          className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-brand transition-colors hover:text-brand-strong"
+          className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-brand-text transition-colors hover:text-brand-text-strong"
         >
           View all
           <ArrowRightIcon className="h-3.5 w-3.5" />
@@ -63,7 +66,7 @@ export function RecentTransactions({
 
       {!available || transactions.length === 0 ? (
         <div className="mt-5 flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-ivory/50 px-5 py-10 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-brand shadow-sm ring-1 ring-line">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-brand-text shadow-sm ring-1 ring-line">
             <ReceiptIcon className="h-5 w-5" />
           </span>
           <p className="mt-4 text-sm font-semibold text-ink">
@@ -90,7 +93,7 @@ export function RecentTransactions({
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span
                       aria-hidden="true"
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DCE9F7] text-[11px] font-bold text-[#2B5C8A]"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DCE9F7] fixed-light text-[11px] font-bold text-[#2B5C8A]"
                     >
                       {(transaction.customerName.trim()[0] ?? "?").toUpperCase()}
                     </span>
@@ -109,14 +112,15 @@ export function RecentTransactions({
                   {transaction.description}
                 </p>
                 <div className="mt-3 flex items-end justify-between gap-3">
-                  <p className="text-sm font-semibold text-brand">
+                  <p className="text-sm font-semibold text-brand-text">
                     {formatMinorCurrency(
                       transaction.amountMinor,
                       transaction.currency,
+                      format,
                     )}
                   </p>
                   <p className="text-[11px] text-ink/60">
-                    {formatDashboardDate(transaction.createdAt)}
+                    {formatDashboardDate(transaction.createdAt, format)}
                   </p>
                 </div>
               </li>
@@ -159,14 +163,15 @@ export function RecentTransactions({
                     <td className="max-w-[16rem] truncate py-3 pr-4 text-xs text-ink/60">
                       {transaction.description}
                     </td>
-                    <td className="whitespace-nowrap py-3 pr-4 font-semibold text-brand">
+                    <td className="whitespace-nowrap py-3 pr-4 font-semibold text-brand-text">
                       {formatMinorCurrency(
                         transaction.amountMinor,
                         transaction.currency,
+                        format,
                       )}
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4 text-xs text-ink/55">
-                      {formatDashboardDate(transaction.createdAt)}
+                      {formatDashboardDate(transaction.createdAt, format)}
                     </td>
                     <td className="py-3 text-right">
                       <StatusBadge status={transaction.status} />

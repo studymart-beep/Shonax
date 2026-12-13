@@ -20,7 +20,7 @@ export default async function ResetPasswordPage() {
     <div className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8 sm:py-20">
       <div className="max-w-2xl">
         <Badge>Account recovery</Badge>
-        <h1 className="mt-5 text-3xl font-semibold tracking-[-0.035em] text-brand sm:text-4xl">
+        <h1 className="mt-5 text-3xl font-semibold tracking-[-0.035em] text-brand-text sm:text-4xl">
           Set a new password.
         </h1>
         <p className="mt-4 text-base leading-8 text-ink/70">

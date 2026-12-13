@@ -4,6 +4,7 @@ import { Badge, Notice } from "@/components/ui/feedback";
 import { ReceiptIcon } from "@/components/ui/icons";
 import { listTransactions } from "@/lib/api/resources";
 import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
+import { getDisplayFormat } from "@/lib/dashboard/preferences";
 import { mapTransaction } from "@/lib/dashboard/payments";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 
@@ -14,13 +15,14 @@ export const metadata: Metadata = {
 };
 
 const statusStyles = {
-  successful: "bg-brand/[0.07] text-brand ring-brand/15",
+  successful: "bg-brand/[0.07] text-brand-text ring-brand/15",
   pending: "bg-accent-soft text-ink ring-accent/30",
   failed: "bg-ink/5 text-ink/65 ring-ink/10",
 } as const;
 
 export default async function TransactionsPage() {
   await requireVerifiedUser();
+  const format = await getDisplayFormat();
   const result = await listTransactions({ limit: 100 });
   const transactions = result.ok ? result.data.map(mapTransaction) : [];
 
@@ -48,7 +50,7 @@ export default async function TransactionsPage() {
         </Notice>
       ) : transactions.length === 0 ? (
         <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white px-6 py-16 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand-text">
             <ReceiptIcon className="h-5 w-5" />
           </span>
           <h2 className="mt-4 text-base font-semibold text-ink">
@@ -84,11 +86,11 @@ export default async function TransactionsPage() {
                   {transaction.description}
                 </p>
                 <div className="mt-3 flex items-end justify-between gap-3">
-                  <p className="text-sm font-semibold text-brand">
-                    {formatMinorCurrency(transaction.amountMinor, transaction.currency)}
+                  <p className="text-sm font-semibold text-brand-text">
+                    {formatMinorCurrency(transaction.amountMinor, transaction.currency, format)}
                   </p>
                   <p className="text-[11px] text-ink/60">
-                    {formatDashboardDate(transaction.createdAt)}
+                    {formatDashboardDate(transaction.createdAt, format)}
                   </p>
                 </div>
               </li>
@@ -119,11 +121,11 @@ export default async function TransactionsPage() {
                   <td className="max-w-[16rem] truncate px-4 py-3 text-xs text-ink/60">
                     {transaction.description}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 font-semibold text-brand">
-                    {formatMinorCurrency(transaction.amountMinor, transaction.currency)}
+                  <td className="whitespace-nowrap px-4 py-3 font-semibold text-brand-text">
+                    {formatMinorCurrency(transaction.amountMinor, transaction.currency, format)}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-xs text-ink/55">
-                    {formatDashboardDate(transaction.createdAt)}
+                    {formatDashboardDate(transaction.createdAt, format)}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <span

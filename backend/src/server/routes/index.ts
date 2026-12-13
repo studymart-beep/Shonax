@@ -14,6 +14,8 @@ import { publicRouter } from "./public.js";
 import { reportsRouter } from "./reports.js";
 import { transactionsRouter } from "./transactions.js";
 import { webhooksRouter } from "./webhooks.js";
+import { notificationsRouter } from "./notifications.js";
+import { mfaRouter } from "./mfa.js";
 
 export function createApiRouter(input: {
   services: AppServices;
@@ -27,6 +29,14 @@ export function createApiRouter(input: {
   router.use("/webhooks", webhooksRouter(services));
   router.use("/public", publicRouter(services, auth.authenticate));
   router.use("/auth", sessionRouter(auth.authenticate));
+  router.use(
+    "/account/notifications",
+    notificationsRouter(services, auth.authenticate),
+  );
+  router.use(
+    "/account/mfa",
+    mfaRouter(services, auth.authenticate, auth.authenticatePreMfa),
+  );
   router.use("/account", accountRouter(services, auth.authenticate));
   router.use(
     "/account/payout-account",

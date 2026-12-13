@@ -108,7 +108,7 @@ export function SignupForm() {
 
   return (
     <div className="h-full rounded-[1.25rem] border border-line/70 bg-white p-6 shadow-[0_24px_70px_-48px_rgba(16,61,50,0.45)] sm:p-10">
-      <h1 className="text-3xl font-extrabold tracking-[-0.03em] text-brand sm:text-4xl">
+      <h1 className="text-3xl font-extrabold tracking-[-0.03em] text-brand-text sm:text-4xl">
         Create Account
       </h1>
       <p className="mt-2.5 text-base text-ink/75">
@@ -133,7 +133,7 @@ export function SignupForm() {
             </label>
             <UserRoundIcon
               aria-hidden="true"
-              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand"
+              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand-text"
             />
             <input
               id="signup-name"
@@ -162,7 +162,7 @@ export function SignupForm() {
             </label>
             <MailIcon
               aria-hidden="true"
-              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand"
+              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand-text"
             />
             <input
               id="signup-email"
@@ -192,7 +192,7 @@ export function SignupForm() {
             </label>
             <LockIcon
               aria-hidden="true"
-              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand"
+              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand-text"
             />
             <input
               id="signup-password"
@@ -214,7 +214,7 @@ export function SignupForm() {
               aria-pressed={showPassword}
               aria-controls="signup-password"
               disabled={pending}
-              className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink/60 transition-colors hover:text-brand disabled:opacity-50"
+              className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink/60 transition-colors hover:text-brand-text disabled:opacity-50"
             >
               {showPassword ? (
                 <EyeIcon className="h-5 w-5" aria-hidden="true" />
@@ -237,7 +237,7 @@ export function SignupForm() {
             </label>
             <LockIcon
               aria-hidden="true"
-              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand"
+              className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand-text"
             />
             <input
               id="signup-confirm"
@@ -261,7 +261,7 @@ export function SignupForm() {
               aria-pressed={showConfirmPassword}
               aria-controls="signup-confirm"
               disabled={pending}
-              className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink/60 transition-colors hover:text-brand disabled:opacity-50"
+              className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink/60 transition-colors hover:text-brand-text disabled:opacity-50"
             >
               {showConfirmPassword ? (
                 <EyeIcon className="h-5 w-5" aria-hidden="true" />
@@ -289,11 +289,11 @@ export function SignupForm() {
                 fieldErrors.acceptedTerms ? "signup-terms-error" : undefined
               }
               disabled={pending}
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-line text-brand focus:ring-brand/20"
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-line text-brand-text focus:ring-brand/20"
             />
             <span>
-              I agree to the <span className="font-medium text-brand">Terms</span> and{" "}
-              <span className="font-medium text-brand">Privacy Policy</span>.
+              I agree to the <span className="font-medium text-brand-text">Terms</span> and{" "}
+              <span className="font-medium text-brand-text">Privacy Policy</span>.
             </span>
           </label>
           {fieldErrors.acceptedTerms ? (
@@ -306,7 +306,7 @@ export function SignupForm() {
         <button
           type="submit"
           disabled={pending}
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-6 text-base font-semibold text-white shadow-sm transition-colors hover:bg-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 sm:h-[3.25rem]"
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-6 text-base font-semibold text-on-brand shadow-sm transition-colors hover:bg-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 sm:h-[3.25rem]"
         >
           {pending ? (
             "Creating account…"
@@ -325,7 +325,7 @@ export function SignupForm() {
           Already have an account?{" "}
           <Link
             href={ROUTES.login}
-            className="font-semibold text-brand underline decoration-brand/40 underline-offset-4 transition-colors hover:text-brand-strong"
+            className="font-semibold text-brand-text underline decoration-brand/40 underline-offset-4 transition-colors hover:text-brand-text-strong"
           >
             Sign In
           </Link>
@@ -333,8 +333,8 @@ export function SignupForm() {
         <span aria-hidden="true" className="h-px flex-1 bg-ink/10" />
       </div>
 
-      <div className="mt-7 flex items-center gap-3 rounded-xl bg-[#e7f4ec] px-4 py-3.5">
-        <ShieldCheckIcon className="h-6 w-6 shrink-0 text-brand" aria-hidden="true" />
+      <div className="mt-7 flex items-center gap-3 rounded-xl bg-[#e7f4ec] fixed-light px-4 py-3.5">
+        <ShieldCheckIcon className="h-6 w-6 shrink-0 text-brand-text" aria-hidden="true" />
         <div>
           <p className="text-sm font-semibold text-ink">
             Your information is safe with us.

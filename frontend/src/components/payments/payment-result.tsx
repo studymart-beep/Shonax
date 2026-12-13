@@ -136,7 +136,7 @@ export function PaymentResult({
           <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/55">
             Amount
           </dt>
-          <dd className="mt-1 text-lg font-semibold text-brand">
+          <dd className="mt-1 text-lg font-semibold text-brand-text">
             {data
               ? formatMinorCurrency(data.amountMinor, data.currency)
               : "—"}

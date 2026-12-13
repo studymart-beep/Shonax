@@ -1,13 +1,19 @@
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import type { MfaFactorSummary } from "../../contracts/index.js";
 import type { Role } from "../../auth/roles.js";
 import { isRole } from "../../auth/roles.js";
 import type { AppConfig } from "../config.js";
 import type { Logger } from "../logger.js";
+import type { MfaFactorAdmin } from "./mfa-service.js";
 
 export type VerifiedIdentity = {
   id: string;
   email: string | null;
   emailVerified: boolean;
+  /** True when the account has at least one verified TOTP factor. */
+  mfaRequired: boolean;
+  /** Assurance level carried by the verified Supabase JWT. */
+  aal: string;
 };
 
 export interface AuthService {
@@ -15,7 +21,20 @@ export interface AuthService {
   getRole(userId: string): Promise<Role>;
 }
 
-export class SupabaseAuthService implements AuthService {
+function readAal(token: string): string {
+  const segment = token.split(".")[1];
+  if (!segment) return "aal1";
+  try {
+    const payload = JSON.parse(
+      Buffer.from(segment, "base64url").toString("utf8"),
+    ) as { aal?: unknown };
+    return typeof payload.aal === "string" ? payload.aal : "aal1";
+  } catch {
+    return "aal1";
+  }
+}
+
+export class SupabaseAuthService implements AuthService, MfaFactorAdmin {
   private readonly client: SupabaseClient;
 
   constructor(
@@ -48,10 +67,55 @@ export class SupabaseAuthService implements AuthService {
 
       if (error || !data.user) return null;
 
-      return identityFromUser(data.user);
+      const mfaRequired =
+        data.user.factors !== undefined
+          ? data.user.factors.some(
+              (factor) =>
+                factor.factor_type === "totp" && factor.status === "verified",
+            )
+          : (await this.listMfaFactors(data.user.id)).some(
+              (factor) =>
+                factor.type === "totp" && factor.status === "verified",
+            );
+
+      return identityFromUser(data.user, mfaRequired, readAal(token));
     } catch (error) {
       this.logger.warn({ err: error }, "Supabase token verification failed");
       return null;
+    }
+  }
+
+  async listMfaFactors(userId: string): Promise<MfaFactorSummary[]> {
+    const { data, error } = await this.client.auth.admin.mfa.listFactors({
+      userId,
+    });
+
+    if (error) {
+      this.logger.error({ err: error, userId }, "MFA factor list failed");
+      throw error;
+    }
+
+    return (data?.factors ?? []).map((factor) => ({
+      id: factor.id,
+      type: factor.factor_type,
+      status: factor.status ?? "unverified",
+      friendlyName: factor.friendly_name ?? null,
+      createdAt: factor.created_at ?? "",
+    }));
+  }
+
+  async deleteMfaFactor(userId: string, factorId: string): Promise<void> {
+    const { error } = await this.client.auth.admin.mfa.deleteFactor({
+      userId,
+      id: factorId,
+    });
+
+    if (error) {
+      this.logger.error(
+        { err: error, userId, factorId },
+        "MFA factor deletion failed",
+      );
+      throw error;
     }
   }
 
@@ -94,10 +158,16 @@ export class SupabaseAuthService implements AuthService {
   }
 }
 
-function identityFromUser(user: User): VerifiedIdentity {
+function identityFromUser(
+  user: User,
+  mfaRequired: boolean,
+  aal: string,
+): VerifiedIdentity {
   return {
     id: user.id,
     email: user.email ?? null,
     emailVerified: Boolean(user.email_confirmed_at || user.confirmed_at),
+    mfaRequired,
+    aal,
   };
 }

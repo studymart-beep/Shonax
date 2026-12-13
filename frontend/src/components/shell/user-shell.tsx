@@ -5,7 +5,7 @@ import { logoutAction } from "@/app/actions/auth";
 import { ShonaxLogo, PoweredByRoyce } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/feedback";
 import { SkipLink } from "@/components/ui/skip-link";
-import { ChevronDownIcon, LogOutIcon } from "@/components/ui/icons";
+import { ChevronDownIcon, BellIcon, LogOutIcon } from "@/components/ui/icons";
 import { DesktopDashboardNav, MobileDashboardNav } from "./dashboard-navigation";
 
 function initials(name: string) {
@@ -17,12 +17,48 @@ function initials(name: string) {
     .join("");
 }
 
+function NotificationBell({
+  unreadCount,
+  tone,
+}: {
+  unreadCount: number;
+  tone: "light" | "dark";
+}) {
+  const label =
+    unreadCount > 0
+      ? `Notifications, ${unreadCount} unread`
+      : "Notifications, none unread";
+
+  return (
+    <Link
+      href={ROUTES.dashboardNotifications}
+      aria-label={label}
+      className={[
+        "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors",
+        tone === "dark"
+          ? "text-on-brand/80 hover:bg-on-brand/10 hover:text-on-brand"
+          : "text-ink/65 hover:bg-ivory hover:text-brand-text",
+      ].join(" ")}
+    >
+      <BellIcon className="h-[18px] w-[18px]" aria-hidden="true" />
+      {unreadCount > 0 ? (
+        <span
+          aria-hidden="true"
+          className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold leading-none text-on-brand ring-2 ring-brand-strong"
+        >
+          {unreadCount > 9 ? "9+" : unreadCount}
+        </span>
+      ) : null}
+    </Link>
+  );
+}
+
 function LogoutButton() {
   return (
     <form action={logoutAction}>
       <button
         type="submit"
-        className="inline-flex items-center gap-2 text-xs font-medium text-ink/55 transition-colors hover:text-brand"
+        className="inline-flex items-center gap-2 text-xs font-medium text-ink/55 transition-colors hover:text-brand-text"
       >
         <LogOutIcon className="h-3.5 w-3.5" />
         Sign out
@@ -33,9 +69,11 @@ function LogoutButton() {
 
 export function UserShell({
   user,
+  unreadNotifications = 0,
   children,
 }: {
   user: { name: string; email: string };
+  unreadNotifications?: number;
   children: ReactNode;
 }) {
   return (
@@ -60,7 +98,7 @@ export function UserShell({
             <div className="mt-auto space-y-4 pt-8">
               <div className="rounded-2xl border border-line bg-ivory/70 p-3">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-white">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-on-brand">
                     {initials(user.name)}
                   </span>
                   <div className="min-w-0">
@@ -81,7 +119,7 @@ export function UserShell({
               <div className="flex items-center justify-between px-1">
                 <Link
                   href={ROUTES.home}
-                  className="text-xs font-medium text-ink/55 transition-colors hover:text-brand"
+                  className="text-xs font-medium text-ink/55 transition-colors hover:text-brand-text"
                 >
                   Back to website
                 </Link>
@@ -100,22 +138,28 @@ export function UserShell({
             >
               <ShonaxLogo tone="light" size="sm" />
             </Link>
-            <Link
-              href={ROUTES.dashboardSettings}
-              className="flex min-w-0 items-center gap-2.5 rounded-full"
-              aria-label={`Account settings for ${user.name}`}
-            >
-              <span className="hidden max-w-[9rem] truncate text-sm font-medium text-white min-[400px]:block">
-                {user.name}
-              </span>
-              <span
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-semibold text-white ring-1 ring-white/25"
+            <div className="flex items-center gap-2">
+              <NotificationBell
+                unreadCount={unreadNotifications}
+                tone="dark"
+              />
+              <Link
+                href={ROUTES.dashboardSettings}
+                className="flex min-w-0 items-center gap-2.5 rounded-full"
+                aria-label={`Account settings for ${user.name}`}
               >
-                {initials(user.name)}
-              </span>
-              <ChevronDownIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-white/70" />
-            </Link>
+                <span className="hidden max-w-[9rem] truncate text-sm font-medium text-on-brand min-[400px]:block">
+                  {user.name}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-on-brand/10 text-[11px] font-semibold text-on-brand ring-1 ring-white/25"
+                >
+                  {initials(user.name)}
+                </span>
+                <ChevronDownIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-on-brand/70" />
+              </Link>
+            </div>
           </header>
 
           <header className="hidden h-16 items-center justify-between gap-4 border-b border-line bg-white px-8 lg:flex">
@@ -127,6 +171,10 @@ export function UserShell({
               <span className="text-xs text-ink/70">
                 Payments Made Simple.
               </span>
+              <NotificationBell
+                unreadCount={unreadNotifications}
+                tone="light"
+              />
               <PoweredByRoyce />
             </div>
           </header>

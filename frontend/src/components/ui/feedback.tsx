@@ -4,9 +4,9 @@ import { InfoIcon } from "./icons";
 type BadgeTone = "neutral" | "accent" | "dark" | "muted";
 
 const badgeTones: Record<BadgeTone, string> = {
-  neutral: "bg-brand/5 text-brand ring-brand/10",
+  neutral: "bg-brand/5 text-brand-text ring-brand/10",
   accent: "bg-accent-soft text-ink ring-accent/30",
-  dark: "bg-white/10 text-white/75 ring-white/10",
+  dark: "bg-on-brand/10 text-on-brand/75 ring-white/10",
   muted: "bg-ink/5 text-ink/65 ring-ink/10",
 };
 
@@ -33,9 +33,9 @@ type NoticeTone = "info" | "warning" | "dark";
 const noticeTones: Record<NoticeTone, { shell: string; title: string; body: string; icon: string }> = {
   info: {
     shell: "border-brand/15 bg-brand/[0.04]",
-    title: "text-brand",
+    title: "text-brand-text",
     body: "text-ink/65",
-    icon: "text-brand",
+    icon: "text-brand-text",
   },
   warning: {
     shell: "border-accent/35 bg-accent/[0.08]",
@@ -44,9 +44,9 @@ const noticeTones: Record<NoticeTone, { shell: string; title: string; body: stri
     icon: "text-accent-strong",
   },
   dark: {
-    shell: "border-white/10 bg-white/[0.04]",
-    title: "text-white",
-    body: "text-white/70",
+    shell: "border-white/10 bg-on-brand/[0.04]",
+    title: "text-on-brand",
+    body: "text-on-brand/70",
     icon: "text-accent",
   },
 };

@@ -69,12 +69,20 @@ export async function updatePreferencesAction(
   _previousState: SettingsActionState = initialSettingsActionState,
   formData: FormData,
 ): Promise<SettingsActionState> {
+  void _previousState;
   await requireSettingsUser();
 
   const payoutCurrency = String(formData.get("payoutCurrency") ?? "")
     .trim()
     .toUpperCase();
   const timezone = String(formData.get("timezone") ?? "").trim();
+  const theme = String(formData.get("theme") ?? "").trim();
+  const language = String(formData.get("language") ?? "").trim();
+  const country = String(formData.get("country") ?? "")
+    .trim()
+    .toUpperCase();
+  const dateFormat = String(formData.get("dateFormat") ?? "").trim();
+  const currencyDisplay = String(formData.get("currencyDisplay") ?? "").trim();
 
   const fieldErrors: Record<string, string> = {};
 
@@ -88,11 +96,48 @@ export async function updatePreferencesAction(
     fieldErrors.timezone = "Choose a valid time zone.";
   }
 
+  if (theme !== "light" && theme !== "dark" && theme !== "system") {
+    fieldErrors.theme = "Choose light, dark or system appearance.";
+  }
+
+  if (language !== "en") {
+    fieldErrors.language = "Choose a supported language.";
+  }
+
+  if (!/^[A-Z]{2}$/.test(country)) {
+    fieldErrors.country = "Choose a supported country or region.";
+  }
+
+  if (
+    dateFormat !== "system" &&
+    dateFormat !== "DD/MM/YYYY" &&
+    dateFormat !== "MM/DD/YYYY" &&
+    dateFormat !== "YYYY-MM-DD"
+  ) {
+    fieldErrors.dateFormat = "Choose a supported date format.";
+  }
+
+  if (currencyDisplay !== "symbol" && currencyDisplay !== "code") {
+    fieldErrors.currencyDisplay = "Choose how currency amounts are shown.";
+  }
+
   if (Object.keys(fieldErrors).length > 0) {
     return failure("Please fix the highlighted fields.", fieldErrors);
   }
 
-  const result = await updateAccountSettings({ payoutCurrency, timezone });
+  const result = await updateAccountSettings({
+    payoutCurrency,
+    timezone,
+    theme: theme as "light" | "dark" | "system",
+    language: language as "en",
+    country,
+    dateFormat: dateFormat as
+      | "system"
+      | "DD/MM/YYYY"
+      | "MM/DD/YYYY"
+      | "YYYY-MM-DD",
+    currencyDisplay: currencyDisplay as "symbol" | "code",
+  });
 
   if (!result.ok) {
     return failure(
@@ -111,6 +156,7 @@ export async function updateNotificationsAction(
   _previousState: SettingsActionState = initialSettingsActionState,
   formData: FormData,
 ): Promise<SettingsActionState> {
+  void _previousState;
   await requireSettingsUser();
 
   const notificationsEnabled = formData.get("notificationsEnabled") === "on";
@@ -118,8 +164,10 @@ export async function updateNotificationsAction(
     successfulPayments: formData.get("successfulPayments") === "on",
     failedPayments: formData.get("failedPayments") === "on",
     pendingPayments: formData.get("pendingPayments") === "on",
+    paymentLinkActivity: formData.get("paymentLinkActivity") === "on",
     accountUpdates: formData.get("accountUpdates") === "on",
     securityAlerts: formData.get("securityAlerts") === "on",
+    payoutAccount: formData.get("payoutAccount") === "on",
     email: formData.get("email") === "on",
     inApp: formData.get("inApp") === "on",
   };
@@ -138,16 +186,16 @@ export async function updateNotificationsAction(
   }
 
   revalidatePath(ROUTES.dashboardSettings);
+  revalidatePath(ROUTES.dashboardNotifications);
 
-  return success(
-    "Notification preferences saved. Email and in-app delivery are not active yet, so nothing will be sent.",
-  );
+  return success("Notification preferences saved.");
 }
 
 export async function savePayoutAccountAction(
   _previousState: SettingsActionState = initialSettingsActionState,
   formData: FormData,
 ): Promise<SettingsActionState> {
+  void _previousState;
   await requireSettingsUser();
 
   const bankName = String(formData.get("bankName") ?? "").trim();

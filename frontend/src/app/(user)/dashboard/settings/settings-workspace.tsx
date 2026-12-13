@@ -3,6 +3,7 @@
 import { useState, type ComponentType, type SVGProps } from "react";
 import type {
   AccountSettings,
+  MfaStatus,
   PayoutAccountResponse,
   SupportedCurrency,
 } from "@shonax/backend/contracts";
@@ -17,6 +18,7 @@ import {
   UserRoundIcon,
   WalletIcon,
 } from "@/components/ui/icons";
+import { displayFormatFromSettings } from "@/lib/dashboard/format";
 import type { ShonaxProfile } from "@/lib/supabase/profile";
 import { AboutPage } from "./about";
 import { NotificationsPage } from "./notifications";
@@ -72,8 +74,8 @@ function tabClasses(active: boolean) {
   return [
     "inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors sm:px-4 sm:text-sm",
     active
-      ? "bg-brand text-white shadow-sm"
-      : "text-ink/65 hover:bg-ivory hover:text-brand",
+      ? "bg-brand text-on-brand shadow-sm"
+      : "text-ink/65 hover:bg-ivory hover:text-brand-text",
   ].join(" ");
 }
 
@@ -86,6 +88,8 @@ export function SettingsWorkspace({
   payoutError,
   currencies,
   catalogError,
+  mfa,
+  mfaError,
 }: {
   profile: ShonaxProfile | null;
   email: string;
@@ -95,8 +99,11 @@ export function SettingsWorkspace({
   payoutError: string | null;
   currencies: SupportedCurrency[];
   catalogError: string | null;
+  mfa: MfaStatus | null;
+  mfaError: string | null;
 }) {
   const [activeSection, setActiveSection] = useState<SettingsSection>("profile");
+  const format = displayFormatFromSettings(settings);
 
   return (
     <div className="space-y-5">
@@ -167,10 +174,20 @@ export function SettingsWorkspace({
         ) : null}
 
         {activeSection === "payouts" ? (
-          <PaymentAccountPage payout={payout} loadError={payoutError} />
+          <PaymentAccountPage
+            payout={payout}
+            loadError={payoutError}
+            format={format}
+          />
         ) : null}
 
-        {activeSection === "security" ? <SecurityPage email={email} /> : null}
+        {activeSection === "security" ? (
+          <SecurityPage
+            email={email}
+            initialStatus={mfa}
+            statusError={mfaError}
+          />
+        ) : null}
 
         {activeSection === "notifications" ? (
           <NotificationsPage settings={settings} loadError={settingsError} />

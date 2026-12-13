@@ -2,26 +2,40 @@
 
 import { useId, type ReactNode } from "react";
 import { BarChartIcon } from "@/components/ui/icons";
-import { formatMinorCurrency } from "@/lib/dashboard/format";
+import {
+  formatMinorCurrency,
+  type DisplayFormatOptions,
+} from "@/lib/dashboard/format";
 import type { RevenuePoint, RevenueRange } from "@/lib/dashboard/payments";
 
-function shortLabel(periodStart: string, range: RevenueRange): string {
+function shortLabel(
+  periodStart: string,
+  range: RevenueRange,
+  format?: DisplayFormatOptions,
+): string {
   const date = new Date(periodStart);
   if (Number.isNaN(date.getTime())) return "—";
 
-  return new Intl.DateTimeFormat("en-GB", {
-    day: range === "monthly" ? undefined : "2-digit",
-    month: "short",
-    year: range === "monthly" ? "2-digit" : undefined,
-    timeZone: "UTC",
-  }).format(date);
+  return new Intl.DateTimeFormat(
+    format?.language && format.language !== "en" ? format.language : "en-GB",
+    {
+      day: range === "monthly" ? undefined : "2-digit",
+      month: "short",
+      year: range === "monthly" ? "2-digit" : undefined,
+      timeZone: format?.timezone || "UTC",
+    },
+  ).format(date);
 }
 
 function sumPoints(points: RevenuePoint[]): number {
   return points.reduce((total, point) => total + point.amountMinor, 0);
 }
 
-function compactCurrency(amountMinor: number, currency: string): string {
+function compactCurrency(
+  amountMinor: number,
+  currency: string,
+  format?: DisplayFormatOptions,
+): string {
   const code = currency.toUpperCase();
   try {
     const exponent =
@@ -34,7 +48,7 @@ function compactCurrency(amountMinor: number, currency: string): string {
       maximumFractionDigits: 1,
     }).format(amountMinor / 10 ** exponent);
   } catch {
-    return formatMinorCurrency(amountMinor, code);
+    return formatMinorCurrency(amountMinor, code, format);
   }
 }
 
@@ -42,10 +56,12 @@ function RevenuePlot({
   points,
   range,
   currency,
+  format,
 }: {
   points: RevenuePoint[];
   range: RevenueRange;
   currency: string;
+  format?: DisplayFormatOptions;
 }) {
   const rawId = useId();
   const gradientId = `revenue-fill-${rawId.replace(/:/g, "")}`;
@@ -129,7 +145,7 @@ function RevenuePlot({
                   fontSize="11"
                   fill="rgba(32,40,36,0.55)"
                 >
-                  {compactCurrency(tickValue, currency)}
+                  {compactCurrency(tickValue, currency, format)}
                 </text>
               </g>
             );
@@ -160,8 +176,8 @@ function RevenuePlot({
                   strokeWidth="1.5"
                 >
                   <title>
-                    {shortLabel(point.periodStart, range)}:{" "}
-                    {formatMinorCurrency(point.amountMinor, currency)}
+                    {shortLabel(point.periodStart, range, format)}:{" "}
+                    {formatMinorCurrency(point.amountMinor, currency, format)}
                   </title>
                 </circle>
               ))
@@ -176,7 +192,7 @@ function RevenuePlot({
         {points.map((point, index) =>
           index % labelEvery === 0 || index === points.length - 1 ? (
             <span key={point.periodStart} className="truncate">
-              {shortLabel(point.periodStart, range)}
+              {shortLabel(point.periodStart, range, format)}
             </span>
           ) : null,
         )}
@@ -190,8 +206,8 @@ function RevenuePlot({
           <tbody>
             {points.map((point) => (
               <tr key={point.periodStart}>
-                <th scope="row">{shortLabel(point.periodStart, range)}</th>
-                <td>{formatMinorCurrency(point.amountMinor, currency)}</td>
+                <th scope="row">{shortLabel(point.periodStart, range, format)}</th>
+                <td>{formatMinorCurrency(point.amountMinor, currency, format)}</td>
               </tr>
             ))}
           </tbody>
@@ -209,6 +225,7 @@ export function RevenueChart({
   available,
   emptyMessage,
   headerAction,
+  format,
 }: {
   points: RevenuePoint[];
   range: RevenueRange;
@@ -217,6 +234,7 @@ export function RevenueChart({
   available: boolean;
   emptyMessage: string;
   headerAction?: ReactNode;
+  format?: DisplayFormatOptions;
 }) {
   const hasData = available && points.length > 0;
   const hasNonZero = points.some((point) => point.amountMinor > 0);
@@ -225,7 +243,7 @@ export function RevenueChart({
     <section className="rounded-2xl border border-line bg-white p-4 sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-2.5">
-          <BarChartIcon className="h-5 w-5 text-brand" />
+          <BarChartIcon className="h-5 w-5 text-brand-text" />
           <h2 className="text-base font-semibold text-ink">Sales Overview</h2>
         </div>
         {headerAction}
@@ -234,15 +252,20 @@ export function RevenueChart({
       {hasData ? (
         <div className="mt-4">
           <p className="text-3xl font-bold tracking-[-0.03em] text-ink tabular-nums">
-            {formatMinorCurrency(sumPoints(points), currency)}
+            {formatMinorCurrency(sumPoints(points), currency, format)}
           </p>
           <p className="mt-1 text-xs leading-5 text-ink/60">
             {periodLabel} · Verified successful payments in{" "}
-            <span className="font-semibold text-brand">{currency.toUpperCase()}</span>.
+            <span className="font-semibold text-brand-text">{currency.toUpperCase()}</span>.
             Earlier periods are not in this series, so no comparison percentage is
             shown.
           </p>
-          <RevenuePlot points={points} range={range} currency={currency} />
+          <RevenuePlot
+            points={points}
+            range={range}
+            currency={currency}
+            format={format}
+          />
           {!hasNonZero ? (
             <p className="mt-1 text-xs text-ink/50">
               No verified sales in this period yet — the flat line is the real
@@ -252,7 +275,7 @@ export function RevenueChart({
         </div>
       ) : (
         <div className="mt-5 flex min-h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-ivory/50 px-5 py-10 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-brand shadow-sm ring-1 ring-line">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-brand-text shadow-sm ring-1 ring-line">
             <BarChartIcon className="h-5 w-5" />
           </span>
           <p className="mt-4 text-sm font-semibold text-ink">

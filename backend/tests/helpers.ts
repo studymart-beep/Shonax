@@ -5,11 +5,16 @@ import type {
   StoredExchangeRateSnapshot,
   StoredPayment,
   PaymentLink,
+  RecoveryCodeRecord,
 } from "../src/server/data/types.js";
 import { createApp, type AppServices } from "../src/server/app.js";
 import { loadConfig } from "../src/server/config.js";
 import { ApiError } from "../src/server/errors.js";
-import type { AuthService } from "../src/server/auth/auth-service.js";
+import type { AuthService, VerifiedIdentity } from "../src/server/auth/auth-service.js";
+import type { MfaFactorAdmin } from "../src/server/auth/mfa-service.js";
+import { MfaService } from "../src/server/auth/mfa-service.js";
+import type { EmailMessage, EmailProvider } from "../src/server/notifications/email-provider.js";
+import { NotificationService } from "../src/server/notifications/notification-service.js";
 import { CurrencyService } from "../src/server/payments/currency-service.js";
 import type { FxRateProvider } from "../src/server/payments/currency-provider.js";
 import { PaymentService } from "../src/server/payments/payment-service.js";
@@ -18,6 +23,12 @@ import type {
   VerifiedProviderPayment,
   VerifiedWebhookEvent,
 } from "../src/server/payments/provider.js";
+import type {
+  MfaFactorSummary,
+  NotificationCategory,
+  NotificationDeliveryRecord,
+  NotificationRecord,
+} from "../src/contracts/index.js";
 
 export type TestCalls = Record<string, unknown[][]>;
 
@@ -35,6 +46,8 @@ export function createTestContext(options?: {
   fxRates?: Record<string, number>;
   fxSourceTimestamp?: string;
   saveSnapshotFails?: boolean;
+  emailConfigured?: boolean;
+  emailFailures?: number;
 }) {
   const config = loadConfig({
     NODE_ENV: "test",
@@ -54,26 +67,48 @@ export function createTestContext(options?: {
   const logger = pino({ level: "silent" });
   const calls: TestCalls = {};
 
-  const identities: Record<string, { id: string; email: string; emailVerified: boolean }> = {
+  const identities: Record<string, VerifiedIdentity> = {
     "customer-token": {
       id: "11111111-1111-1111-1111-111111111111",
       email: "customer@example.com",
       emailVerified: true,
+      mfaRequired: false,
+      aal: "aal1",
     },
     "other-customer-token": {
       id: "22222222-2222-2222-2222-222222222222",
       email: "other@example.com",
       emailVerified: true,
+      mfaRequired: false,
+      aal: "aal1",
     },
     "admin-token": {
       id: "33333333-3333-3333-3333-333333333333",
       email: "admin@example.com",
       emailVerified: true,
+      mfaRequired: false,
+      aal: "aal1",
     },
     "unverified-token": {
       id: "44444444-4444-4444-4444-444444444444",
       email: "unverified@example.com",
       emailVerified: false,
+      mfaRequired: false,
+      aal: "aal1",
+    },
+    "mfa-pending-token": {
+      id: "11111111-1111-1111-1111-111111111111",
+      email: "customer@example.com",
+      emailVerified: true,
+      mfaRequired: true,
+      aal: "aal1",
+    },
+    "mfa-verified-token": {
+      id: "11111111-1111-1111-1111-111111111111",
+      email: "customer@example.com",
+      emailVerified: true,
+      mfaRequired: true,
+      aal: "aal2",
     },
   };
 
@@ -162,13 +197,20 @@ export function createTestContext(options?: {
   let accountSettings: import("../src/contracts/index.js").AccountSettings = {
     payoutCurrency: "USD",
     timezone: "UTC",
+    theme: "system",
+    language: "en",
+    country: "NG",
+    dateFormat: "system",
+    currencyDisplay: "symbol",
     notificationsEnabled: true,
     notificationPreferences: {
       successfulPayments: true,
       failedPayments: true,
       pendingPayments: true,
+      paymentLinkActivity: true,
       accountUpdates: true,
       securityAlerts: true,
+      payoutAccount: true,
       email: true,
       inApp: true,
     },
@@ -181,6 +223,18 @@ export function createTestContext(options?: {
   const createdPayments: Array<Record<string, unknown>> = [];
   let uploadSequence = 0;
   let submissionSequence = 0;
+
+  let clock = now;
+  let notificationSequence = 0;
+  let deliverySequence = 0;
+  let recoverySequence = 0;
+  const notifications: Array<
+    NotificationRecord & { ownerId: string; dedupeKey: string; inApp: boolean }
+  > = [];
+  const deliveries: NotificationDeliveryRecord[] = [];
+  const recoveryCodes: Array<
+    RecoveryCodeRecord & { ownerId: string; usedAt: string | null }
+  > = [];
 
   const storeMethods: Record<string, (...args: unknown[]) => Promise<unknown>> = {
     checkHealth: async () => true,
@@ -207,6 +261,197 @@ export function createTestContext(options?: {
       return accountSettings;
     },
     getPayoutAccount: async () => ({ hasAccount: false, payout: null }),
+    getProfile: async (userId) => ({
+      id: userId,
+      fullName: "Test Customer",
+      email: identities["customer-token"]!.email,
+      phone: "+10000000000",
+      accountType: "individual",
+      businessName: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    }),
+    createNotification: async (input) => {
+      const record = input as {
+        ownerId: string;
+        category: NotificationCategory;
+        title: string;
+        body: string;
+        metadata: Record<string, unknown>;
+        dedupeKey: string;
+        inApp: boolean;
+      };
+      const existing = notifications.find(
+        (row) =>
+          row.ownerId === record.ownerId && row.dedupeKey === record.dedupeKey,
+      );
+      if (existing) {
+        return { id: existing.id, created: false };
+      }
+
+      notificationSequence += 1;
+      const notification: NotificationRecord & {
+        ownerId: string;
+        dedupeKey: string;
+        inApp: boolean;
+      } = {
+        id: `90000000-0000-4000-8000-${String(notificationSequence).padStart(12, "0")}`,
+        ownerId: record.ownerId,
+        dedupeKey: record.dedupeKey,
+        inApp: record.inApp,
+        category: record.category,
+        title: record.title,
+        body: record.body,
+        metadata: record.metadata,
+        readAt: null,
+        createdAt: new Date(clock).toISOString(),
+      };
+      notifications.push(notification);
+      calls.createNotification = [
+        ...(calls.createNotification ?? []),
+        [input],
+      ];
+      return { id: notification.id, created: true };
+    },
+    listNotifications: async (ownerId, options) => {
+      const opts = options as { limit: number; offset: number };
+      const scoped = notifications
+        .filter((row) => row.ownerId === ownerId && row.inApp)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return {
+        items: scoped
+          .slice(opts.offset, opts.offset + opts.limit)
+          .map(({ ownerId: _owner, dedupeKey: _key, inApp: _inApp, ...row }) => row),
+        total: scoped.length,
+        unreadCount: scoped.filter((row) => !row.readAt).length,
+      };
+    },
+    markNotificationRead: async (ownerId, id) => {
+      const row = notifications.find(
+        (entry) => entry.ownerId === ownerId && entry.id === id,
+      );
+      if (!row) return false;
+      if (!row.readAt) row.readAt = new Date(clock).toISOString();
+      return true;
+    },
+    markAllNotificationsRead: async (ownerId) => {
+      let updated = 0;
+      for (const row of notifications) {
+        if (row.ownerId !== ownerId || row.readAt) continue;
+        row.readAt = new Date(clock).toISOString();
+        updated += 1;
+      }
+      return updated;
+    },
+    createNotificationDelivery: async (input) => {
+      const record = input as {
+        notificationId: string;
+        ownerId: string;
+        channel: "email";
+        recipient: string;
+        subject: string;
+        body: string;
+        status: NotificationDeliveryRecord["status"];
+        lastError: string | null;
+        nextAttemptAt: string;
+      };
+      const existing = deliveries.find(
+        (row) =>
+          row.notificationId === record.notificationId &&
+          row.channel === record.channel,
+      );
+      if (existing) return existing.id;
+
+      deliverySequence += 1;
+      const delivery: NotificationDeliveryRecord = {
+        id: `91000000-0000-4000-8000-${String(deliverySequence).padStart(12, "0")}`,
+        notificationId: record.notificationId,
+        ownerId: record.ownerId,
+        channel: record.channel,
+        recipient: record.recipient,
+        subject: record.subject,
+        body: record.body,
+        status: record.status,
+        attempts: 0,
+        maxAttempts: 3,
+        lastError: record.lastError,
+        nextAttemptAt: record.nextAttemptAt,
+        providerMessageId: null,
+        createdAt: new Date(clock).toISOString(),
+        updatedAt: new Date(clock).toISOString(),
+      };
+      deliveries.push(delivery);
+      return delivery.id;
+    },
+    updateNotificationDelivery: async (input) => {
+      const record = input as {
+        id: string;
+        status: NotificationDeliveryRecord["status"];
+        attempts: number;
+        lastError: string | null;
+        nextAttemptAt: string;
+        providerMessageId: string | null;
+      };
+      const delivery = deliveries.find((row) => row.id === record.id);
+      if (!delivery) return;
+      delivery.status = record.status;
+      delivery.attempts = record.attempts;
+      delivery.lastError = record.lastError;
+      delivery.nextAttemptAt = record.nextAttemptAt;
+      delivery.providerMessageId = record.providerMessageId;
+      delivery.updatedAt = new Date(clock).toISOString();
+    },
+    listDueNotificationDeliveries: async (nowIso, limit) => {
+      return deliveries
+        .filter(
+          (row) =>
+            row.status === "queued" &&
+            new Date(row.nextAttemptAt).getTime() <=
+              new Date(nowIso as string).getTime(),
+        )
+        .sort((a, b) => a.nextAttemptAt.localeCompare(b.nextAttemptAt))
+        .slice(0, limit as number);
+    },
+    replaceRecoveryCodes: async (ownerId, codeHashes) => {
+      const kept = recoveryCodes.filter((row) => row.ownerId !== ownerId);
+      recoveryCodes.length = 0;
+      recoveryCodes.push(...kept);
+      for (const hash of codeHashes as string[]) {
+        recoverySequence += 1;
+        recoveryCodes.push({
+          id: `92000000-0000-4000-8000-${String(recoverySequence).padStart(12, "0")}`,
+          ownerId,
+          codeHash: hash,
+          createdAt: new Date(clock).toISOString(),
+          usedAt: null,
+        });
+      }
+    },
+    listUnusedRecoveryCodes: async (ownerId) =>
+      recoveryCodes
+        .filter((row) => row.ownerId === ownerId && !row.usedAt)
+        .map((row) => ({
+          id: row.id,
+          codeHash: row.codeHash,
+          createdAt: row.createdAt,
+        })),
+    consumeRecoveryCode: async (ownerId, id) => {
+      const row = recoveryCodes.find(
+        (entry) =>
+          entry.ownerId === ownerId && entry.id === id && !entry.usedAt,
+      );
+      if (!row) return false;
+      row.usedAt = new Date(clock).toISOString();
+      return true;
+    },
+    countUnusedRecoveryCodes: async (ownerId) =>
+      recoveryCodes.filter((row) => row.ownerId === ownerId && !row.usedAt)
+        .length,
+    deleteRecoveryCodes: async (ownerId) => {
+      const kept = recoveryCodes.filter((row) => row.ownerId !== ownerId);
+      recoveryCodes.length = 0;
+      recoveryCodes.push(...kept);
+    },
     listTransactions: async (ownerId) => {
       calls.listTransactions = [...(calls.listTransactions ?? []), [ownerId]];
       return { items: [], total: 0 };
@@ -553,7 +798,80 @@ export function createTestContext(options?: {
     },
   };
 
-  const paymentService = new PaymentService(config, store, provider, logger);
+  class TestEmailProvider implements EmailProvider {
+    readonly name: "none" | "resend";
+    sent: EmailMessage[] = [];
+    failuresRemaining: number;
+
+    constructor(
+      public configured: boolean,
+      failures = 0,
+    ) {
+      this.name = configured ? "resend" : "none";
+      this.failuresRemaining = failures;
+    }
+
+    async send(message: EmailMessage): Promise<{ providerMessageId: string }> {
+      if (!this.configured) {
+        throw new Error("email_provider_not_configured");
+      }
+      if (this.failuresRemaining > 0) {
+        this.failuresRemaining -= 1;
+        throw new Error("provider_temporarily_unavailable");
+      }
+      this.sent.push(message);
+      return { providerMessageId: `re_test_${this.sent.length}` };
+    }
+  }
+
+  const mfaFactors = new Map<string, MfaFactorSummary[]>();
+  const mfaAdmin: MfaFactorAdmin = {
+    async listMfaFactors(userId) {
+      calls.listMfaFactors = [...(calls.listMfaFactors ?? []), [userId]];
+      return [...(mfaFactors.get(userId) ?? [])];
+    },
+    async deleteMfaFactor(userId, factorId) {
+      calls.deleteMfaFactor = [
+        ...(calls.deleteMfaFactor ?? []),
+        [userId, factorId],
+      ];
+      const remaining = (mfaFactors.get(userId) ?? []).filter(
+        (factor) => factor.id !== factorId,
+      );
+      mfaFactors.set(userId, remaining);
+    },
+  };
+
+  const emailProvider = new TestEmailProvider(
+    options?.emailConfigured ?? false,
+    options?.emailFailures ?? 0,
+  );
+  const notificationService = new NotificationService(
+    store,
+    emailProvider,
+    logger,
+    {
+      siteUrl: "http://localhost:3000",
+      retryMaxAttempts: 3,
+      retryBaseDelayMs: 1_000,
+      now: () => clock,
+    },
+  );
+  const mfaService = new MfaService(
+    store,
+    mfaAdmin,
+    notificationService,
+    logger,
+    { recoveryCodeCount: 5, now: () => clock },
+  );
+
+  const paymentService = new PaymentService(
+    config,
+    store,
+    provider,
+    logger,
+    notificationService,
+  );
 
   const fxProvider: FxRateProvider = {
     name: "open-er-api",
@@ -616,6 +934,9 @@ export function createTestContext(options?: {
     currencyService,
     settlementService: null,
     storage,
+    emailProvider,
+    notificationService,
+    mfaService,
   };
 
   return {
@@ -634,5 +955,15 @@ export function createTestContext(options?: {
     submissions,
     storageBuffers,
     storage,
+    emailProvider,
+    notificationService,
+    mfaService,
+    mfaFactors,
+    notifications,
+    deliveries,
+    recoveryCodes,
+    advanceTime: (ms: number) => {
+      clock += ms;
+    },
   };
 }

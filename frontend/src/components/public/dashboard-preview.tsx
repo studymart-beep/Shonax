@@ -54,7 +54,7 @@ export function DashboardPreview() {
       >
         <div className="flex overflow-hidden rounded-[1.35rem] bg-white sm:rounded-[1.6rem]">
           {/* Sidebar */}
-          <div className="flex w-12 shrink-0 flex-col bg-brand px-2 py-3.5 text-white sm:w-[31%] sm:px-3.5 sm:py-5">
+          <div className="flex w-12 shrink-0 flex-col bg-brand px-2 py-3.5 text-on-brand sm:w-[31%] sm:px-3.5 sm:py-5">
             <div className="hidden sm:block">
               <ShonaxLogo tone="light" size="sm" />
             </div>
@@ -78,8 +78,8 @@ export function DashboardPreview() {
                     <span
                       className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-[10px] font-medium leading-tight sm:px-2.5 sm:py-2 sm:text-[11px] ${
                         item.active
-                          ? "bg-accent text-white shadow-sm"
-                          : "text-white/70"
+                          ? "bg-accent text-on-brand shadow-sm"
+                          : "text-on-brand/70"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
@@ -105,7 +105,7 @@ export function DashboardPreview() {
                 </p>
               </div>
               <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-white py-1 pl-1 pr-2 text-[10px] font-medium text-ink shadow-sm sm:text-[11px]">
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-soft text-[8px] font-bold text-brand">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-soft text-[8px] font-bold text-brand-text">
                   JD
                 </span>
                 John Doe
@@ -121,7 +121,7 @@ export function DashboardPreview() {
                     key={stat.label}
                     className="rounded-xl border border-line/70 bg-white p-2.5 shadow-[0_6px_16px_-10px_rgba(16,61,50,0.25)] sm:p-3"
                   >
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-soft text-brand sm:h-7 sm:w-7">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-soft text-brand-text sm:h-7 sm:w-7">
                       <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                     </span>
                     <p className="mt-2 text-[9px] font-medium leading-tight text-ink/55 sm:text-[10px]">
@@ -212,7 +212,7 @@ export function DashboardPreview() {
         aria-hidden="true"
         className="absolute -bottom-5 right-2 flex -rotate-2 items-center gap-2.5 rounded-2xl bg-white px-3.5 py-3 shadow-[0_24px_45px_-18px_rgba(16,61,50,0.45)] ring-1 ring-line/60 sm:-right-3 sm:gap-3 sm:px-4"
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand sm:h-10 sm:w-10">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand-text sm:h-10 sm:w-10">
           <TrendingUpIcon className="h-5 w-5" />
         </span>
         <span className="text-xs font-bold leading-snug text-ink sm:text-sm">

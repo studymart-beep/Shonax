@@ -72,7 +72,7 @@ export function AuthBrandPanel({ variant }: { variant: "login" | "register" }) {
   return (
     <section
       aria-labelledby={`auth-panel-title-${variant}`}
-      className="relative overflow-hidden rounded-[1.25rem] bg-brand px-6 py-10 text-white shadow-[0_30px_70px_-45px_rgba(11,44,36,0.7)] sm:px-10 sm:py-12"
+      className="relative overflow-hidden rounded-[1.25rem] bg-brand px-6 py-10 text-on-brand shadow-[0_30px_70px_-45px_rgba(11,44,36,0.7)] sm:px-10 sm:py-12"
     >
       {/* Soft glow and orange swoosh, matching the reference artwork */}
       <div
@@ -100,7 +100,7 @@ export function AuthBrandPanel({ variant }: { variant: "login" | "register" }) {
         >
           {content.title}
         </h2>
-        <p className="mt-4 max-w-md text-base leading-8 text-white/85 sm:text-lg">
+        <p className="mt-4 max-w-md text-base leading-8 text-on-brand/85 sm:text-lg">
           {content.subtitle}
         </p>
 
@@ -109,10 +109,10 @@ export function AuthBrandPanel({ variant }: { variant: "login" | "register" }) {
             const Icon = feature.icon;
             return (
               <li key={feature.label} className="flex items-center gap-3.5">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/15">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-on-brand/10 ring-1 ring-white/15">
                   <Icon className="h-5 w-5 text-[#f6b73c]" />
                 </span>
-                <span className="text-[15px] font-medium text-white/95">
+                <span className="text-[15px] font-medium text-on-brand/95">
                   {feature.label}
                 </span>
               </li>
@@ -128,7 +128,7 @@ export function AuthBrandPanel({ variant }: { variant: "login" | "register" }) {
               <span className="h-6 w-8 rounded-md bg-gradient-to-br from-[#f6c453] to-[#cf8a12] ring-1 ring-[#a86e0a]/60" />
               <svg
                 viewBox="0 0 24 24"
-                className="h-5 w-5 text-white/70"
+                className="h-5 w-5 text-on-brand/70"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.8"
@@ -139,8 +139,8 @@ export function AuthBrandPanel({ variant }: { variant: "login" | "register" }) {
                 <path d="M13 3.5a16 16 0 0 1 0 17" />
               </svg>
             </div>
-            <span className="mt-6 block h-1.5 w-20 rounded-full bg-white/30" />
-            <span className="mt-1.5 block h-1.5 w-12 rounded-full bg-white/20" />
+            <span className="mt-6 block h-1.5 w-20 rounded-full bg-on-brand/30" />
+            <span className="mt-1.5 block h-1.5 w-12 rounded-full bg-on-brand/20" />
           </div>
 
           {/* Coin stacks */}
@@ -159,11 +159,11 @@ export function AuthBrandPanel({ variant }: { variant: "login" | "register" }) {
                 sizes="48px"
                 className="mx-auto mt-3 h-10 w-10 object-contain"
               />
-              <p className="mt-1 text-sm font-extrabold tracking-[0.08em] text-brand">
+              <p className="mt-1 text-sm font-extrabold tracking-[0.08em] text-brand-text">
                 SHONAX
               </p>
               <span className="mx-auto mt-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-brand">
-                <CheckIcon className="h-5 w-5 text-white" strokeWidth={2.4} />
+                <CheckIcon className="h-5 w-5 text-on-brand" strokeWidth={2.4} />
               </span>
               <p className="mt-2 text-[10px] font-medium text-ink/70">
                 {content.phoneCaption}

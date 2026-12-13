@@ -38,7 +38,7 @@ export function AboutPage() {
       <dl className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-2xl border border-line bg-white p-4">
           <dt className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <WalletIcon className="h-4 w-4 text-brand" />
+            <WalletIcon className="h-4 w-4 text-brand-text" />
             Payments
           </dt>
           <dd className="mt-2 text-xs leading-6 text-ink/60">
@@ -48,7 +48,7 @@ export function AboutPage() {
         </div>
         <div className="rounded-2xl border border-line bg-white p-4">
           <dt className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <ShieldCheckIcon className="h-4 w-4 text-brand" />
+            <ShieldCheckIcon className="h-4 w-4 text-brand-text" />
             Account security
           </dt>
           <dd className="mt-2 text-xs leading-6 text-ink/60">
@@ -58,7 +58,7 @@ export function AboutPage() {
         </div>
         <div className="rounded-2xl border border-line bg-white p-4">
           <dt className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <CheckIcon className="h-4 w-4 text-brand" />
+            <CheckIcon className="h-4 w-4 text-brand-text" />
             Verified records
           </dt>
           <dd className="mt-2 text-xs leading-6 text-ink/60">
@@ -68,7 +68,7 @@ export function AboutPage() {
         </div>
         <div className="rounded-2xl border border-line bg-white p-4">
           <dt className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <InfoIcon className="h-4 w-4 text-brand" />
+            <InfoIcon className="h-4 w-4 text-brand-text" />
             Commission
           </dt>
           <dd className="mt-2 text-xs leading-6 text-ink/60">
@@ -81,7 +81,7 @@ export function AboutPage() {
 
       <div className="rounded-2xl border border-line bg-white p-4 sm:p-5">
         <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
             <LifeBuoyIcon className="h-5 w-5" />
           </span>
           <div className="min-w-0">
@@ -91,7 +91,7 @@ export function AboutPage() {
             </p>
             <Link
               href={ROUTES.dashboardHelp}
-              className="mt-2 inline-flex text-sm font-semibold text-brand hover:text-brand-strong"
+              className="mt-2 inline-flex text-sm font-semibold text-brand-text hover:text-brand-text-strong"
             >
               Visit help center
             </Link>

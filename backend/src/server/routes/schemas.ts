@@ -1,7 +1,11 @@
 import { z } from "zod";
 import {
   CHECKOUT_UPLOAD_MIME_TYPES,
+  CURRENCY_DISPLAY_PREFERENCES,
+  DATE_FORMATS,
   PAYMENT_LINK_FIELD_TYPES,
+  SUPPORTED_LANGUAGES,
+  THEME_PREFERENCES,
 } from "../../contracts/index.js";
 
 export const uuidSchema = z.string().uuid("must be a valid UUID");
@@ -38,15 +42,44 @@ export const notificationPreferencesSchema = z.object({
   successfulPayments: z.boolean().optional(),
   failedPayments: z.boolean().optional(),
   pendingPayments: z.boolean().optional(),
+  paymentLinkActivity: z.boolean().optional(),
   accountUpdates: z.boolean().optional(),
   securityAlerts: z.boolean().optional(),
+  payoutAccount: z.boolean().optional(),
   email: z.boolean().optional(),
   inApp: z.boolean().optional(),
 });
 
+const timezoneSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine(
+    (value) => {
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: value });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    { message: "must be a valid IANA timezone" },
+  );
+
 export const accountSettingsSchema = z.object({
   payoutCurrency: currencySchema.optional(),
-  timezone: z.string().trim().min(1).max(64).optional(),
+  timezone: timezoneSchema.optional(),
+  theme: z.enum(THEME_PREFERENCES).optional(),
+  language: z.enum(SUPPORTED_LANGUAGES).optional(),
+  country: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{2}$/, "must be a two-letter ISO country code")
+    .transform((value) => value.toUpperCase())
+    .optional(),
+  dateFormat: z.enum(DATE_FORMATS).optional(),
+  currencyDisplay: z.enum(CURRENCY_DISPLAY_PREFERENCES).optional(),
   notificationsEnabled: z.boolean().optional(),
   notificationPreferences: notificationPreferencesSchema.optional(),
 });

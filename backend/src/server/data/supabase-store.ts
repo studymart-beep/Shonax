@@ -15,6 +15,11 @@ import type {
   DashboardOverview,
   Dispute,
   LinkPayment,
+  NotificationCategory,
+  NotificationDeliveryRecord,
+  NotificationDeliveryStatus,
+  NotificationList,
+  NotificationRecord,
   PaymentLink,
   PaymentLinkAuditEntry,
   PaymentLinkField,
@@ -40,6 +45,8 @@ import type {
   CheckoutUploadRecord,
   CreateCheckoutUploadInput,
   CreateFxQuoteInput,
+  CreateNotificationInput,
+  CreateNotificationResult,
   CreatePaymentInput,
   CustomerInput,
   DataStore,
@@ -47,11 +54,14 @@ import type {
   FxQuoteRecord,
   ListOptions,
   ListResult,
+  NotificationDeliveryInput,
+  NotificationDeliveryUpdate,
   PaymentLinkInput,
   PaymentLinkUpdate,
   ProviderEventInput,
   ProviderEventRecord,
   PublicPaymentLinkRecord,
+  RecoveryCodeRecord,
   ReportRange,
   StoredExchangeRateSnapshot,
   StoredPayment,
@@ -80,8 +90,10 @@ const DEFAULT_NOTIFICATION_PREFERENCES: AccountSettings["notificationPreferences
   successfulPayments: true,
   failedPayments: true,
   pendingPayments: true,
+  paymentLinkActivity: true,
   accountUpdates: true,
   securityAlerts: true,
+  payoutAccount: true,
   email: true,
   inApp: true,
 };
@@ -89,12 +101,19 @@ const DEFAULT_NOTIFICATION_PREFERENCES: AccountSettings["notificationPreferences
 const ACCOUNT_SETTINGS_COLUMNS = [
   "payout_currency",
   "timezone",
+  "theme",
+  "language",
+  "country",
+  "date_format",
+  "currency_display",
   "notifications_enabled",
   "notify_successful_payments",
   "notify_failed_payments",
   "notify_pending_payments",
+  "notify_payment_link_activity",
   "notify_account_updates",
   "notify_security_alerts",
+  "notify_payout_account",
   "notify_email",
   "notify_in_app",
   "updated_at",
@@ -111,10 +130,117 @@ function notificationPreferences(
     successfulPayments: value("notify_successful_payments"),
     failedPayments: value("notify_failed_payments"),
     pendingPayments: value("notify_pending_payments"),
+    paymentLinkActivity: value("notify_payment_link_activity"),
     accountUpdates: value("notify_account_updates"),
     securityAlerts: value("notify_security_alerts"),
+    payoutAccount: value("notify_payout_account"),
     email: value("notify_email"),
     inApp: value("notify_in_app"),
+  };
+}
+
+const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
+  payoutCurrency: "USD",
+  timezone: "UTC",
+  theme: "system",
+  language: "en",
+  country: "NG",
+  dateFormat: "system",
+  currencyDisplay: "symbol",
+  notificationsEnabled: true,
+  notificationPreferences: { ...DEFAULT_NOTIFICATION_PREFERENCES },
+  updatedAt: null,
+};
+
+function mapAccountSettings(row: Row | null): AccountSettings {
+  if (!row) return { ...DEFAULT_ACCOUNT_SETTINGS };
+
+  const theme = text(row.theme);
+  const dateFormat = text(row.date_format);
+  const currencyDisplay = text(row.currency_display);
+  const language = text(row.language);
+  const country = text(row.country);
+
+  return {
+    payoutCurrency: text(row.payout_currency) || DEFAULT_ACCOUNT_SETTINGS.payoutCurrency,
+    timezone: text(row.timezone) || DEFAULT_ACCOUNT_SETTINGS.timezone,
+    theme: ["light", "dark", "system"].includes(theme)
+      ? (theme as AccountSettings["theme"])
+      : DEFAULT_ACCOUNT_SETTINGS.theme,
+    language: (language || DEFAULT_ACCOUNT_SETTINGS.language) as AccountSettings["language"],
+    country: /^[A-Z]{2}$/.test(country)
+      ? country
+      : DEFAULT_ACCOUNT_SETTINGS.country,
+    dateFormat: ["system", "DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"].includes(dateFormat)
+      ? (dateFormat as AccountSettings["dateFormat"])
+      : DEFAULT_ACCOUNT_SETTINGS.dateFormat,
+    currencyDisplay: currencyDisplay === "code" ? "code" : "symbol",
+    notificationsEnabled:
+      row.notifications_enabled === undefined
+        ? true
+        : Boolean(row.notifications_enabled),
+    notificationPreferences: notificationPreferences(row),
+    updatedAt: nullableText(row.updated_at),
+  };
+}
+
+const NOTIFICATION_CATEGORY_VALUES: NotificationCategory[] = [
+  "payment_successful",
+  "payment_failed",
+  "payment_pending",
+  "payment_link_activity",
+  "security_alert",
+  "account_update",
+  "payout_account",
+];
+
+function mapNotification(row: Row): NotificationRecord {
+  const category = text(row.category);
+  return {
+    id: text(row.id),
+    category: NOTIFICATION_CATEGORY_VALUES.includes(category as NotificationCategory)
+      ? (category as NotificationCategory)
+      : "account_update",
+    title: text(row.title),
+    body: text(row.body),
+    metadata:
+      row.metadata && typeof row.metadata === "object"
+        ? (row.metadata as Record<string, unknown>)
+        : {},
+    readAt: nullableText(row.read_at),
+    createdAt: iso(row.created_at),
+  };
+}
+
+const DELIVERY_STATUS_VALUES: NotificationDeliveryStatus[] = [
+  "queued",
+  "sending",
+  "delivered",
+  "failed",
+  "skipped",
+  "not_configured",
+];
+
+function mapNotificationDelivery(row: Row): NotificationDeliveryRecord {
+  const status = text(row.status);
+  return {
+    id: text(row.id),
+    notificationId: text(row.notification_id),
+    ownerId: text(row.owner_id),
+    channel: "email",
+    recipient: text(row.recipient),
+    subject: text(row.subject),
+    body: text(row.body),
+    status: DELIVERY_STATUS_VALUES.includes(status as NotificationDeliveryStatus)
+      ? (status as NotificationDeliveryStatus)
+      : "queued",
+    attempts: number(row.attempts),
+    maxAttempts: number(row.max_attempts) || 5,
+    lastError: nullableText(row.last_error),
+    nextAttemptAt: iso(row.next_attempt_at),
+    providerMessageId: nullableText(row.provider_message_id),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
   };
 }
 
@@ -304,22 +430,7 @@ export class SupabaseDataStore implements DataStore {
       .maybeSingle<Row>();
 
     if (error) this.fail("getAccountSettings", error);
-
-    return data
-      ? {
-          payoutCurrency: text(data.payout_currency),
-          timezone: text(data.timezone),
-          notificationsEnabled: Boolean(data.notifications_enabled),
-          notificationPreferences: notificationPreferences(data),
-          updatedAt: nullableText(data.updated_at),
-        }
-      : {
-          payoutCurrency: "USD",
-          timezone: "UTC",
-          notificationsEnabled: true,
-          notificationPreferences: { ...DEFAULT_NOTIFICATION_PREFERENCES },
-          updatedAt: null,
-        };
+    return mapAccountSettings(data ?? null);
   }
 
   async getPayoutAccount(userId: string): Promise<{ hasAccount: boolean | null; payout: PayoutAccount | null } | null> {
@@ -410,7 +521,14 @@ export class SupabaseDataStore implements DataStore {
     patch: Partial<
       Pick<
         AccountSettings,
-        "payoutCurrency" | "timezone" | "notificationsEnabled"
+        | "payoutCurrency"
+        | "timezone"
+        | "theme"
+        | "language"
+        | "country"
+        | "dateFormat"
+        | "currencyDisplay"
+        | "notificationsEnabled"
       >
     > & {
       notificationPreferences?: Partial<AccountSettings["notificationPreferences"]>;
@@ -429,13 +547,20 @@ export class SupabaseDataStore implements DataStore {
           owner_id: userId,
           payout_currency: patch.payoutCurrency ?? current.payoutCurrency,
           timezone: patch.timezone ?? current.timezone,
+          theme: patch.theme ?? current.theme,
+          language: patch.language ?? current.language,
+          country: patch.country ?? current.country,
+          date_format: patch.dateFormat ?? current.dateFormat,
+          currency_display: patch.currencyDisplay ?? current.currencyDisplay,
           notifications_enabled:
             patch.notificationsEnabled ?? current.notificationsEnabled,
           notify_successful_payments: preferences.successfulPayments,
           notify_failed_payments: preferences.failedPayments,
           notify_pending_payments: preferences.pendingPayments,
+          notify_payment_link_activity: preferences.paymentLinkActivity,
           notify_account_updates: preferences.accountUpdates,
           notify_security_alerts: preferences.securityAlerts,
+          notify_payout_account: preferences.payoutAccount,
           notify_email: preferences.email,
           notify_in_app: preferences.inApp,
           updated_at: new Date().toISOString(),
@@ -446,19 +571,7 @@ export class SupabaseDataStore implements DataStore {
       .maybeSingle<Row>();
 
     if (error) this.fail("updateAccountSettings", error);
-
-    return {
-      payoutCurrency: text(data?.payout_currency ?? current.payoutCurrency),
-      timezone: text(data?.timezone ?? current.timezone),
-      notificationsEnabled:
-        data?.notifications_enabled === undefined
-          ? current.notificationsEnabled
-          : Boolean(data.notifications_enabled),
-      notificationPreferences: data
-        ? notificationPreferences(data)
-        : current.notificationPreferences,
-      updatedAt: nullableText(data?.updated_at) ?? new Date().toISOString(),
-    };
+    return mapAccountSettings(data ?? { ...current });
   }
 
   async getDashboardOverview(
@@ -1639,6 +1752,249 @@ export class SupabaseDataStore implements DataStore {
       // Audit failures are logged but never hide the result of a safe read.
       this.logger.error({ err: error }, "Audit log write failed");
     }
+  }
+
+  async createNotification(
+    input: CreateNotificationInput,
+  ): Promise<CreateNotificationResult> {
+    const { data, error } = await this.client
+      .from("notifications")
+      .insert({
+        owner_id: input.ownerId,
+        category: input.category,
+        title: input.title,
+        body: input.body,
+        metadata: input.metadata,
+        dedupe_key: input.dedupeKey,
+        in_app: input.inApp,
+      })
+      .select("id")
+      .maybeSingle<{ id: string }>();
+
+    if (error) {
+      // 23505 = unique_violation on (owner_id, dedupe_key): already sent.
+      if ((error as { code?: string }).code === "23505") {
+        const existing = await this.client
+          .from("notifications")
+          .select("id")
+          .eq("owner_id", input.ownerId)
+          .eq("dedupe_key", input.dedupeKey)
+          .maybeSingle<{ id: string }>();
+        if (existing.error) this.fail("createNotification.existing", existing.error);
+        return { id: existing.data?.id ?? "", created: false };
+      }
+      this.fail("createNotification", error);
+    }
+
+    return { id: data?.id ?? "", created: true };
+  }
+
+  async listNotifications(
+    ownerId: string,
+    options: { limit: number; offset: number },
+  ): Promise<NotificationList> {
+    const [listResult, unreadResult] = await Promise.all([
+      this.client
+        .from("notifications")
+        .select("id, category, title, body, metadata, read_at, created_at", {
+          count: "exact",
+        })
+        .eq("owner_id", ownerId)
+        .eq("in_app", true)
+        .order("created_at", { ascending: false })
+        .range(options.offset, options.offset + options.limit - 1),
+      this.client
+        .from("notifications")
+        .select("id", { head: true, count: "exact" })
+        .eq("owner_id", ownerId)
+        .eq("in_app", true)
+        .is("read_at", null),
+    ]);
+
+    if (listResult.error) this.fail("listNotifications", listResult.error);
+    if (unreadResult.error) this.fail("listNotifications.unread", unreadResult.error);
+
+    return {
+      items: ((listResult.data ?? []) as Row[]).map(mapNotification),
+      total: listResult.count ?? 0,
+      unreadCount: unreadResult.count ?? 0,
+    };
+  }
+
+  async markNotificationRead(ownerId: string, id: string): Promise<boolean> {
+    const { data, error } = await this.client
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("owner_id", ownerId)
+      .eq("id", id)
+      .is("read_at", null)
+      .select("id");
+
+    if (error) this.fail("markNotificationRead", error);
+    if (data && data.length > 0) return true;
+
+    const existing = await this.client
+      .from("notifications")
+      .select("id")
+      .eq("owner_id", ownerId)
+      .eq("id", id)
+      .maybeSingle<{ id: string }>();
+    if (existing.error) this.fail("markNotificationRead.existing", existing.error);
+    return Boolean(existing.data);
+  }
+
+  async markAllNotificationsRead(ownerId: string): Promise<number> {
+    const { data, error } = await this.client
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("owner_id", ownerId)
+      .is("read_at", null)
+      .select("id");
+
+    if (error) this.fail("markAllNotificationsRead", error);
+    return data?.length ?? 0;
+  }
+
+  async createNotificationDelivery(input: NotificationDeliveryInput): Promise<string> {
+    const { data, error } = await this.client
+      .from("notification_deliveries")
+      .insert({
+        notification_id: input.notificationId,
+        owner_id: input.ownerId,
+        channel: input.channel,
+        recipient: input.recipient,
+        subject: input.subject,
+        body: input.body,
+        status: input.status,
+        last_error: input.lastError,
+        next_attempt_at: input.nextAttemptAt,
+      })
+      .select("id")
+      .maybeSingle<{ id: string }>();
+
+    if (error) {
+      if ((error as { code?: string }).code === "23505") {
+        const existing = await this.client
+          .from("notification_deliveries")
+          .select("id")
+          .eq("notification_id", input.notificationId)
+          .eq("channel", input.channel)
+          .maybeSingle<{ id: string }>();
+        if (existing.error) this.fail("createNotificationDelivery.existing", existing.error);
+        return existing.data?.id ?? "";
+      }
+      this.fail("createNotificationDelivery", error);
+    }
+
+    return data?.id ?? "";
+  }
+
+  async updateNotificationDelivery(input: NotificationDeliveryUpdate): Promise<void> {
+    const { error } = await this.client
+      .from("notification_deliveries")
+      .update({
+        status: input.status,
+        attempts: input.attempts,
+        last_error: input.lastError,
+        next_attempt_at: input.nextAttemptAt,
+        provider_message_id: input.providerMessageId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", input.id);
+
+    if (error) this.fail("updateNotificationDelivery", error);
+  }
+
+  async listDueNotificationDeliveries(
+    nowIso: string,
+    limit: number,
+  ): Promise<NotificationDeliveryRecord[]> {
+    const { data, error } = await this.client
+      .from("notification_deliveries")
+      .select(
+        "id, notification_id, owner_id, channel, recipient, subject, body, status, attempts, max_attempts, last_error, next_attempt_at, provider_message_id, created_at, updated_at",
+      )
+      .eq("status", "queued")
+      .lte("next_attempt_at", nowIso)
+      .order("next_attempt_at", { ascending: true })
+      .limit(limit);
+
+    if (error) this.fail("listDueNotificationDeliveries", error);
+    return ((data ?? []) as Row[]).map(mapNotificationDelivery);
+  }
+
+  async replaceRecoveryCodes(ownerId: string, codeHashes: string[]): Promise<void> {
+    const existing = await this.client
+      .from("mfa_recovery_codes")
+      .select("id")
+      .eq("owner_id", ownerId);
+
+    if (existing.error) this.fail("replaceRecoveryCodes.existing", existing.error);
+
+    if (codeHashes.length > 0) {
+      const { error } = await this.client
+        .from("mfa_recovery_codes")
+        .insert(codeHashes.map((codeHash) => ({ owner_id: ownerId, code_hash: codeHash })));
+      if (error) this.fail("replaceRecoveryCodes.insert", error);
+    }
+
+    const oldIds = ((existing.data ?? []) as Row[]).map((row) => text(row.id));
+    if (oldIds.length > 0) {
+      const { error } = await this.client
+        .from("mfa_recovery_codes")
+        .delete()
+        .in("id", oldIds);
+      if (error) this.fail("replaceRecoveryCodes.delete", error);
+    }
+  }
+
+  async listUnusedRecoveryCodes(ownerId: string): Promise<RecoveryCodeRecord[]> {
+    const { data, error } = await this.client
+      .from("mfa_recovery_codes")
+      .select("id, code_hash, created_at")
+      .eq("owner_id", ownerId)
+      .is("used_at", null)
+      .order("created_at", { ascending: true });
+
+    if (error) this.fail("listUnusedRecoveryCodes", error);
+    return ((data ?? []) as Row[]).map((row) => ({
+      id: text(row.id),
+      codeHash: text(row.code_hash),
+      createdAt: iso(row.created_at),
+    }));
+  }
+
+  async consumeRecoveryCode(ownerId: string, id: string): Promise<boolean> {
+    const { data, error } = await this.client
+      .from("mfa_recovery_codes")
+      .update({ used_at: new Date().toISOString() })
+      .eq("owner_id", ownerId)
+      .eq("id", id)
+      .is("used_at", null)
+      .select("id");
+
+    if (error) this.fail("consumeRecoveryCode", error);
+    return Boolean(data && data.length > 0);
+  }
+
+  async countUnusedRecoveryCodes(ownerId: string): Promise<number> {
+    const { count, error } = await this.client
+      .from("mfa_recovery_codes")
+      .select("id", { head: true, count: "exact" })
+      .eq("owner_id", ownerId)
+      .is("used_at", null);
+
+    if (error) this.fail("countUnusedRecoveryCodes", error);
+    return count ?? 0;
+  }
+
+  async deleteRecoveryCodes(ownerId: string): Promise<void> {
+    const { error } = await this.client
+      .from("mfa_recovery_codes")
+      .delete()
+      .eq("owner_id", ownerId);
+
+    if (error) this.fail("deleteRecoveryCodes", error);
   }
 
   async adminOverview(currency: string): Promise<AdminOverview> {

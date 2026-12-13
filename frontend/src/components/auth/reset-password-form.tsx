@@ -55,7 +55,7 @@ export function ResetPasswordForm({ hasSession }: { hasSession: boolean }) {
   if (success) {
     return (
       <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_24px_70px_-48px_rgba(16,61,50,0.45)] sm:p-8">
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-brand">
+        <h2 className="text-xl font-semibold tracking-[-0.02em] text-brand-text">
           Password updated
         </h2>
         <p className="mt-3 text-sm leading-7 text-ink/70">
@@ -65,7 +65,7 @@ export function ResetPasswordForm({ hasSession }: { hasSession: boolean }) {
           <Link href={ROUTES.dashboard} className={buttonClasses("primary", "md", "w-full")}>
             Continue to dashboard
           </Link>
-          <Link href={ROUTES.login} className="text-center text-sm font-semibold text-brand hover:text-brand-strong">
+          <Link href={ROUTES.login} className="text-center text-sm font-semibold text-brand-text hover:text-brand-text-strong">
             Sign in instead
           </Link>
         </div>
@@ -75,7 +75,7 @@ export function ResetPasswordForm({ hasSession }: { hasSession: boolean }) {
 
   return (
     <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_24px_70px_-48px_rgba(16,61,50,0.45)] sm:p-8">
-      <h2 className="text-xl font-semibold tracking-[-0.02em] text-brand">
+      <h2 className="text-xl font-semibold tracking-[-0.02em] text-brand-text">
         Choose a new password
       </h2>
       <p className="mt-2 text-sm leading-6 text-ink/65">
@@ -101,7 +101,7 @@ export function ResetPasswordForm({ hasSession }: { hasSession: boolean }) {
             <label htmlFor="reset-password" className="text-sm font-medium text-ink/70">
               New password
             </label>
-            <button type="button" onClick={() => setShowPassword((v) => !v)} className="text-xs font-medium text-brand hover:text-brand-strong" aria-pressed={showPassword}>
+            <button type="button" onClick={() => setShowPassword((v) => !v)} className="text-xs font-medium text-brand-text hover:text-brand-text-strong" aria-pressed={showPassword}>
               {showPassword ? "Hide passwords" : "Show passwords"}
             </button>
           </div>
@@ -140,7 +140,7 @@ export function ResetPasswordForm({ hasSession }: { hasSession: boolean }) {
 
       <p className="mt-6 text-center text-sm text-ink/65">
         Need a new link?{" "}
-        <Link href={ROUTES.forgotPassword} className="font-semibold text-brand hover:text-brand-strong">
+        <Link href={ROUTES.forgotPassword} className="font-semibold text-brand-text hover:text-brand-text-strong">
           Request password reset
         </Link>
       </p>

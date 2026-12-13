@@ -91,6 +91,31 @@ const envSchema = z.object({
     .max(168)
     .default(24),
   PUBLIC_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(20),
+
+  EMAIL_PROVIDER: z.enum(["none", "resend"]).default("none"),
+  RESEND_API_KEY: z.string().trim().optional(),
+  EMAIL_FROM: z.string().trim().max(320).optional(),
+  EMAIL_REPLY_TO: z.string().trim().max(320).optional(),
+  NOTIFICATION_SITE_URL: optionalUrl,
+  NOTIFICATION_RETRY_MAX_ATTEMPTS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(10)
+    .default(5),
+  NOTIFICATION_RETRY_BASE_DELAY_MS: z.coerce
+    .number()
+    .int()
+    .min(1_000)
+    .max(3_600_000)
+    .default(60_000),
+  NOTIFICATION_WORKER_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(5_000)
+    .max(3_600_000)
+    .default(60_000),
+  MFA_RECOVERY_CODE_COUNT: z.coerce.number().int().min(5).max(20).default(10),
 });
 
 export type AppConfig = {
@@ -139,6 +164,20 @@ export type AppConfig = {
   commissionRateBps: number;
   defaultCurrency: string;
   defaultTimezone: string;
+  notifications: {
+    provider: "none" | "resend";
+    resendApiKey: string | null;
+    from: string | null;
+    replyTo: string | null;
+    siteUrl: string;
+    configured: boolean;
+    retryMaxAttempts: number;
+    retryBaseDelayMs: number;
+    workerIntervalMs: number;
+  };
+  mfa: {
+    recoveryCodeCount: number;
+  };
   databaseHealthTimeoutMs: number;
   shutdownTimeoutMs: number;
   uploads: {
@@ -316,6 +355,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     );
   }
 
+  if (value.EMAIL_PROVIDER === "resend") {
+    const missingEmail: string[] = [];
+    if (!value.RESEND_API_KEY) missingEmail.push("RESEND_API_KEY");
+    if (!value.EMAIL_FROM) missingEmail.push("EMAIL_FROM");
+    if (missingEmail.length > 0) {
+      throw new ConfigurationError(
+        "EMAIL_PROVIDER=resend requires the following environment variables.",
+        missingEmail,
+      );
+    }
+  }
+
+  const notificationConfigured =
+    value.EMAIL_PROVIDER === "resend" &&
+    Boolean(value.RESEND_API_KEY && value.EMAIL_FROM);
+
   const paymentProviderConfigured =
     value.PAYMENT_PROVIDER === "stripe"
       ? Boolean(value.STRIPE_SECRET_KEY && value.STRIPE_WEBHOOK_SECRET)
@@ -378,6 +433,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     commissionRateBps: value.PLATFORM_COMMISSION_RATE_BPS,
     defaultCurrency: value.DEFAULT_CURRENCY,
     defaultTimezone: value.DEFAULT_TIMEZONE,
+    notifications: {
+      provider: value.EMAIL_PROVIDER,
+      resendApiKey: value.RESEND_API_KEY ?? null,
+      from: value.EMAIL_FROM ?? null,
+      replyTo: value.EMAIL_REPLY_TO ?? null,
+      siteUrl:
+        value.NOTIFICATION_SITE_URL ??
+        value.STRIPE_SUCCESS_URL ??
+        "http://localhost:3000",
+      configured: notificationConfigured,
+      retryMaxAttempts: value.NOTIFICATION_RETRY_MAX_ATTEMPTS,
+      retryBaseDelayMs: value.NOTIFICATION_RETRY_BASE_DELAY_MS,
+      workerIntervalMs: value.NOTIFICATION_WORKER_INTERVAL_MS,
+    },
+    mfa: {
+      recoveryCodeCount: value.MFA_RECOVERY_CODE_COUNT,
+    },
     databaseHealthTimeoutMs: value.DATABASE_HEALTH_TIMEOUT_MS,
     shutdownTimeoutMs: value.SHUTDOWN_TIMEOUT_MS,
     uploads: {
@@ -399,6 +471,8 @@ export function describeConfig(config: AppConfig) {
     databaseConfigured: config.supabase.configured,
     paymentProvider: config.payments.provider,
     paymentProviderConfigured: config.payments.configured,
+    notificationProvider: config.notifications.provider,
+    notificationProviderConfigured: config.notifications.configured,
     paystackMode: config.payments.paystack.mode,
     fxProvider: config.fx.provider,
     apiDocsEnabled: config.apiDocsEnabled,

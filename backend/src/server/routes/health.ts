@@ -35,6 +35,9 @@ export function createReadinessHandler(services: AppServices): RequestHandler {
           paymentProvider: services.provider.configured
             ? "configured"
             : "unconfigured",
+          notifications: services.config.notifications.configured
+            ? "configured"
+            : "unconfigured",
         },
         config: describeConfig(services.config),
       },

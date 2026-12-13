@@ -32,7 +32,7 @@ const faqs: { question: string; answer: ReactNode }[] = [
         Open{" "}
         <Link
           href={ROUTES.dashboardSettings}
-          className="font-semibold text-brand hover:text-brand-strong"
+          className="font-semibold text-brand-text hover:text-brand-text-strong"
         >
           Settings
         </Link>{" "}
@@ -48,7 +48,7 @@ const faqs: { question: string; answer: ReactNode }[] = [
         In{" "}
         <Link
           href={ROUTES.dashboardSettings}
-          className="font-semibold text-brand hover:text-brand-strong"
+          className="font-semibold text-brand-text hover:text-brand-text-strong"
         >
           Settings
         </Link>
@@ -95,7 +95,7 @@ export default async function HelpPage() {
       <div className="grid gap-5 lg:grid-cols-[1.4fr_0.9fr]">
         <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
               <LifeBuoyIcon className="h-5 w-5" />
             </span>
             <div>
@@ -174,7 +174,7 @@ export default async function HelpPage() {
 
           <section className="rounded-2xl border border-line bg-white p-5">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
                 <ShieldCheckIcon className="h-5 w-5" />
               </span>
               <div>

@@ -17,6 +17,23 @@ import {
 
 const idParamsSchema = z.object({ id: uuidSchema });
 
+async function notifyLinkActivity(
+  services: AppServices,
+  ownerId: string,
+  link: { id: string; code: string; title: string; status: string },
+  action: "created" | "updated" | "disabled",
+): Promise<void> {
+  if (!services.notificationService) return;
+  try {
+    await services.notificationService.paymentLinkActivity(ownerId, link, action);
+  } catch (error) {
+    services.logger.warn(
+      { err: error, paymentLinkId: link.id, action },
+      "Payment link notification could not be created",
+    );
+  }
+}
+
 function assertSupportedCurrency(currency: string): void {
   if (!isSupportedCurrency(currency)) {
     throw new ApiError(
@@ -103,6 +120,8 @@ export function paymentLinksRouter(
         expiresAt: link.expiresAt,
       },
     });
+
+    await notifyLinkActivity(services, auth.userId, link, "created");
 
     sendData(res, link, 201);
   });
@@ -253,6 +272,8 @@ export function paymentLinksRouter(
       },
     });
 
+    await notifyLinkActivity(services, auth.userId, link, "updated");
+
     sendData(res, link);
   });
 
@@ -281,6 +302,7 @@ export function paymentLinksRouter(
       resourceId: link.id,
       metadata: { expiresAt: link.expiresAt, previousStatus: current.status },
     });
+    await notifyLinkActivity(services, auth.userId, link, "updated");
     sendData(res, link);
   });
 
@@ -288,6 +310,8 @@ export function paymentLinksRouter(
     const auth = requireAuthUser(req);
     const store = requireStore(services);
     const { id } = parseParams(req, idParamsSchema);
+    const current = await store.getPaymentLink(auth.userId, id);
+    if (!current) throw ApiError.notFound("Payment link not found.");
     const deleted = await store.deletePaymentLink(auth.userId, id);
     if (!deleted) throw ApiError.notFound("Payment link not found.");
 
@@ -298,6 +322,13 @@ export function paymentLinksRouter(
       resourceId: id,
       metadata: {},
     });
+
+    await notifyLinkActivity(
+      services,
+      auth.userId,
+      { ...current, status: "disabled" },
+      "disabled",
+    );
 
     sendData(res, { id, status: "disabled" });
   });

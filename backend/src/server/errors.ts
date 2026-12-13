@@ -4,6 +4,7 @@ export type ErrorCode =
   | "unauthorized"
   | "forbidden"
   | "email_not_verified"
+  | "mfa_required"
   | "not_found"
   | "conflict"
   | "rate_limited"
@@ -52,6 +53,12 @@ export class ApiError extends Error {
 
   static forbidden(message = "You do not have access to this resource.") {
     return new ApiError(403, "forbidden", message);
+  }
+
+  static mfaRequired(
+    message = "Two-factor authentication verification is required.",
+  ) {
+    return new ApiError(403, "mfa_required", message);
   }
 
   static notFound(message = "Resource not found.") {

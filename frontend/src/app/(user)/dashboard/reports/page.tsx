@@ -5,6 +5,7 @@ import { Badge, Notice } from "@/components/ui/feedback";
 import { BarChartIcon, DownloadIcon } from "@/components/ui/icons";
 import { getReportSummary } from "@/lib/api/resources";
 import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
+import { getDisplayFormat } from "@/lib/dashboard/preferences";
 import { resolveReportRange } from "@/lib/dashboard/report-range";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 
@@ -26,7 +27,7 @@ function Stat({
   return (
     <div className="rounded-2xl border border-line bg-white p-4 sm:p-5">
       <p className="text-xs font-medium text-ink/60">{label}</p>
-      <p className="mt-2 break-words text-2xl font-semibold tracking-[-0.03em] text-brand tabular-nums">
+      <p className="mt-2 break-words text-2xl font-semibold tracking-[-0.03em] text-brand-text tabular-nums">
         {value}
       </p>
       <p className="mt-1 text-[11px] leading-5 text-ink/55">{note}</p>
@@ -40,6 +41,7 @@ export default async function ReportsPage({
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
   await requireVerifiedUser();
+  const format = await getDisplayFormat();
   const [params, report] = await Promise.all([
     searchParams,
     searchParams.then((value) =>
@@ -75,7 +77,7 @@ export default async function ReportsPage({
 
       <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
             <BarChartIcon className="h-5 w-5" />
           </span>
           <div>
@@ -130,22 +132,22 @@ export default async function ReportsPage({
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Stat
               label="Gross collected"
-              value={formatMinorCurrency(data.grossMinor, data.currency)}
+              value={formatMinorCurrency(data.grossMinor, data.currency, format)}
               note="Verified successful payments in this period"
             />
             <Stat
               label="Platform commission"
-              value={formatMinorCurrency(data.commissionMinor, data.currency)}
+              value={formatMinorCurrency(data.commissionMinor, data.currency, format)}
               note="Accrued or collected platform fees"
             />
             <Stat
               label="Refunded"
-              value={formatMinorCurrency(data.refundedMinor, data.currency)}
+              value={formatMinorCurrency(data.refundedMinor, data.currency, format)}
               note="Succeeded refunds in this period"
             />
             <Stat
               label="Net to business"
-              value={formatMinorCurrency(data.netMinor, data.currency)}
+              value={formatMinorCurrency(data.netMinor, data.currency, format)}
               note="Gross minus commission and refunds"
             />
           </section>
@@ -166,13 +168,13 @@ export default async function ReportsPage({
               <div className="flex justify-between gap-4 border-b border-line pb-2">
                 <dt className="text-ink/55">From</dt>
                 <dd className="font-medium text-ink">
-                  {formatDashboardDate(data.from)}
+                  {formatDashboardDate(data.from, format)}
                 </dd>
               </div>
               <div className="flex justify-between gap-4 border-b border-line pb-2">
                 <dt className="text-ink/55">To</dt>
                 <dd className="font-medium text-ink">
-                  {formatDashboardDate(data.to)}
+                  {formatDashboardDate(data.to, format)}
                 </dd>
               </div>
             </dl>

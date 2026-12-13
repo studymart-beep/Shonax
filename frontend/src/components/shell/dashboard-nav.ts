@@ -1,6 +1,7 @@
 import type { ComponentType, SVGProps } from "react";
 import {
   BarChartIcon,
+  BellIcon,
   CreditCardIcon,
   DotsIcon,
   HomeIcon,
@@ -102,6 +103,14 @@ const workspaceItems: DashboardNavItem[] = [
 
 const accountItems: DashboardNavItem[] = [
   {
+    id: "notifications",
+    label: "Notifications",
+    href: ROUTES.dashboardNotifications,
+    icon: BellIcon,
+    description: "Payment, payout and security activity",
+    status: "available",
+  },
+  {
     id: "more",
     label: "More",
     href: ROUTES.dashboardMore,
@@ -155,6 +164,7 @@ export const MOBILE_PRIMARY_NAV: DashboardNavItem[] = [
 /** Destinations reached from the More page; these highlight the More tab. */
 export const MOBILE_MORE_TAB_IDS: string[] = [
   "more",
+  "notifications",
   "transactions",
   "customers",
   "payouts",

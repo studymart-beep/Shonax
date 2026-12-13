@@ -10,7 +10,12 @@ function readBearer(header: string | undefined): string | null {
 }
 
 export function createAuthMiddleware(auth: AuthService | null) {
-  const authenticate: RequestHandler = async (req, _res, next) => {
+  /**
+   * Validates the bearer token and attaches the identity. This intentionally
+   * does not enforce the second factor so a signed-in user with a pending MFA
+   * challenge can reach the narrowly scoped MFA endpoints.
+   */
+  const authenticatePreMfa: RequestHandler = async (req, _res, next) => {
     if (!auth) {
       return next(
         ApiError.unavailable(
@@ -46,10 +51,34 @@ export function createAuthMiddleware(auth: AuthService | null) {
       email: identity.email,
       role,
       emailVerified: identity.emailVerified,
+      mfaRequired: identity.mfaRequired,
+      mfaVerified: identity.aal === "aal2",
+      aal: identity.aal,
       token,
     };
 
     return next();
+  };
+
+  /**
+   * Full API authentication. Accounts with a verified authenticator factor must
+   * present an aal2 session; an aal1 session is rejected with `mfa_required`.
+   */
+  const authenticate: RequestHandler = (req, res, next) => {
+    authenticatePreMfa(req, res, (error) => {
+      if (error) return next(error);
+      if (!req.auth) return next(ApiError.unauthorized());
+
+      if (req.auth.mfaRequired && !req.auth.mfaVerified) {
+        return next(
+          ApiError.mfaRequired(
+            "Verify your authenticator app code before using this API.",
+          ),
+        );
+      }
+
+      return next();
+    });
   };
 
   const requireAdmin: RequestHandler = (req, res, next) => {
@@ -68,5 +97,5 @@ export function createAuthMiddleware(auth: AuthService | null) {
     });
   };
 
-  return { authenticate, requireAdmin };
+  return { authenticate, authenticatePreMfa, requireAdmin };
 }

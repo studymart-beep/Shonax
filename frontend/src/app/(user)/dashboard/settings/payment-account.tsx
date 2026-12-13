@@ -7,7 +7,10 @@ import { buttonClasses } from "@/components/ui/button";
 import { Badge, Notice } from "@/components/ui/feedback";
 import { TextField } from "@/components/ui/form-field";
 import { CheckIcon, WalletIcon } from "@/components/ui/icons";
-import { formatDashboardDate } from "@/lib/dashboard/format";
+import {
+  formatDashboardDate,
+  type DisplayFormatOptions,
+} from "@/lib/dashboard/format";
 import {
   initialSettingsActionState,
   maskAccountNumber,
@@ -22,9 +25,11 @@ function FieldError({ message }: { message?: string }) {
 export function PaymentAccountPage({
   payout,
   loadError,
+  format,
 }: {
   payout: PayoutAccountResponse | null;
   loadError: string | null;
+  format?: DisplayFormatOptions;
 }) {
   const [state, formAction, pending] = useActionState(
     savePayoutAccountAction,
@@ -64,7 +69,7 @@ export function PaymentAccountPage({
         <div className="rounded-2xl border border-line bg-white p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
                 <WalletIcon className="h-5 w-5" />
               </span>
               <div>
@@ -111,7 +116,7 @@ export function PaymentAccountPage({
               <dd className="mt-1 flex items-center gap-2 font-medium text-ink">
                 {account.subaccountCode ? (
                   <>
-                    <CheckIcon className="h-4 w-4 text-brand" />
+                    <CheckIcon className="h-4 w-4 text-brand-text" />
                     <span className="font-mono text-xs">
                       {account.subaccountCode}
                     </span>
@@ -128,7 +133,7 @@ export function PaymentAccountPage({
             is used once for provider onboarding and is never returned by the
             API.
             {account.updatedAt
-              ? ` Last updated ${formatDashboardDate(account.updatedAt)}.`
+              ? ` Last updated ${formatDashboardDate(account.updatedAt, format)}.`
               : ""}
           </p>
         </div>
@@ -136,7 +141,7 @@ export function PaymentAccountPage({
 
       <div className="rounded-2xl border border-line bg-ivory/40 p-4 sm:p-5">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-brand">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-brand-text">
             <WalletIcon className="h-5 w-5" />
           </span>
           <div>

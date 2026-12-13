@@ -28,7 +28,7 @@ export function LinkActionsMenu({
         aria-expanded={open}
         aria-label={`Actions for ${title}`}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-9 w-9 items-center justify-center rounded-full text-ink/60 transition-colors hover:bg-ivory hover:text-brand"
+        className="flex h-9 w-9 items-center justify-center rounded-full text-ink/60 transition-colors hover:bg-ivory hover:text-brand-text"
       >
         <DotsIcon className="h-5 w-5" />
       </button>
@@ -49,14 +49,14 @@ export function LinkActionsMenu({
             <Link
               href={detailHref}
               role="menuitem"
-              className="block px-4 py-2.5 text-sm font-medium text-ink/75 hover:bg-ivory hover:text-brand"
+              className="block px-4 py-2.5 text-sm font-medium text-ink/75 hover:bg-ivory hover:text-brand-text"
             >
               View details
             </Link>
             <Link
               href={editHref}
               role="menuitem"
-              className="block px-4 py-2.5 text-sm font-medium text-ink/75 hover:bg-ivory hover:text-brand"
+              className="block px-4 py-2.5 text-sm font-medium text-ink/75 hover:bg-ivory hover:text-brand-text"
             >
               Edit link
             </Link>

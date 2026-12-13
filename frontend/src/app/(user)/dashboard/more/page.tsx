@@ -72,7 +72,7 @@ export default async function MorePage() {
           <Link
             href={ROUTES.dashboard}
             aria-label="Back to dashboard"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:text-brand"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:text-brand-text"
           >
             <ArrowLeftIcon className="h-4 w-4" />
           </Link>
@@ -93,18 +93,18 @@ export default async function MorePage() {
                   href={item.href}
                   className="group flex items-center gap-4 rounded-2xl border border-line bg-white px-4 py-4 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] transition-colors hover:border-brand/25 sm:px-5"
                 >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand-text">
                     <Icon className="h-5 w-5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base font-semibold text-ink group-hover:text-brand">
+                    <span className="block truncate text-base font-semibold text-ink group-hover:text-brand-text">
                       {item.label}
                     </span>
                     <span className="mt-0.5 block truncate text-sm text-ink/55">
                       {item.description}
                     </span>
                   </span>
-                  <ChevronRightIcon className="h-5 w-5 shrink-0 text-ink/40 transition-colors group-hover:text-brand" />
+                  <ChevronRightIcon className="h-5 w-5 shrink-0 text-ink/40 transition-colors group-hover:text-brand-text" />
                 </Link>
               </li>
             );
@@ -112,9 +112,9 @@ export default async function MorePage() {
         </ul>
       </nav>
 
-      <section className="relative overflow-hidden rounded-2xl bg-[#DFF3E4] p-5 sm:p-6">
+      <section className="relative overflow-hidden rounded-2xl bg-[#DFF3E4] fixed-light p-5 sm:p-6">
         <div className="flex items-start gap-4">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/70 text-accent-strong">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-surface/70 text-accent-strong">
             <TrendingUpIcon className="h-6 w-6" />
           </span>
           <div className="min-w-0">

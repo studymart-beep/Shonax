@@ -3,6 +3,7 @@ import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { Badge } from "@/components/ui/feedback";
 import {
   getAccountSettings,
+  getMfaStatus,
   getPayoutAccount,
   getPublicCurrencyCatalog,
 } from "@/lib/api/resources";
@@ -21,11 +22,12 @@ export const instant = false;
 export default async function SettingsPage() {
   const user = await requireVerifiedUser();
 
-  const [profile, settings, payout, catalog] = await Promise.all([
+  const [profile, settings, payout, catalog, mfa] = await Promise.all([
     getCurrentProfile(),
     getAccountSettings(),
     getPayoutAccount(),
     getPublicCurrencyCatalog(),
+    getMfaStatus(),
   ]);
 
   const email = user.email ?? profile?.email ?? "";
@@ -63,6 +65,14 @@ export default async function SettingsPage() {
           catalog.ok
             ? null
             : "The supported currency catalog could not be loaded. Your saved currency is shown, but new currencies cannot be selected right now."
+        }
+        mfa={mfa.ok ? mfa.data : null}
+        mfaError={
+          mfa.ok
+            ? null
+            : mfa.reason === "not_configured"
+              ? "Two-factor authentication is not configured for this deployment."
+              : mfa.message
         }
       />
     </div>

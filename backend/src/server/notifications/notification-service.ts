@@ -1,0 +1,438 @@
+import type {
+  AccountSettings,
+  NotificationCategory,
+  NotificationDeliveryRecord,
+  PaymentStatus,
+} from "../../contracts/index.js";
+import type { DataStore, StoredPayment } from "../data/types.js";
+import type { Logger } from "../logger.js";
+import {
+  EmailDeliveryError,
+  type EmailProvider,
+  type EmailMessage,
+} from "./email-provider.js";
+
+export type NotifyInput = {
+  ownerId: string;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  metadata?: Record<string, unknown>;
+  /** Stable key that guarantees one notification per business event. */
+  dedupeKey: string;
+  recipientEmail?: string | null;
+};
+
+export type NotificationOutcome =
+  | "skipped_disabled"
+  | "skipped_category"
+  | "skipped_channel"
+  | "duplicate"
+  | "created";
+
+function categoryEnabled(
+  preferences: AccountSettings["notificationPreferences"],
+  category: NotificationCategory,
+): boolean {
+  switch (category) {
+    case "payment_successful":
+      return preferences.successfulPayments;
+    case "payment_failed":
+      return preferences.failedPayments;
+    case "payment_pending":
+      return preferences.pendingPayments;
+    case "payment_link_activity":
+      return preferences.paymentLinkActivity;
+    case "security_alert":
+      return preferences.securityAlerts;
+    case "account_update":
+      return preferences.accountUpdates;
+    case "payout_account":
+      return preferences.payoutAccount;
+    default:
+      return false;
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function minorUnitExponent(currency: string): number {
+  try {
+    return (
+      new Intl.NumberFormat("en", {
+        style: "currency",
+        currency,
+      }).resolvedOptions().maximumFractionDigits ?? 2
+    );
+  } catch {
+    return 2;
+  }
+}
+
+function formatAmount(amountMinor: number, currency: string): string {
+  const code = currency.toUpperCase();
+  try {
+    return new Intl.NumberFormat("en", {
+      style: "currency",
+      currency: code,
+    }).format(amountMinor / 10 ** minorUnitExponent(code));
+  } catch {
+    return `${code} ${(amountMinor / 100).toFixed(2)}`;
+  }
+}
+
+function paymentCategory(status: PaymentStatus): NotificationCategory {
+  if (status === "successful") return "payment_successful";
+  if (["failed", "cancelled", "disputed"].includes(status)) return "payment_failed";
+  return "payment_pending";
+}
+
+/**
+ * Reliable, honest notification delivery.
+ *
+ * - In-app notifications are persisted for the authenticated owner only.
+ * - Email is queued with a delivery record, attempted through the configured
+ *   provider and retried with exponential backoff.
+ * - When no provider is configured the delivery is recorded as
+ *   `not_configured`; it is never reported as delivered.
+ */
+export class NotificationService {
+  constructor(
+    private readonly store: DataStore,
+    private readonly email: EmailProvider,
+    private readonly logger: Logger,
+    private readonly options: {
+      siteUrl: string;
+      retryMaxAttempts: number;
+      retryBaseDelayMs: number;
+      now?: () => number;
+    },
+  ) {}
+
+  private now(): number {
+    return this.options.now ? this.options.now() : Date.now();
+  }
+
+  async notify(input: NotifyInput): Promise<NotificationOutcome> {
+    let settings: AccountSettings;
+    try {
+      settings = await this.store.getAccountSettings(input.ownerId);
+    } catch (error) {
+      this.logger.warn(
+        { err: error, ownerId: input.ownerId },
+        "Notification preferences could not be loaded; notification skipped",
+      );
+      return "skipped_disabled";
+    }
+
+    if (!settings.notificationsEnabled) return "skipped_disabled";
+    if (!categoryEnabled(settings.notificationPreferences, input.category)) {
+      return "skipped_category";
+    }
+
+    const inApp = settings.notificationPreferences.inApp;
+    const email = settings.notificationPreferences.email;
+    if (!inApp && !email) return "skipped_channel";
+
+    const record = await this.store.createNotification({
+      ownerId: input.ownerId,
+      category: input.category,
+      title: input.title,
+      body: input.body,
+      metadata: input.metadata ?? {},
+      dedupeKey: input.dedupeKey,
+      inApp,
+    });
+
+    if (!record.created) return "duplicate";
+
+    if (email) {
+      const recipient =
+        input.recipientEmail ?? (await this.lookupEmail(input.ownerId));
+      await this.enqueueEmail(record.id, input, recipient);
+    }
+
+    return "created";
+  }
+
+  private async lookupEmail(ownerId: string): Promise<string | null> {
+    try {
+      const profile = await this.store.getProfile(ownerId);
+      return profile?.email?.trim() || null;
+    } catch (error) {
+      this.logger.warn(
+        { err: error, ownerId },
+        "Notification recipient lookup failed",
+      );
+      return null;
+    }
+  }
+
+  private async enqueueEmail(
+    notificationId: string,
+    input: NotifyInput,
+    recipient: string | null,
+  ): Promise<void> {
+    const nowIso = new Date(this.now()).toISOString();
+
+    if (!recipient) {
+      await this.store.createNotificationDelivery({
+        notificationId,
+        ownerId: input.ownerId,
+        channel: "email",
+        recipient: "",
+        subject: input.title,
+        body: input.body,
+        status: "skipped",
+        lastError: "no_recipient_email",
+        nextAttemptAt: nowIso,
+      });
+      return;
+    }
+
+    if (!this.email.configured) {
+      await this.store.createNotificationDelivery({
+        notificationId,
+        ownerId: input.ownerId,
+        channel: "email",
+        recipient,
+        subject: input.title,
+        body: input.body,
+        status: "not_configured",
+        lastError: "email_provider_not_configured",
+        nextAttemptAt: nowIso,
+      });
+      this.logger.warn(
+        { notificationId, provider: this.email.name },
+        "Email notification not sent because no provider is configured",
+      );
+      return;
+    }
+
+    const deliveryId = await this.store.createNotificationDelivery({
+      notificationId,
+      ownerId: input.ownerId,
+      channel: "email",
+      recipient,
+      subject: input.title,
+      body: input.body,
+      status: "queued",
+      lastError: null,
+      nextAttemptAt: nowIso,
+    });
+
+    await this.deliver({
+      id: deliveryId,
+      notificationId,
+      ownerId: input.ownerId,
+      channel: "email",
+      recipient,
+      subject: input.title,
+      body: input.body,
+      status: "queued",
+      attempts: 0,
+      maxAttempts: this.options.retryMaxAttempts,
+      lastError: null,
+      nextAttemptAt: nowIso,
+      providerMessageId: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+  }
+
+  private async deliver(delivery: NotificationDeliveryRecord): Promise<void> {
+    const attempt = delivery.attempts + 1;
+    const message: EmailMessage = {
+      to: delivery.recipient,
+      subject: delivery.subject,
+      text: `${delivery.body}\n\nOpen SHONAX: ${this.options.siteUrl}/dashboard/notifications`,
+      html: `<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#202824;line-height:1.6">
+<p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#103d32">SHONAX</p>
+<h1 style="margin:0 0 12px;font-size:20px">${escapeHtml(delivery.subject)}</h1>
+<p style="margin:0 0 20px">${escapeHtml(delivery.body)}</p>
+<p style="margin:0"><a href="${escapeHtml(this.options.siteUrl)}/dashboard/notifications" style="color:#103d32">Open your SHONAX notification center</a></p>
+</body></html>`,
+    };
+
+    try {
+      const result = await this.email.send(message);
+      const nowIso = new Date(this.now()).toISOString();
+      await this.store.updateNotificationDelivery({
+        id: delivery.id,
+        status: "delivered",
+        attempts: attempt,
+        lastError: null,
+        nextAttemptAt: nowIso,
+        providerMessageId: result.providerMessageId,
+      });
+      this.logger.info(
+        { notificationId: delivery.notificationId, provider: this.email.name },
+        "Notification email delivered",
+      );
+    } catch (error) {
+      const code =
+        error instanceof EmailDeliveryError ? error.code : "email_delivery_failed";
+      const exhausted = attempt >= delivery.maxAttempts;
+      const delay =
+        this.options.retryBaseDelayMs * 2 ** Math.max(0, attempt - 1);
+      await this.store.updateNotificationDelivery({
+        id: delivery.id,
+        status: exhausted ? "failed" : "queued",
+        attempts: attempt,
+        lastError: code,
+        nextAttemptAt: new Date(this.now() + delay).toISOString(),
+        providerMessageId: null,
+      });
+      this.logger.warn(
+        {
+          notificationId: delivery.notificationId,
+          attempts: attempt,
+          exhausted,
+          code,
+        },
+        "Notification email delivery failed",
+      );
+    }
+  }
+
+  /** Retry worker entry point. Safe to call on an interval or from tests. */
+  async processDueDeliveries(limit = 25): Promise<number> {
+    if (!this.email.configured) return 0;
+
+    const due = await this.store.listDueNotificationDeliveries(
+      new Date(this.now()).toISOString(),
+      limit,
+    );
+
+    for (const delivery of due) {
+      await this.deliver(delivery);
+    }
+
+    return due.length;
+  }
+
+  async paymentStatusChanged(
+    payment: StoredPayment,
+    status: PaymentStatus,
+  ): Promise<void> {
+    const category = paymentCategory(status);
+    const amount = formatAmount(payment.amountMinor, payment.currency);
+    const reference = payment.reference;
+
+    const title =
+      category === "payment_successful"
+        ? `Payment received — ${amount}`
+        : category === "payment_failed"
+          ? `Payment ${status} — ${amount}`
+          : `Payment pending — ${amount}`;
+
+    const body =
+      category === "payment_successful"
+        ? `A customer payment of ${amount} (${payment.currency}) was confirmed by the provider. Reference ${reference}.`
+        : category === "payment_failed"
+          ? `A payment attempt for ${amount} (${payment.currency}) ended as ${status}. Reference ${reference}.`
+          : `A payment of ${amount} (${payment.currency}) is awaiting provider confirmation. Reference ${reference}.`;
+
+    let linkTitle: string | null = null;
+    if (payment.paymentLinkId) {
+      try {
+        const link = await this.store.getPaymentLink(
+          payment.ownerId,
+          payment.paymentLinkId,
+        );
+        linkTitle = link?.title ?? null;
+      } catch {
+        linkTitle = null;
+      }
+    }
+
+    await this.notify({
+      ownerId: payment.ownerId,
+      category,
+      title,
+      body: linkTitle ? `${body} Link: ${linkTitle}.` : body,
+      dedupeKey: `payment:${payment.id}:${category}`,
+      metadata: {
+        paymentId: payment.id,
+        reference: payment.reference,
+        status,
+        amountMinor: payment.amountMinor,
+        currency: payment.currency,
+        paymentLinkId: payment.paymentLinkId,
+        customerName: payment.customerName,
+      },
+    });
+  }
+
+  async paymentLinkActivity(
+    ownerId: string,
+    link: { id: string; code: string; title: string; status: string },
+    action: "created" | "updated" | "disabled",
+  ): Promise<void> {
+    const verbs: Record<typeof action, string> = {
+      created: "created",
+      updated: "updated",
+      disabled: "disabled",
+    };
+
+    await this.notify({
+      ownerId,
+      category: "payment_link_activity",
+      title: `Payment link ${verbs[action]} — ${link.title}`,
+      body: `Your payment link “${link.title}” (${link.code}) was ${verbs[action]} from the SHONAX backend.`,
+      dedupeKey: `payment-link:${link.id}:${action}:${Date.now()}`,
+      metadata: {
+        paymentLinkId: link.id,
+        code: link.code,
+        status: link.status,
+        action,
+      },
+    });
+  }
+
+  async securityEvent(
+    ownerId: string,
+    input: {
+      action: string;
+      summary: string;
+      dedupeKey: string;
+      metadata?: Record<string, unknown>;
+    },
+  ): Promise<void> {
+    await this.notify({
+      ownerId,
+      category: "security_alert",
+      title: "Security update on your SHONAX account",
+      body: input.summary,
+      dedupeKey: `security:${input.action}:${input.dedupeKey}`,
+      metadata: { action: input.action, ...(input.metadata ?? {}) },
+    });
+  }
+
+  async accountEvent(
+    ownerId: string,
+    input: {
+      category: Extract<NotificationCategory, "account_update" | "payout_account">;
+      title: string;
+      body: string;
+      dedupeKey: string;
+      metadata?: Record<string, unknown>;
+    },
+  ): Promise<void> {
+    await this.notify({
+      ownerId,
+      category: input.category,
+      title: input.title,
+      body: input.body,
+      dedupeKey: input.dedupeKey,
+      metadata: input.metadata ?? {},
+    });
+  }
+}

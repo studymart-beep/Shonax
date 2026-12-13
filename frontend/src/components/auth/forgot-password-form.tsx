@@ -52,7 +52,7 @@ export function ForgotPasswordForm() {
   if (sent) {
     return (
       <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_24px_70px_-48px_rgba(16,61,50,0.45)] sm:p-8">
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-brand">
+        <h2 className="text-xl font-semibold tracking-[-0.02em] text-brand-text">
           Check your email
         </h2>
         <p className="mt-3 text-sm leading-7 text-ink/70">
@@ -72,7 +72,7 @@ export function ForgotPasswordForm() {
           >
             Send another link
           </button>
-          <Link href={ROUTES.login} className="text-center text-sm font-semibold text-brand hover:text-brand-strong">
+          <Link href={ROUTES.login} className="text-center text-sm font-semibold text-brand-text hover:text-brand-text-strong">
             Back to sign in
           </Link>
         </div>
@@ -82,7 +82,7 @@ export function ForgotPasswordForm() {
 
   return (
     <div className="rounded-3xl border border-line bg-white p-6 shadow-[0_24px_70px_-48px_rgba(16,61,50,0.45)] sm:p-8">
-      <h2 className="text-xl font-semibold tracking-[-0.02em] text-brand">
+      <h2 className="text-xl font-semibold tracking-[-0.02em] text-brand-text">
         Forgot your password?
       </h2>
       <p className="mt-2 text-sm leading-6 text-ink/65">
@@ -120,7 +120,7 @@ export function ForgotPasswordForm() {
 
       <p className="mt-6 text-center text-sm text-ink/65">
         Remembered it?{" "}
-        <Link href={ROUTES.login} className="font-semibold text-brand hover:text-brand-strong">
+        <Link href={ROUTES.login} className="font-semibold text-brand-text hover:text-brand-text-strong">
           Back to sign in
         </Link>
       </p>

@@ -54,7 +54,7 @@ export function ShareButton({
           <ShareIcon className="h-4 w-4" />
         </button>
         {message ? (
-          <span role="status" className="text-[11px] font-medium text-brand">
+          <span role="status" className="text-[11px] font-medium text-brand-text">
             {message}
           </span>
         ) : null}
