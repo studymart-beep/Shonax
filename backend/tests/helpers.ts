@@ -37,6 +37,8 @@ const LINK_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 export function createTestContext(options?: {
   providerConfigured?: boolean;
+  providerName?: string;
+  payoutSubaccountCode?: string | null;
   verifiedPayment?: VerifiedProviderPayment;
   webhookEvent?: VerifiedWebhookEvent;
   requireSignature?: string;
@@ -260,7 +262,21 @@ export function createTestContext(options?: {
       ];
       return accountSettings;
     },
-    getPayoutAccount: async () => ({ hasAccount: false, payout: null }),
+    getPayoutAccount: async () =>
+      options?.payoutSubaccountCode
+        ? {
+            hasAccount: true,
+            payout: {
+              id: "payout-test-id",
+              bankName: "Test Bank",
+              accountNumber: "****0000",
+              verifiedAccountName: "Test Merchant",
+              subaccountCode: options.payoutSubaccountCode,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            },
+          }
+        : { hasAccount: false, payout: null },
     getProfile: async (userId) => ({
       id: userId,
       fullName: "Test Customer",
@@ -771,9 +787,10 @@ export function createTestContext(options?: {
   };
 
   const provider: PaymentProvider = {
-    name: "stripe",
+    name: options?.providerName ?? "stripe",
     configured: options?.providerConfigured ?? true,
-    async initializePayment() {
+    async initializePayment(input) {
+      calls.initializePayment = [...(calls.initializePayment ?? []), [input]];
       return {
         providerPaymentId: "cs_test_session",
         checkoutUrl: "https://checkout.example.com/cs_test_session",

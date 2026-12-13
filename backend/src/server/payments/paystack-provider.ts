@@ -247,10 +247,13 @@ export class PaystackPaymentProvider implements PaymentProvider {
           reference: input.reference,
           description: input.description.slice(0, 500),
         },
+        // Split: the merchant subaccount receives its share and the main
+        // account bears Paystack fees. percentage_charge is configured on
+        // the subaccount at creation time and is NOT sent here.
         ...(input.subaccountCode && {
           subaccount: input.subaccountCode,
+          bearer: "account",
         }),
-        bearer: "account",
       }),
     });
 
@@ -368,6 +371,28 @@ export class PaystackPaymentProvider implements PaymentProvider {
     };
   }
 
+  /**
+   * Paystack identifies settlement banks by numeric code, while SHONAX stores
+   * the human-readable bank name from the payout form. Resolve name -> code
+   * via the bank list; a value that is already a 3-digit code passes through.
+   */
+  private async resolveBankCode(bankName: string): Promise<string | null> {
+    const cleaned = bankName.trim();
+    if (/^\d{3}$/.test(cleaned)) return cleaned;
+
+    const body = await this.request("/bank?currency=NGN");
+    const banks = Array.isArray(body.data) ? (body.data as PaystackObject[]) : [];
+    const normalize = (value: string) =>
+      value.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const target = normalize(cleaned);
+    const match = banks.find(
+      (bank) =>
+        typeof bank.name === "string" && normalize(bank.name) === target,
+    );
+
+    return match && typeof match.code === "string" ? match.code : null;
+  }
+
   async createPaystackSubaccount(
     ownerId: string,
     bankName: string,
@@ -375,31 +400,43 @@ export class PaystackPaymentProvider implements PaymentProvider {
     accountNumber: string,
   ): Promise<{ success: boolean; subaccountCode?: string; error?: string }> {
     try {
-      const body = await this.request("/subaccount/create", {
+      const bankCode = await this.resolveBankCode(bankName);
+      if (!bankCode) {
+        return {
+          success: false,
+          error: `Bank "${bankName}" is not a supported Paystack settlement bank.`,
+        };
+      }
+
+      const body = await this.request("/subaccount", {
         method: "POST",
         body: JSON.stringify({
-          type: "nuban",
-          name: accountName,
-          currency: "NGN",
-          bank_name: bankName,
+          business_name: accountName,
+          settlement_bank: bankCode,
           account_number: accountNumber,
+          currency: "NGN",
+          // The 1% platform share is configured here, on the subaccount.
+          // Transaction initialization must never carry percentage_charge.
           percentage_charge: 1,
         }),
       });
 
       if (body.status === true && body.data) {
-        const data = body.data as {
-          id: string;
-          currency: string;
-          overage: string;
-          at: string;
-          domain: string;
-          overage_description: string;
-        };
-        return {
-          success: true,
-          subaccountCode: data.id,
-        };
+        const data = body.data as PaystackObject;
+        // Paystack returns the ACCT_... code in `subaccount_code`; `id` is
+        // the internal numeric id and is not a valid split identifier.
+        const subaccountCode =
+          typeof data.subaccount_code === "string"
+            ? data.subaccount_code
+            : typeof data.id === "number" || typeof data.id === "string"
+              ? String(data.id)
+              : "";
+
+        if (!subaccountCode) {
+          return { success: false, error: "Paystack did not return a subaccount code." };
+        }
+
+        return { success: true, subaccountCode };
       }
 
       return {
@@ -421,13 +458,19 @@ export class PaystackPaymentProvider implements PaymentProvider {
     accountNumber: string,
   ): Promise<{ success: boolean; verifiedAccountName?: string; error?: string }> {
     try {
-      const body = await this.request("/bank-account/resolve", {
-        method: "POST",
-        body: JSON.stringify({
-          bank_name: bankName,
-          account_number: accountNumber,
-        }),
+      const bankCode = await this.resolveBankCode(bankName);
+      if (!bankCode) {
+        return {
+          success: false,
+          error: `Bank "${bankName}" is not a supported Paystack settlement bank.`,
+        };
+      }
+
+      const query = new URLSearchParams({
+        account_number: accountNumber,
+        bank_code: bankCode,
       });
+      const body = await this.request(`/bank/resolve?${query.toString()}`);
 
       if (body.status === true && body.data) {
         const data = body.data as { account_name?: string; [key: string]: unknown };

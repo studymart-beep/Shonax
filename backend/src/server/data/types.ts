@@ -424,6 +424,11 @@ export interface DataStore {
     providerPaymentId: string;
     checkoutUrl: string;
   }): Promise<void>;
+  /** Merchant payout account (incl. Paystack subaccount code), or null. */
+  getPayoutAccount(
+    userId: string,
+  ): Promise<{ hasAccount: boolean | null; payout: PayoutAccount | null } | null>;
+
   createCommission(input: {
     paymentId: string;
     ownerId: string;

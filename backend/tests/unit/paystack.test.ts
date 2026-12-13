@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import pino from "pino";
+import { loadConfig } from "../../src/server/config.js";
 import {
+  PaystackPaymentProvider,
   mapPaystackStatus,
   verifyLegacyPaystackSignature,
   verifyPaystackSignatureHeader,
@@ -166,57 +169,140 @@ test("Paystack statuses map to SHONAX payment statuses", () => {
   assert.equal(mapPaystackStatus("unknown-status"), "pending");
 });
 
-test("subaccount creation uses /subaccount endpoint", () => {
-  const endpoint = "/subaccount";
-  assert.equal(endpoint, "/subaccount");
-});
+function testProvider() {
+  const config = loadConfig({
+    NODE_ENV: "test",
+    CORS_ORIGINS: "http://localhost:3000",
+    PAYMENT_PROVIDER: "paystack",
+    PAYSTACK_MODE: "test",
+    PAYSTACK_SECRET_KEY: "sk_test_example_secret",
+    PAYSTACK_WEBHOOK_SECRET: "whsec_test_signing_secret",
+    PAYSTACK_CALLBACK_URL: "https://example.com/pay/result",
+    PAYSTACK_ENABLED_CURRENCIES: "NGN",
+  });
+  return new PaystackPaymentProvider(config, pino({ level: "silent" }));
+}
 
-test("subaccount creation payload contains percentage_charge: 1", () => {
-  // Verify the subaccount creation payload includes percentage_charge: 1
-  const payload = {
-    type: "nuban",
-    name: "Test Account",
-    currency: "NGN",
-    bank_name: "Test Bank",
-    account_number: "0000000000",
-    percentage_charge: 1,
-  };
-  assert.equal(payload.percentage_charge, 1);
-});
+type CapturedRequest = { url: string; method: string; body: Record<string, unknown> | null };
 
-test("transaction initialization does not contain percentage_charge", () => {
-  // Verify transaction initialization payload does NOT include percentage_charge
-  const payload = {
-    email: "test@example.com",
-    amount: 1000,
-    currency: "NGN",
-    reference: "test_ref",
-    callback_url: "https://example.com/callback",
-    metadata: {
-      reference: "test_ref",
-      description: "Test description",
+function mockPaystackFetch(
+  t: { after: (fn: () => void) => void },
+  handler: (request: CapturedRequest) => Record<string, unknown>,
+) {
+  const captured: CapturedRequest[] = [];
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+    const request = { url, method, body };
+    captured.push(request);
+    const payload = handler(request);
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+  return captured;
+}
+
+test("transaction initialization sends subaccount and bearer account, never percentage_charge", async (t) => {
+  const captured = mockPaystackFetch(t, () => ({
+    status: true,
+    data: {
+      authorization_url: "https://checkout.paystack.com/test-session",
+      reference: "shx_test_reference",
     },
-    subaccount: "acct_test",
-    bearer: "account",
-  };
-  // Verify percentage_charge is NOT in the payload
-  assert(
-    !("percentage_charge" in payload || payload.percentage_charge !== undefined),
-    "percentage_charge should not be in transaction initialization payload"
+  }));
+
+  const provider = testProvider();
+  const initialized = await provider.initializePayment({
+    reference: "shx_test_reference",
+    amountMinor: 5000,
+    currency: "NGN",
+    description: "Test payment",
+    customerEmail: "buyer@example.com",
+    successUrl: "https://example.com/pay/result",
+    cancelUrl: "https://example.com/pay/result",
+    subaccountCode: "ACCT_test_split_1",
+  });
+
+  assert.equal(initialized.checkoutUrl, "https://checkout.paystack.com/test-session");
+  assert.equal(captured.length, 1);
+  assert.match(captured[0]!.url, /\/transaction\/initialize$/);
+  const body = captured[0]!.body!;
+  assert.equal(body.subaccount, "ACCT_test_split_1");
+  assert.equal(body.bearer, "account");
+  assert.equal(body.amount, 5000);
+  assert.equal(body.currency, "NGN");
+  assert.equal(body.reference, "shx_test_reference");
+  assert.ok(!("percentage_charge" in body));
+  assert.match(String(body.callback_url), /reference=shx_test_reference/);
+});
+
+test("subaccount creation posts percentage_charge to /subaccount and returns the ACCT code", async (t) => {
+  const captured = mockPaystackFetch(t, (request) => {
+    if (request.url.includes("/bank?")) {
+      return {
+        status: true,
+        data: [{ name: "Test Bank", code: "999" }],
+      };
+    }
+    return {
+      status: true,
+      data: { id: 424242, subaccount_code: "ACCT_test_split_1" },
+    };
+  });
+
+  const provider = testProvider();
+  const result = await provider.createPaystackSubaccount(
+    "owner-1",
+    "Test Bank",
+    "Test Merchant",
+    "0123456789",
   );
+
+  assert.equal(result.success, true);
+  assert.equal(result.subaccountCode, "ACCT_test_split_1");
+
+  const create = captured.find((entry) => entry.url.includes("/subaccount"));
+  assert.ok(create);
+  assert.match(create!.url, /\/subaccount$/);
+  assert.equal(create!.method, "POST");
+  assert.equal(create!.body!.percentage_charge, 1);
+  assert.equal(create!.body!.settlement_bank, "999");
+  assert.equal(create!.body!.business_name, "Test Merchant");
+  assert.equal(create!.body!.account_number, "0123456789");
 });
 
-test("transaction initialization contains merchant subaccount code", () => {
-  const subaccountCode = "acct_test";
-  const payload = {
-    subaccount: subaccountCode,
-  };
-  assert.equal(payload.subaccount, subaccountCode);
-});
+test("bank resolution uses GET /bank/resolve with the resolved bank code", async (t) => {
+  const captured = mockPaystackFetch(t, (request) => {
+    if (request.url.includes("/bank?")) {
+      return {
+        status: true,
+        data: [{ name: "Test Bank", code: "999" }],
+      };
+    }
+    return {
+      status: true,
+      data: { account_number: "0123456789", account_name: "Test Merchant" },
+    };
+  });
 
-test("transaction initialization contains bearer: account", () => {
-  const payload = {
-    bearer: "account",
-  };
-  assert.equal(payload.bearer, "account");
+  const provider = testProvider();
+  const result = await provider.resolveBankAccount(
+    "owner-1",
+    "Test Bank",
+    "0123456789",
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(result.verifiedAccountName, "Test Merchant");
+  const resolve = captured.find((entry) => entry.url.includes("/bank/resolve"));
+  assert.ok(resolve);
+  assert.match(resolve!.url, /account_number=0123456789/);
+  assert.match(resolve!.url, /bank_code=999/);
 });

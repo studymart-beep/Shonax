@@ -8,10 +8,13 @@ export type InitializePaymentInput = {
   customerEmail: string | null;
   successUrl: string;
   cancelUrl: string;
-  /** Optional subaccount code for payment split. When provided, percentage_charge is also required. */
+  /**
+   * Merchant subaccount code for split payments. The platform commission
+   * percentage is configured on the subaccount itself (Paystack
+   * `percentage_charge` at subaccount creation/update) and must never be
+   * sent in transaction initialization.
+   */
   subaccountCode?: string;
-  /** Optional percentage charge for the subaccount (0-100). The subaccount receives this % of the total. */
-  percentageCharge?: number;
 };
 
 export type InitializedPayment = {

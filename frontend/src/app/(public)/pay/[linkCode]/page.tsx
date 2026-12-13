@@ -36,6 +36,9 @@ function unavailableMessage(
   if (link.status !== "active") {
     return "This payment link is not active, so it cannot accept payments right now. No amount has been charged.";
   }
+  if (link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now()) {
+    return "This payment link has expired and is no longer accepting payments. No amount has been charged.";
+  }
   if (!link.providerConfigured) {
     return "Online payments are not enabled on this deployment yet. No amount has been charged.";
   }

@@ -297,6 +297,90 @@ test("changing amount or currency after success requires explicit confirmation",
   assert.equal(confirmed.body.data.amountMinor, 6000);
 });
 
+test("the merchant subaccount is passed to the provider at initialization", async () => {
+  const context = createTestContext({
+    providerName: "paystack",
+    payoutSubaccountCode: "ACCT_test_split_1",
+  });
+  const quoteId = [...context.quotes.keys()][0]!;
+
+  const checkout = await request(context.app)
+    .post("/api/v1/public/payment-links/lnk_test/checkout")
+    .set("Idempotency-Key", "checkout-split-1")
+    .send(checkoutBody(quoteId));
+
+  assert.equal(checkout.status, 201);
+  const initInput = context.calls.initializePayment?.[0]?.[0] as {
+    subaccountCode?: string;
+    percentageCharge?: number;
+  };
+  assert.equal(initInput.subaccountCode, "ACCT_test_split_1");
+  // The split percentage lives on the subaccount, never in initialization.
+  assert.equal(initInput.percentageCharge, undefined);
+});
+
+test("paystack checkout fails closed when the merchant has no subaccount", async () => {
+  const context = createTestContext({ providerName: "paystack" });
+  const quoteId = [...context.quotes.keys()][0]!;
+
+  const checkout = await request(context.app)
+    .post("/api/v1/public/payment-links/lnk_test/checkout")
+    .set("Idempotency-Key", "checkout-nosplit-1")
+    .send(checkoutBody(quoteId));
+
+  assert.equal(checkout.status, 409);
+  assert.match(checkout.body.error.message, /payout account/);
+  assert.equal(context.calls.createPayment, undefined);
+  assert.equal(context.calls.initializePayment, undefined);
+});
+
+test("public verify records a verified success and accrues commission once", async () => {
+  const context = createTestContext();
+
+  const response = await request(context.app).post(
+    "/api/v1/public/payments/shx_test_reference/verify",
+  );
+
+  assert.equal(response.status, 200);
+  const update = context.calls.markPaymentVerified?.[0]?.[0] as {
+    status: string;
+  };
+  assert.equal(update.status, "successful");
+  assert.equal(context.calls.createCommission?.length, 1);
+  const commission = context.calls.createCommission?.[0]?.[0] as {
+    amountMinor: number;
+    rateBps: number;
+  };
+  // 2.5% of 5000 minor units at the configured test rate.
+  assert.equal(commission.amountMinor, 125);
+  assert.equal(commission.rateBps, 250);
+});
+
+test("public verify rejects an amount mismatch and records no commission", async () => {
+  const context = createTestContext({
+    verifiedPayment: {
+      providerPaymentId: "pi_test_123",
+      status: "successful",
+      providerStatus: "succeeded",
+      amountMinor: 4999,
+      currency: "USD",
+    },
+  });
+
+  const response = await request(context.app).post(
+    "/api/v1/public/payments/shx_test_reference/verify",
+  );
+
+  assert.equal(response.status, 409);
+  const update = context.calls.markPaymentVerified?.[0]?.[0] as {
+    status: string;
+    providerStatus: string;
+  };
+  assert.equal(update.status, "failed");
+  assert.equal(update.providerStatus, "amount_currency_or_reference_mismatch");
+  assert.equal(context.calls.createCommission, undefined);
+});
+
 test("editing non-financial fields never needs historical confirmation", async () => {
   const context = createTestContext({
     linkStats: { successfulPayments: 1 },

@@ -256,6 +256,19 @@ export class PaymentService {
       );
     }
 
+    // Paystack splits go to the merchant's subaccount. Resolve it before any
+    // record is created so a merchant without a connected payout account
+    // fails closed instead of silently routing 100% to the platform account.
+    const payoutAccount = await this.store.getPayoutAccount(ownerId);
+    const subaccountCode =
+      payoutAccount?.payout?.subaccountCode?.trim() || null;
+
+    if (this.provider.name === "paystack" && !subaccountCode) {
+      throw ApiError.conflict(
+        "This merchant has not connected a payout account yet, so this payment cannot be received. No amount has been charged.",
+      );
+    }
+
     if (
       quote.paymentLinkId !== link.id ||
       quote.baseCurrency !== link.currency ||
@@ -462,6 +475,9 @@ export class PaymentService {
         customerEmail: payment.customerEmail,
         successUrl: this.config.payments.successUrl,
         cancelUrl: this.config.payments.cancelUrl ?? this.config.payments.successUrl,
+        // The 1% split lives on the merchant's Paystack subaccount
+        // (percentage_charge at subaccount creation). It is never sent here.
+        ...(subaccountCode ? { subaccountCode } : {}),
       });
 
       await this.store.setPaymentCheckout({
@@ -863,6 +879,26 @@ export class PaymentService {
     }
 
     const verified = await this.provider.verifyPayment(payment.providerPaymentId);
+    const referenceMismatch =
+      Boolean(verified.providerReference) &&
+      verified.providerReference !== payment.reference;
+
+    if (
+      verified.amountMinor !== payment.amountMinor ||
+      verified.currency.toUpperCase() !== payment.currency.toUpperCase() ||
+      referenceMismatch
+    ) {
+      await this.store.markPaymentVerified({
+        paymentId: payment.id,
+        status: "failed",
+        providerPaymentId: verified.providerPaymentId,
+        providerStatus: "amount_currency_or_reference_mismatch",
+        paymentMethod: verified.paymentMethod ?? null,
+      });
+      await this.notifyPayment(payment, "failed");
+      return "failed";
+    }
+
     await this.store.markPaymentVerified({
       paymentId: payment.id,
       status: verified.status,
@@ -870,6 +906,15 @@ export class PaymentService {
       providerStatus: verified.providerStatus,
       paymentMethod: verified.paymentMethod ?? null,
     });
+
+    if (payment.status !== verified.status) {
+      await this.notifyPayment(payment, verified.status);
+    }
+
+    if (verified.status === "successful" && payment.status !== "successful") {
+      await this.accrueCommission(payment);
+    }
+
     return verified.status;
   }
 }
