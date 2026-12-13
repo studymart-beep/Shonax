@@ -507,18 +507,6 @@ export function GuestCheckoutForm({
               Refresh rate
             </button>
           </div>
-        ) : !quote && quoteState.status !== "loading" ? (
-          <div className="mt-3">
-            <button
-              type="button"
-              onClick={refreshQuote}
-              disabled={state.status === "submitting" || !currency}
-              className={buttonClasses("secondary", "sm")}
-            >
-              <RefreshIcon className="h-3.5 w-3.5" />
-              Try again
-            </button>
-          </div>
         ) : null}
       </div>
 

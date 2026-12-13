@@ -398,20 +398,8 @@ export function SignupForm() {
             />
             <span>
               I agree to the{" "}
-              <Link
-                href={ROUTES.terms}
-                className="font-medium text-brand-text underline decoration-brand/40 underline-offset-4"
-              >
-                Terms
-              </Link>{" "}
-              and{" "}
-              <Link
-                href={ROUTES.privacy}
-                className="font-medium text-brand-text underline decoration-brand/40 underline-offset-4"
-              >
-                Privacy Policy
-              </Link>
-              .
+              <span className="font-medium text-brand-text">Terms</span> and{" "}
+              <span className="font-medium text-brand-text">Privacy Policy</span>.
             </span>
           </label>
           {fieldErrors.acceptedTerms ? (

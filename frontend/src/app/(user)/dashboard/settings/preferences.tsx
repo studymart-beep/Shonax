@@ -110,10 +110,6 @@ export function PreferencesPage({
       {loadError ? (
         <Notice tone="warning" title="Preferences unavailable">
           <p>{loadError}</p>
-          <p>
-            Defaults are shown below. You can change them and save — saving
-            retries loading and saving your preferences.
-          </p>
         </Notice>
       ) : null}
 
@@ -123,6 +119,7 @@ export function PreferencesPage({
         </Notice>
       ) : null}
 
+      {settings ? (
         <form action={formAction} className="space-y-5">
           {state.status !== "idle" ? (
             <div aria-live="polite">
@@ -217,7 +214,7 @@ export function PreferencesPage({
                 <select
                   id="preference-language"
                   name="language"
-                  defaultValue={settings?.language ?? "en"}
+                  defaultValue={settings.language}
                   disabled={pending}
                   className={selectClasses}
                   aria-describedby="preference-language-help"
@@ -357,7 +354,7 @@ export function PreferencesPage({
                 <select
                   id="preference-date-format"
                   name="dateFormat"
-                  defaultValue={settings?.dateFormat ?? "system"}
+                  defaultValue={settings.dateFormat}
                   disabled={pending}
                   className={selectClasses}
                 >
@@ -384,7 +381,7 @@ export function PreferencesPage({
                 <select
                   id="preference-currency-display"
                   name="currencyDisplay"
-                  defaultValue={settings?.currencyDisplay ?? "symbol"}
+                  defaultValue={settings.currencyDisplay}
                   disabled={pending}
                   className={selectClasses}
                   aria-describedby="preference-currency-display-help"
@@ -420,17 +417,16 @@ export function PreferencesPage({
               {pending ? "Saving…" : "Save preferences"}
             </button>
             <p className="text-[11px] leading-5 text-ink/55">
-              {settings?.updatedAt
+              {settings.updatedAt
                 ? `Last saved ${formatDashboardDate(
                     settings.updatedAt,
                     displayFormatFromSettings(settings),
                   )}.`
-                : loadError
-                  ? "Saved preferences could not be loaded; defaults are shown."
-                  : "No preferences have been saved yet; defaults are shown."}
+                : "No preferences have been saved yet; defaults are shown."}
             </p>
           </div>
         </form>
+      ) : null}
     </div>
   );
 }

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { ROUTES } from "@/lib/routes";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { PoweredByRoyce, ShonaxLogo } from "@/components/brand/logo";
-import { FooterYear } from "@/components/public/footer-year";
 
 const quickLinks = [
   { label: "Features", href: "#features" },
@@ -87,7 +86,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-12 flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-on-brand/55 sm:flex-row sm:items-center sm:justify-between">
-          <p>&copy; <FooterYear /> SHONAX. All rights reserved.</p>
+          <p>&copy; 2025 SHONAX. All rights reserved.</p>
           <p>Secure. Reliable. Built for Growth.</p>
         </div>
       </div>

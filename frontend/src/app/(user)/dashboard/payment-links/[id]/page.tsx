@@ -41,7 +41,6 @@ import {
 import { getConfiguredSiteUrl, siteUrlFromHeaders } from "@/lib/site-url";
 import {
   ROUTES,
-  paymentLinkDetailRoute,
   paymentLinkEditRoute,
 } from "@/lib/routes";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
@@ -51,8 +50,6 @@ export const metadata: Metadata = {
   description: "Payment link performance and audit trail.",
   robots: { index: false, follow: false },
 };
-
-const PAYMENTS_PAGE_SIZE = 50;
 
 function statusTone(status: string) {
   if (status === "successful") return "neutral" as const;
@@ -85,7 +82,7 @@ export default async function PaymentLinkDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ error?: string; created?: string; paymentsOffset?: string }>;
+  searchParams?: Promise<{ error?: string; created?: string }>;
 }) {
   await requireVerifiedUser();
   const format = await getDisplayFormat();
@@ -93,22 +90,6 @@ export default async function PaymentLinkDetailPage({
   const query = searchParams ? await searchParams : {};
   const pageError = query.error;
   const justCreated = query.created === "1";
-  const paymentsOffset = Math.max(
-    0,
-    Number.parseInt(query.paymentsOffset ?? "0", 10) || 0,
-  );
-
-  function paymentsHref(nextOffset: number): string {
-    const sp = new URLSearchParams();
-    for (const [key, value] of Object.entries(query)) {
-      if (key === "paymentsOffset") continue;
-      if (value !== undefined) sp.set(key, value);
-    }
-    if (nextOffset > 0) sp.set("paymentsOffset", String(nextOffset));
-    const suffix = sp.toString();
-    const base = paymentLinkDetailRoute(id);
-    return suffix ? `${base}?${suffix}` : base;
-  }
 
   const linkResult = await getPaymentLink(id);
   if (!linkResult.ok) {
@@ -137,23 +118,13 @@ export default async function PaymentLinkDetailPage({
   const link = linkResult.data;
   const [statsResult, paymentsResult, auditResult, submissionsResult] = await Promise.all([
     getPaymentLinkStats(id),
-    listPaymentLinkPayments(id, { limit: PAYMENTS_PAGE_SIZE, offset: paymentsOffset }),
+    listPaymentLinkPayments(id, { limit: 50 }),
     getPaymentLinkAudit(id),
     listPaymentLinkSubmissions(id),
   ]);
   const submissions = submissionsResult.ok ? submissionsResult.data : [];
   const stats = statsResult.ok ? statsResult.data : null;
-  const statsError = !statsResult.ok;
-  const statsErrorMessage = statsResult.ok
-    ? null
-    : statsResult.reason === "not_configured"
-      ? "Link statistics are temporarily unavailable. Please try again later."
-      : statsResult.message;
   const payments = paymentsResult.ok ? paymentsResult.data : [];
-  const paymentsTotal = paymentsResult.ok
-    ? (paymentsResult.pagination?.total ?? payments.length)
-    : payments.length;
-  const paymentsTotalPages = Math.max(1, Math.ceil(paymentsTotal / PAYMENTS_PAGE_SIZE));
   const audit = auditResult.ok ? auditResult.data : [];
   const siteUrl = getConfiguredSiteUrl() ?? siteUrlFromHeaders(await headers());
   const shareUrl = buildPaymentLinkUrl(siteUrl, link.code);
@@ -344,35 +315,6 @@ export default async function PaymentLinkDetailPage({
         ) : (
           <p className="p-6 text-sm text-ink/55">{paymentsResult.message}</p>
         )}
-        {paymentsResult.ok && (paymentsTotalPages > 1 || paymentsOffset > 0) ? (
-          <nav
-            aria-label="Link payment pages"
-            className="flex items-center justify-between gap-3 border-t border-line px-4 py-3 text-xs text-ink/60 sm:px-5"
-          >
-            <span>
-              Page {Math.floor(paymentsOffset / PAYMENTS_PAGE_SIZE) + 1} of{" "}
-              {paymentsTotalPages}
-            </span>
-            <div className="flex items-center gap-2">
-              {paymentsOffset > 0 ? (
-                <Link
-                  href={paymentsHref(Math.max(0, paymentsOffset - PAYMENTS_PAGE_SIZE))}
-                  className={buttonClasses("secondary", "sm")}
-                >
-                  Previous
-                </Link>
-              ) : null}
-              {paymentsOffset + PAYMENTS_PAGE_SIZE < paymentsTotal ? (
-                <Link
-                  href={paymentsHref(paymentsOffset + PAYMENTS_PAGE_SIZE)}
-                  className={buttonClasses("secondary", "sm")}
-                >
-                  Next
-                </Link>
-              ) : null}
-            </div>
-          </nav>
-        ) : null}
       </section>
   );
 
@@ -393,11 +335,10 @@ export default async function PaymentLinkDetailPage({
             Verified payments
           </p>
           <p className="mt-2 text-2xl font-semibold text-ink">
-            {statsError ? "—" : (stats?.successfulPayments ?? 0)}
+            {stats?.successfulPayments ?? 0}
           </p>
           <p className="mt-1 text-xs text-ink/50">
-            {statsError ? "—" : (stats?.pendingPayments ?? 0)} pending ·{" "}
-            {statsError ? "—" : (stats?.failedPayments ?? 0)} failed
+            {stats?.pendingPayments ?? 0} pending · {stats?.failedPayments ?? 0} failed
           </p>
         </div>
         <div className="rounded-2xl border border-line bg-white p-5">
@@ -405,11 +346,7 @@ export default async function PaymentLinkDetailPage({
             Last payment
           </p>
           <p className="mt-2 text-sm font-semibold text-ink">
-            {statsError
-              ? "—"
-              : stats?.lastPaymentAt
-                ? formatDashboardDate(stats.lastPaymentAt, format)
-                : "No payments yet"}
+            {stats?.lastPaymentAt ? formatDashboardDate(stats.lastPaymentAt, format) : "No payments yet"}
           </p>
           <p className="mt-1 text-xs text-ink/50">Only confirmed payments count</p>
         </div>
@@ -432,11 +369,7 @@ export default async function PaymentLinkDetailPage({
           Verified totals for this link, grouped per charge currency and never
           added together.
         </p>
-        {statsError ? (
-          <p className="mt-4 text-sm text-ink/55">
-            {statsErrorMessage} Collected totals are unavailable right now.
-          </p>
-        ) : stats && stats.collected.length > 0 ? (
+        {stats && stats.collected.length > 0 ? (
           <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {stats.collected.map((total) => (
               <li
@@ -687,30 +620,22 @@ export default async function PaymentLinkDetailPage({
               Total Generated
             </p>
             <p className="mt-1 break-words text-3xl font-bold tracking-[-0.02em] text-ink tabular-nums">
-              {statsError
-                ? "—"
-                : formatMinorCurrency(
-                    primaryTotal?.amountMinor ?? 0,
-                    primaryTotal?.currency ?? link.currency,
-                    format,
-                  )}
+              {formatMinorCurrency(
+                primaryTotal?.amountMinor ?? 0,
+                primaryTotal?.currency ?? link.currency,
+                format,
+              )}
             </p>
             <p className="mt-1 text-xs text-ink/55">
-              {statsError ? (
-                "—"
-              ) : (
-                <>
-                  {stats?.successfulPayments ?? 0}{" "}
-                  {(stats?.successfulPayments ?? 0) === 1 ? "payment" : "payments"}
-                  {otherTotals.length > 0
-                    ? ` · ${otherTotals
-                        .map((total) =>
-                          formatMinorCurrency(total.amountMinor, total.currency, format),
-                        )
-                        .join(" · ")} in other currencies`
-                    : ""}
-                </>
-              )}
+              {stats?.successfulPayments ?? 0}{" "}
+              {(stats?.successfulPayments ?? 0) === 1 ? "payment" : "payments"}
+              {otherTotals.length > 0
+                ? ` · ${otherTotals
+                    .map((total) =>
+                      formatMinorCurrency(total.amountMinor, total.currency, format),
+                    )
+                    .join(" · ")} in other currencies`
+                : ""}
             </p>
           </div>
           {dayBuckets.length > 0 ? (

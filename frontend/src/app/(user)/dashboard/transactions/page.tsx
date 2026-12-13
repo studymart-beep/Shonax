@@ -1,14 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
-import { buttonClasses } from "@/components/ui/button";
 import { Badge, Notice } from "@/components/ui/feedback";
 import { ReceiptIcon } from "@/components/ui/icons";
 import { listTransactions } from "@/lib/api/resources";
 import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
 import { getDisplayFormat } from "@/lib/dashboard/preferences";
-import { mapTransaction, paymentStatusLabel } from "@/lib/dashboard/payments";
-import { ROUTES } from "@/lib/routes";
+import { mapTransaction } from "@/lib/dashboard/payments";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
@@ -17,52 +14,17 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const PAGE_SIZE = 100;
-
 const statusStyles = {
   successful: "bg-brand/[0.07] text-brand-text ring-brand/15",
   pending: "bg-accent-soft text-ink ring-accent/30",
   failed: "bg-ink/5 text-ink/65 ring-ink/10",
-  refunded: "bg-ink/5 text-ink/65 ring-ink/10",
-  partially_refunded: "bg-ink/5 text-ink/65 ring-ink/10",
-  disputed: "bg-accent-soft text-ink ring-accent/30",
-  cancelled: "bg-ink/5 text-ink/65 ring-ink/10",
 } as const;
 
-export default async function TransactionsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function TransactionsPage() {
   await requireVerifiedUser();
-  const params = await searchParams;
-  const offsetRaw = Array.isArray(params.offset) ? params.offset[0] : params.offset;
-  const offset = Math.max(0, Number.parseInt(offsetRaw ?? "0", 10) || 0);
-  const statusRaw = Array.isArray(params.status) ? params.status[0] : params.status;
-  const status = statusRaw?.trim() ? statusRaw.trim().slice(0, 40) : undefined;
   const format = await getDisplayFormat();
-  const result = await listTransactions({
-    limit: PAGE_SIZE,
-    offset,
-    ...(status ? { status } : {}),
-  });
+  const result = await listTransactions({ limit: 100 });
   const transactions = result.ok ? result.data.map(mapTransaction) : [];
-  const total = result.ok ? (result.pagination?.total ?? transactions.length) : transactions.length;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const hasPrev = offset > 0;
-  const hasNext = offset + PAGE_SIZE < total;
-
-  function hrefForOffset(nextOffset: number): string {
-    const sp = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) {
-      if (key === "offset") continue;
-      if (Array.isArray(value)) value.forEach((entry) => sp.append(key, entry));
-      else if (value !== undefined) sp.set(key, value);
-    }
-    if (nextOffset > 0) sp.set("offset", String(nextOffset));
-    const suffix = sp.toString();
-    return suffix ? `${ROUTES.dashboardTransactions}?${suffix}` : ROUTES.dashboardTransactions;
-  }
 
   return (
     <div className="space-y-5">
@@ -72,7 +34,7 @@ export default async function TransactionsPage({
         breadcrumbs={[{ label: "Transactions" }]}
         badge={
           result.ok ? (
-            <Badge tone="neutral">{total} records</Badge>
+            <Badge tone="neutral">{transactions.length} records</Badge>
           ) : (
             <Badge tone="accent">Unavailable</Badge>
           )
@@ -114,7 +76,7 @@ export default async function TransactionsPage({
                   <span
                     className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ring-1 ring-inset ${statusStyles[transaction.status]}`}
                   >
-                    {paymentStatusLabel(transaction.status)}
+                    {transaction.status}
                   </span>
                 </div>
                 <p className="mt-1 break-words text-sm font-semibold text-ink">
@@ -169,7 +131,7 @@ export default async function TransactionsPage({
                     <span
                       className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ring-1 ring-inset ${statusStyles[transaction.status]}`}
                     >
-                      {paymentStatusLabel(transaction.status)}
+                      {transaction.status}
                     </span>
                   </td>
                 </tr>
@@ -179,35 +141,6 @@ export default async function TransactionsPage({
           </div>
         </>
       )}
-
-      {result.ok && (totalPages > 1 || offset > 0) ? (
-        <nav
-          aria-label="Transaction pages"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3 text-xs text-ink/60"
-        >
-          <span>
-            Page {Math.floor(offset / PAGE_SIZE) + 1} of {totalPages}
-          </span>
-          <div className="flex items-center gap-2">
-            {hasPrev ? (
-              <Link
-                href={hrefForOffset(Math.max(0, offset - PAGE_SIZE))}
-                className={buttonClasses("secondary", "sm")}
-              >
-                Previous
-              </Link>
-            ) : null}
-            {hasNext ? (
-              <Link
-                href={hrefForOffset(offset + PAGE_SIZE)}
-                className={buttonClasses("secondary", "sm")}
-              >
-                Next
-              </Link>
-            ) : null}
-          </div>
-        </nav>
-      ) : null}
 
       {result.ok && transactions.length > 0 ? (
         <Notice tone="info" title="Verified records only">

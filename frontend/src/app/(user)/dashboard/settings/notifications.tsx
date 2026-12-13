@@ -103,13 +103,10 @@ export function NotificationsPage({
       {loadError ? (
         <Notice tone="warning" title="Notification preferences unavailable">
           <p>{loadError}</p>
-          <p>
-            Defaults are shown below. You can change them and save — saving
-            retries loading and saving your preferences.
-          </p>
         </Notice>
       ) : null}
 
+      {settings ? (
         <form action={formAction} className="space-y-5">
           {state.status !== "idle" ? (
             <div aria-live="polite">
@@ -138,7 +135,7 @@ export function NotificationsPage({
               name="notificationsEnabled"
               label="Account notifications"
               description="Master preference for account event notifications. Individual event choices are still stored when this is off."
-              defaultChecked={settings?.notificationsEnabled ?? true}
+              defaultChecked={settings.notificationsEnabled}
               disabled={pending}
             />
 
@@ -201,6 +198,7 @@ export function NotificationsPage({
             </p>
           </div>
         </form>
+      ) : null}
     </div>
   );
 }

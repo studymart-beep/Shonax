@@ -12,8 +12,8 @@ const NAV_LINKS = [
 ];
 
 const FOOTER_LINKS = [
-  { label: "Privacy Policy", href: ROUTES.privacy },
-  { label: "Terms of Service", href: ROUTES.terms },
+  { label: "Privacy Policy", href: `${ROUTES.home}#faq` },
+  { label: "Terms of Service", href: `${ROUTES.home}#faq` },
   { label: "Help & Support", href: ROUTES.dashboardHelp },
 ];
 
