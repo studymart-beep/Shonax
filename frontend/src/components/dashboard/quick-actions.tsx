@@ -45,7 +45,7 @@ export function QuickActions() {
   return (
     <section
       aria-labelledby="quick-actions-heading"
-      className="rounded-2xl border border-line bg-white p-4 sm:p-6"
+      className="min-w-0 max-w-full rounded-2xl border border-line bg-white p-4 sm:p-6"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -61,7 +61,7 @@ export function QuickActions() {
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="mt-4 grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-4">
         {actions.map((action) => {
           const Icon = action.icon;
 
@@ -69,7 +69,7 @@ export function QuickActions() {
             <Link
               key={action.href}
               href={action.href}
-              className="group flex min-h-[7.5rem] flex-col justify-between rounded-2xl border border-line bg-ivory/40 p-3.5 transition-colors hover:border-brand/25 hover:bg-white sm:p-4"
+              className="group flex min-h-[7.5rem] min-w-0 flex-col justify-between rounded-2xl border border-line bg-ivory/40 p-3.5 transition-colors hover:border-brand/25 hover:bg-white sm:p-4"
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-brand-text shadow-sm ring-1 ring-line">

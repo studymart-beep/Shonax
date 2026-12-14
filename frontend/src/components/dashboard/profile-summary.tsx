@@ -20,7 +20,7 @@ export function ProfileSummary({
   const accountType = profile?.account_type ?? null;
 
   return (
-    <section className="rounded-2xl border border-line bg-white p-4 sm:p-6">
+    <section className="min-w-0 max-w-full rounded-2xl border border-line bg-white p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-ink">Your profile</h2>

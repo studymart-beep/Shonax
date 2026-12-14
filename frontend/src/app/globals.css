@@ -28,6 +28,9 @@
   --color-on-brand: #ffffff;
   --color-brand-text: #103d32;
   --color-brand-text-strong: #0b2c24;
+
+  /* Fixed mobile navigation: 4rem bar plus the Android/iOS safe area. */
+  --shonax-mobile-nav-height: calc(4rem + env(safe-area-inset-bottom));
 }
 
 /*

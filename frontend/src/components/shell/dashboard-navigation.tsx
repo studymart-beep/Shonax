@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import {
   DASHBOARD_NAV_GROUPS,
   DASHBOARD_NAV_ITEMS,
@@ -9,6 +11,10 @@ import {
   MOBILE_PRIMARY_NAV,
   getActiveDashboardHref,
 } from "./dashboard-nav";
+
+const subscribeToNothing = () => () => {};
+const isMountedOnClient = () => true;
+const wasMountedOnServer = () => false;
 
 function navLinkClasses(active: boolean) {
   return [
@@ -39,6 +45,7 @@ export function DesktopDashboardNav() {
                 <Link
                   key={item.id}
                   href={item.href}
+                  prefetch
                   aria-current={active ? "page" : undefined}
                   className={navLinkClasses(active)}
                 >
@@ -69,16 +76,23 @@ export function DesktopDashboardNav() {
 
 export function MobileDashboardNav() {
   const pathname = usePathname();
+  // Portal only after hydration: the server has no document.
+  const mounted = useSyncExternalStore(
+    subscribeToNothing,
+    isMountedOnClient,
+    wasMountedOnServer,
+  );
   const activeHref = getActiveDashboardHref(pathname);
   const activeId = DASHBOARD_NAV_ITEMS.find((item) => item.href === activeHref)?.id;
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <nav
       aria-label="Customer workspace"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 shadow-[0_-12px_30px_-24px_rgba(16,61,50,0.6)] backdrop-blur-sm lg:hidden"
-      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      className="fixed inset-x-0 bottom-0 z-50 h-[var(--shonax-mobile-nav-height)] transform-gpu border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_30px_-24px_rgba(16,61,50,0.6)] lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-4">
+      <div className="mx-auto grid h-16 max-w-lg grid-cols-4">
         {MOBILE_PRIMARY_NAV.map((item) => {
           const Icon = item.icon;
           const active =
@@ -89,6 +103,7 @@ export function MobileDashboardNav() {
             <Link
               key={item.id}
               href={item.href}
+              prefetch
               aria-current={active ? "page" : undefined}
               className={`relative flex min-w-0 flex-col items-center gap-1 px-1 pb-2.5 pt-2 text-[11px] font-medium ${
                 active ? "text-accent" : "text-ink/60"
@@ -106,6 +121,7 @@ export function MobileDashboardNav() {
           );
         })}
       </div>
-    </nav>
+    </nav>,
+    document.body,
   );
 }

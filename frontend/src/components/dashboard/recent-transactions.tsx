@@ -45,7 +45,7 @@ export function RecentTransactions({
   format?: DisplayFormatOptions;
 }) {
   return (
-    <section className="rounded-2xl border border-line bg-white p-4 sm:p-6">
+    <section className="min-w-0 max-w-full rounded-2xl border border-line bg-white p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-ink">
@@ -87,7 +87,7 @@ export function RecentTransactions({
             {transactions.map((transaction) => (
               <li
                 key={transaction.id}
-                className="rounded-xl border border-line bg-ivory/40 p-3.5"
+                className="min-w-0 rounded-xl border border-line bg-ivory/40 p-3.5"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2.5">

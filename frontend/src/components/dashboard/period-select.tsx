@@ -23,7 +23,7 @@ export function PeriodSelect({
   const pathname = usePathname();
 
   return (
-    <div className="relative inline-flex shrink-0 items-center">
+    <div className="relative inline-flex max-w-full shrink-0 items-center">
       <label htmlFor={id} className="sr-only">
         Sales overview period
       </label>

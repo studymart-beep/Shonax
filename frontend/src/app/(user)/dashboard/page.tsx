@@ -78,10 +78,10 @@ export default async function DashboardPage({
     value === null ? null : value.toLocaleString(format.language ?? "en");
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="min-w-0 max-w-full space-y-5">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-[-0.02em] text-ink sm:text-3xl">
+          <h1 className="min-w-0 break-words text-2xl font-bold tracking-[-0.02em] text-ink sm:text-3xl">
             Welcome back, {firstName}!
           </h1>
           <p className="mt-1 text-sm text-ink/60">
@@ -103,7 +103,7 @@ export default async function DashboardPage({
         <h2 id="metrics-heading" className="sr-only">
           Workspace metrics
         </h2>
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <StatCard
             label="Total Links"
             value={formatCount(totalLinks)}
@@ -152,7 +152,7 @@ export default async function DashboardPage({
             pending={totalCustomers === null}
           />
 
-          <div className="col-span-2 flex items-center gap-4 rounded-2xl bg-[#F0E9FA] fixed-light p-4 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-5 lg:col-span-4">
+          <div className="col-span-2 flex min-w-0 items-center gap-4 rounded-2xl bg-[#F0E9FA] fixed-light p-4 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-5 lg:col-span-4">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#7C3AED] text-on-brand">
               <CheckIcon className="h-5 w-5" />
             </span>
@@ -194,7 +194,7 @@ export default async function DashboardPage({
         format={format}
       />
 
-      <div className="grid items-start gap-5 xl:grid-cols-[1.55fr_1fr]">
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[1.55fr_1fr]">
         <RecentTransactions
           transactions={
             paymentData.state === "ready" ? paymentData.transactions : []

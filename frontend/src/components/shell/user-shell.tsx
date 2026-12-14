@@ -17,7 +17,7 @@ function initials(name: string) {
     .join("");
 }
 
-function NotificationBell({
+export function NotificationBell({
   unreadCount,
   tone,
 }: {
@@ -69,11 +69,14 @@ function LogoutButton() {
 
 export function UserShell({
   user,
-  unreadNotifications = 0,
+  mobileNotification,
+  desktopNotification,
   children,
 }: {
   user: { name: string; email: string };
-  unreadNotifications?: number;
+  /** Streamed by the layout so the shell never waits on notification counts. */
+  mobileNotification: ReactNode;
+  desktopNotification: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -129,7 +132,7 @@ export function UserShell({
           </div>
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col pb-[var(--shonax-mobile-nav-height)] lg:pb-0">
           <header className="flex h-16 items-center justify-between gap-4 bg-brand-strong px-4 sm:px-6 lg:hidden">
             <Link
               href={ROUTES.dashboard}
@@ -139,10 +142,7 @@ export function UserShell({
               <ShonaxLogo tone="light" size="sm" />
             </Link>
             <div className="flex items-center gap-2">
-              <NotificationBell
-                unreadCount={unreadNotifications}
-                tone="dark"
-              />
+              {mobileNotification}
               <Link
                 href={ROUTES.dashboardSettings}
                 className="flex min-w-0 items-center gap-2.5 rounded-full"
@@ -171,25 +171,19 @@ export function UserShell({
               <span className="text-xs text-ink/70">
                 Payments Made Simple.
               </span>
-              <NotificationBell
-                unreadCount={unreadNotifications}
-                tone="light"
-              />
+              {desktopNotification}
               <PoweredByRoyce />
             </div>
           </header>
 
           <main
             id="main"
-            className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-12 lg:pt-10"
+            className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-8 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-12 lg:pt-10"
           >
             {children}
           </main>
 
-          <footer
-            className="bg-brand-strong py-2.5 text-center lg:hidden"
-            style={{ marginBottom: "calc(4rem + env(safe-area-inset-bottom))" }}
-          >
+          <footer className="bg-brand-strong py-2.5 text-center lg:hidden">
             <PoweredByRoyce tone="light" />
           </footer>
 

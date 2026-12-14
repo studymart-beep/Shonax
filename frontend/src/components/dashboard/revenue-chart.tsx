@@ -110,7 +110,7 @@ function RevenuePlot({
 
   return (
     <figure>
-      <div className="mt-4 overflow-hidden">
+      <div className="mt-4 min-w-0 max-w-full overflow-hidden">
         <svg
           viewBox={`0 0 ${width} ${height}`}
           role="img"
@@ -186,7 +186,7 @@ function RevenuePlot({
       </div>
 
       <div
-        className="mt-1 flex items-center justify-between gap-2 text-[10px] text-ink/55"
+        className="mt-1 flex min-w-0 items-center justify-between gap-2 overflow-hidden text-[10px] text-ink/55"
         style={{ paddingLeft: "52px" }}
       >
         {points.map((point, index) =>
@@ -240,8 +240,8 @@ export function RevenueChart({
   const hasNonZero = points.some((point) => point.amountMinor > 0);
 
   return (
-    <section className="rounded-2xl border border-line bg-white p-4 sm:p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <section className="min-w-0 max-w-full rounded-2xl border border-line bg-white p-4 sm:p-6">
+      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-2.5">
           <BarChartIcon className="h-5 w-5 text-brand-text" />
           <h2 className="text-base font-semibold text-ink">Sales Overview</h2>
