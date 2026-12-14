@@ -57,7 +57,7 @@ function Sparkline({ values, color }: { values: number[]; color: string }) {
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="none"
       aria-hidden="true"
-      className="h-8 w-24 shrink-0"
+      className="h-6 w-10 max-w-full shrink-0 sm:h-8 sm:w-24"
     >
       <polyline
         points={points}
@@ -98,16 +98,16 @@ export function StatCard({
 
   return (
     <div
-      className={`rounded-2xl border p-4 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-5 ${toneSet.shell} ${className}`}
+      className={`min-w-0 rounded-2xl border p-4 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-5 ${toneSet.shell} ${className}`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneSet.iconWrap}`}
           >
             <Icon className="h-[18px] w-[18px]" />
           </span>
-          <p className={`text-sm font-medium ${toneSet.label}`}>{label}</p>
+          <p className={`min-w-0 truncate text-sm font-medium ${toneSet.label}`}>{label}</p>
         </div>
         {sparkValues ? <Sparkline values={sparkValues} color={sparkColor} /> : null}
       </div>

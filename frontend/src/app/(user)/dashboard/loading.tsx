@@ -89,13 +89,13 @@ export default function DashboardLoading() {
             {Array.from({ length: 3 }).map((_, index) => (
               <div
                 key={index}
-                className="h-[104px] rounded-xl border border-line bg-ivory/40 p-3.5"
+                className="h-[136px] rounded-xl border border-line bg-ivory/40 p-3.5"
               />
             ))}
           </div>
           <div className="mt-5 hidden space-y-0 md:block">
             {Array.from({ length: 5 }).map((_, index) => (
-              <div key={index} className="h-11 border-b border-line/70" />
+              <div key={index} className="h-16 border-b border-line/70" />
             ))}
           </div>
         </section>
@@ -103,19 +103,27 @@ export default function DashboardLoading() {
         <div className="space-y-5">
           <section className="rounded-2xl border border-line bg-white p-4 sm:p-6">
             <div className="h-4 w-28 rounded-full bg-line/80" />
-            <div className="mt-4 space-y-2">
+            <div className="mt-4 grid grid-cols-2 gap-3">
               {Array.from({ length: 4 }).map((_, index) => (
-                <div key={index} className="h-10 rounded-xl bg-line/50" />
+                <div key={index} className="h-[7.5rem] rounded-2xl bg-line/40" />
               ))}
             </div>
           </section>
           <section className="rounded-2xl border border-line bg-white p-4 sm:p-6">
             <div className="h-4 w-32 rounded-full bg-line/80" />
             <div className="mt-4 space-y-3">
-              <div className="h-3 w-full rounded-full bg-line/60" />
-              <div className="h-3 w-2/3 rounded-full bg-line/60" />
+              <div className="flex items-center justify-between gap-3">
+                <div className="h-3.5 w-24 rounded-full bg-line/60" />
+                <div className="h-5 w-16 rounded-full bg-line/60" />
+              </div>
+              <div className="h-3.5 w-full rounded-full bg-line/60" />
+              <div className="h-3.5 w-2/3 rounded-full bg-line/60" />
             </div>
-            <div className="mt-5 h-16 rounded-2xl bg-line/40" />
+            <div className="mt-5 rounded-2xl border border-line bg-ivory/50 p-3.5">
+              <div className="h-3.5 w-32 rounded-full bg-line/60" />
+              <div className="mt-3 h-1.5 w-full rounded-full bg-line/70" />
+              <div className="mt-2 h-3 w-4/5 rounded-full bg-line/60" />
+            </div>
           </section>
         </div>
       </div>

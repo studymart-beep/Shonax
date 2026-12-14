@@ -91,6 +91,13 @@ export type DashboardSummary = {
   pendingCount: number;
   failedCount: number;
   activeLinkCount: number;
+  /**
+   * Workspace-wide counts. Present on the full dashboard response so the
+   * dashboard needs one request instead of four; omitted where not needed.
+   */
+  paymentLinkCount?: number;
+  customerCount?: number;
+  transactionCount?: number;
 };
 
 export type DashboardOverview = {
@@ -435,8 +442,8 @@ export type PaymentLinkWithStats = PaymentLink & {
 /**
  * Merchant-wide totals for the Payment Links overview.
  *
- * Click tracking is not recorded by the backend, so `clicks` is always null;
- * the interface must show "not tracked" rather than a made-up figure.
+ * Counts are payment counts and `collected` holds net monetary totals per
+ * currency; the two are never mixed.
  */
 export type PaymentLinkSummary = {
   totalLinks: number;
@@ -447,7 +454,6 @@ export type PaymentLinkSummary = {
   failedPayments: number;
   disputedPayments: number;
   collected: PaymentLinkCurrencySummary[];
-  clicks: null;
 };
 
 export const PAYMENT_REPORT_FORMATS = ["pdf", "xlsx"] as const;

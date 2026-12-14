@@ -608,7 +608,6 @@ export function createTestContext(options?: {
       failedPayments: 0,
       disputedPayments: 0,
       collected: [],
-      clicks: null,
     }),
     getPaymentLinkStats: async () => ({
       paymentLinkId: link.id,

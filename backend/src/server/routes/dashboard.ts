@@ -27,7 +27,23 @@ export function dashboardRouter(
     const store = requireStore(services);
     const query = parseQuery(req, dashboardQuerySchema);
     const currency = await resolveCurrency(req, query.currency);
-    sendData(res, await store.getDashboardOverview(auth.userId, currency, query.range));
+    // Counts ship with the overview so the dashboard makes one request
+    // instead of also calling the links, customers and transactions lists.
+    const [overview, links, customers, transactions] = await Promise.all([
+      store.getDashboardOverview(auth.userId, currency, query.range),
+      store.listPaymentLinks(auth.userId, { limit: 1, offset: 0 }),
+      store.listCustomers(auth.userId, { limit: 1, offset: 0 }),
+      store.listTransactions(auth.userId, { limit: 1, offset: 0 }),
+    ]);
+    sendData(res, {
+      ...overview,
+      summary: {
+        ...overview.summary,
+        paymentLinkCount: links.total,
+        customerCount: customers.total,
+        transactionCount: transactions.total,
+      },
+    });
   });
 
   router.get("/summary", async (req, res) => {

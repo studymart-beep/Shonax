@@ -29,7 +29,6 @@ import {
   EMPTY_REVENUE_SERIES,
   getDashboardPaymentData,
 } from "@/lib/dashboard/payments";
-import { listCustomers, listPaymentLinks, listTransactions } from "@/lib/api/resources";
 import { isEmailVerified, requireVerifiedUser } from "@/lib/supabase/auth";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 
@@ -38,10 +37,6 @@ export const metadata: Metadata = {
   description: "Your SHONAX workspace overview.",
   robots: { index: false, follow: false },
 };
-
-function totalFrom(result: { ok: boolean; pagination?: { total: number } }): number | null {
-  return result.ok ? (result.pagination?.total ?? null) : null;
-}
 
 export default async function DashboardPage({
   searchParams,
@@ -53,13 +48,9 @@ export default async function DashboardPage({
   const format = await getDisplayFormat();
   const period = resolveSalesPeriod((await searchParams).period);
 
-  const [paymentData, linksResult, customersResult, transactionsResult] =
-    await Promise.all([
-      getDashboardPaymentData(),
-      listPaymentLinks({ limit: 1, offset: 0 }),
-      listCustomers({ limit: 1, offset: 0 }),
-      listTransactions({ limit: 1, offset: 0 }),
-    ]);
+  // One API request now carries the counts that used to need three more
+  // round trips (payment links, customers, transactions).
+  const paymentData = await getDashboardPaymentData();
 
   const summary = paymentData.state === "ready" ? paymentData.summary : null;
   const series =
@@ -77,9 +68,9 @@ export default async function DashboardPage({
   const email = user.email ?? profile?.email ?? "";
   const emailVerified = isEmailVerified(user);
 
-  const totalLinks = totalFrom(linksResult);
-  const totalCustomers = totalFrom(customersResult);
-  const totalTransactions = totalFrom(transactionsResult);
+  const totalLinks = summary?.paymentLinkCount ?? null;
+  const totalCustomers = summary?.customerCount ?? null;
+  const totalTransactions = summary?.transactionCount ?? null;
   const attempts = summary ? eligibleAttemptCount(summary) : 0;
   const rate = summary ? successRatePercent(summary) : null;
 

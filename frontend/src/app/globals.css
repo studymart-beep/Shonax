@@ -76,10 +76,17 @@ html[data-theme="dark"] {
     -webkit-text-size-adjust: 100%;
     /* Keep anchored sections clear of the sticky public header. */
     scroll-padding-top: 5.5rem;
-    /* Reserve the scrollbar gutter at all times so pages do not shift
-       horizontally when a scrollbar appears/disappears (e.g. while
-       dashboard content loads). */
-    scrollbar-gutter: stable;
+  }
+
+  /*
+   * Reserve the scrollbar gutter on desktop only. On mobile browsers the
+   * address bar changes the viewport height while scrolling; reserving a
+   * gutter there can shift the layout horizontally during that resize.
+   */
+  @media (min-width: 1024px) {
+    html {
+      scrollbar-gutter: stable;
+    }
   }
 
   body {

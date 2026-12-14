@@ -402,7 +402,6 @@ test("payment link summary, deactivation and retention-aware deletion", async ()
     .set(ownerHeaders);
   assert.equal(summary.status, 200);
   assert.equal(summary.body.data.totalLinks, 1);
-  assert.equal(summary.body.data.clicks, null);
 
   const anonymousSummary = await request(context.app).get(
     "/api/v1/payment-links/summary",

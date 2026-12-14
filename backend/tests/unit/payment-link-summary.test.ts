@@ -41,7 +41,6 @@ test("summary rows keep currencies separate and counts above 1,000", () => {
   assert.equal(summary.pendingPayments, 5);
   assert.equal(summary.failedPayments, 4);
   assert.equal(summary.disputedPayments, 1);
-  assert.equal(summary.clicks, null);
 
   assert.deepEqual(
     summary.collected.map((row) => ({

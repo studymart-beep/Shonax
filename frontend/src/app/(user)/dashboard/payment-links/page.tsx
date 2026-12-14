@@ -293,7 +293,7 @@ export default async function PaymentLinksPage({
         </Notice>
       ) : null}
 
-      <section aria-label="Payment link totals" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <section aria-label="Payment link totals" className="grid grid-cols-2 gap-3 xl:grid-cols-3">
         <SummaryCard
           label="Total Links"
           hint={summary ? "Every link in your account" : "Live totals are unavailable right now."}
@@ -301,9 +301,6 @@ export default async function PaymentLinksPage({
           <p className="text-2xl font-semibold tabular-nums">
             {summary ? summary.totalLinks : "—"}
           </p>
-        </SummaryCard>
-        <SummaryCard label="Total Clicks" hint="Click tracking is not recorded by the backend yet.">
-          <p className="text-xl font-semibold text-ink/45">Not tracked</p>
         </SummaryCard>
         <SummaryCard
           label="Successful Payments"
@@ -463,7 +460,6 @@ export default async function PaymentLinksPage({
                     <th scope="col" className="px-4 py-3">Title</th>
                     <th scope="col" className="px-4 py-3">Amount</th>
                     <th scope="col" className="px-4 py-3">Status</th>
-                    <th scope="col" className="px-4 py-3">Clicks</th>
                     <th scope="col" className="px-4 py-3">Payments</th>
                     <th scope="col" className="px-4 py-3">Created</th>
                     <th scope="col" className="px-4 py-3 text-right">Actions</th>
@@ -489,9 +485,6 @@ export default async function PaymentLinksPage({
                           {formatMinorCurrency(link.amountMinor, link.currency, format)}
                         </td>
                         <td className="px-4 py-4">{statusPill(link.status)}</td>
-                        <td className="px-4 py-4 text-xs text-ink/45" title="Click tracking is not recorded by the backend yet.">
-                          Not tracked
-                        </td>
                         <td className="px-4 py-4">
                           <span className="font-semibold tabular-nums text-brand-text">
                             {link.stats.successfulPayments}
@@ -571,10 +564,6 @@ export default async function PaymentLinksPage({
                       <dd className="mt-0.5 font-semibold tabular-nums text-brand-text">
                         {link.stats.successfulPayments} paid
                       </dd>
-                    </div>
-                    <div className="rounded-xl bg-ivory/70 px-3 py-2">
-                      <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink/50">Clicks</dt>
-                      <dd className="mt-0.5 text-ink/45">Not tracked</dd>
                     </div>
                     <div className="rounded-xl bg-ivory/70 px-3 py-2">
                       <dt className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink/50">Created</dt>

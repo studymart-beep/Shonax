@@ -68,6 +68,5 @@ export function mapPaymentLinkSummaryRows(
     failedPayments: sum((row) => row.failedCount),
     disputedPayments: sum((row) => row.disputedCount),
     collected,
-    clicks: null,
   };
 }

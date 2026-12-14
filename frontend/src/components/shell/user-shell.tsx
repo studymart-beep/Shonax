@@ -77,7 +77,7 @@ export function UserShell({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-ivory">
+    <div className="flex min-h-svh flex-1 flex-col bg-ivory">
       <SkipLink />
 
       <div className="flex flex-1">
