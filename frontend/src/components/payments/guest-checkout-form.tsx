@@ -11,29 +11,26 @@ import type {
 import { publicApiFetch } from "@/lib/api/public-client";
 import {
   defaultChargeCurrency,
-  formatCountdown,
-  formatRate,
   isQuoteExpired,
   secondsUntil,
 } from "@/lib/payments/checkout";
 import { validateCheckoutFields, createSubmissionGate } from "@/lib/payments/checkout-form";
 import { formatMinorCurrency } from "@/lib/dashboard/format";
-import { buttonClasses } from "@/components/ui/button";
-import { Notice } from "@/components/ui/feedback";
-import { TextField } from "@/components/ui/form-field";
-import {
-  ArrowRightIcon,
-  CreditCardIcon,
-  LockIcon,
-  RefreshIcon,
-  ShieldCheckIcon,
-  UploadIcon,
-} from "@/components/ui/icons";
 import {
   acceptForField,
   guessMimeTypeFromName,
   isFileField,
 } from "@/lib/payments/field-types";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChevronDownIcon,
+  MailIcon,
+  PhoneIcon,
+  RefreshIcon,
+  UploadIcon,
+  UserRoundIcon,
+} from "@/components/ui/icons";
 
 type CheckoutState =
   | { status: "idle" }
@@ -61,18 +58,25 @@ function createIdempotencyKey(): string {
   return `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function formatRateTimestamp(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "unknown";
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-    timeZoneName: "short",
-  }).format(date);
+/** Merchant mark used in the checkout header. */
+function MerchantIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      {...props}
+    >
+      <path d="M5.4 9h13.2l-1.1 9.2a2 2 0 0 1-2 1.8H8.5a2 2 0 0 1-2-1.8L5.4 9Z" />
+      <path d="M9 9 11 4.5M15 9l-2-4.5" />
+      <path d="M9.5 13v3M12 13v3M14.5 13v3" />
+    </svg>
+  );
 }
 
 /**
@@ -84,6 +88,7 @@ function formatRateTimestamp(value: string): string {
  */
 export function GuestCheckoutForm({
   linkCode,
+  businessName,
   catalog,
   baseAmountMinor,
   baseCurrency,
@@ -94,6 +99,7 @@ export function GuestCheckoutForm({
   providerMessage,
 }: {
   linkCode: string;
+  businessName?: string;
   catalog: CurrencyCatalog | null;
   baseAmountMinor: number;
   baseCurrency: string;
@@ -167,7 +173,6 @@ export function GuestCheckoutForm({
     }, 1_000);
     return () => window.clearInterval(timer);
   }, [quoteState]);
-
 
   async function uploadFileForField(field: PaymentLinkField, file: File): Promise<string> {
     const mime = file.type || guessMimeTypeFromName(file.name);
@@ -298,9 +303,9 @@ export function GuestCheckoutForm({
 
   function focusFirstError(errors: Record<string, string>) {
     const order = [
-      "name",
       "email",
       "phone",
+      "name",
       ...customFields.map((field) => field.id),
     ];
     for (const key of order) {
@@ -440,141 +445,187 @@ export function GuestCheckoutForm({
     });
   }
 
-  if (!checkoutAvailable || !catalog) {
-    return (
-      <div className="space-y-5">
-        <header className="flex items-start gap-4">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent-strong">
-            <CreditCardIcon className="h-6 w-6" aria-hidden="true" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/55">
-              Secure checkout
-            </p>
-            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-brand-text">
-              Checkout isn’t available
-            </h2>
-          </div>
-        </header>
-        <Notice tone="warning" title="Online checkout is not available yet">
-          {providerMessage ??
-            "This payment link can be viewed, but online payment is not available right now. No amount has been charged."}
-        </Notice>
-        <p className="flex items-start gap-1.5 text-xs leading-5 text-ink/55">
-          <LockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          Nothing has been charged. You can safely close this page or contact
-          the business that shared the link.
-        </p>
-      </div>
-    );
-  }
-
-  if (state.status === "started" && !state.checkoutUrl) {
-    return (
-      <Notice tone="info" title="Payment started — awaiting confirmation">
-        Payment reference{" "}
-        <span className="font-mono text-xs text-ink">{state.reference}</span> has
-        been created and is pending. SHONAX will only show it as paid once
-        the payment is confirmed.{" "}
-        <a
-          href={`/pay/result?reference=${encodeURIComponent(state.reference)}`}
-          className="font-semibold underline"
-        >
-          Check payment status
-        </a>
-        .
-      </Notice>
-    );
-  }
-
   const quote = quoteState.status === "ready" ? quoteState.quote : null;
   const expired = quote ? isQuoteExpired(quote) || remainingSeconds <= 0 : false;
-  const enabledCurrencies = catalog.currencies.filter(
-    (item) => item.checkoutEnabled,
-  );
+  const enabledCurrencies =
+    catalog?.currencies.filter((item) => item.checkoutEnabled) ?? [];
+  const submitting = state.status === "submitting";
+  const amountLabel = quote
+    ? formatMinorCurrency(quote.convertedAmountMinor, quote.currency)
+    : null;
 
   const fieldError = (key: string) =>
     fieldErrors[key] ? (
       <p
         id={`pay-${key}-error`}
         role="alert"
-        className="mt-1.5 text-xs font-medium text-accent-strong"
+        className="mt-2 text-xs font-medium text-[#d96124]"
       >
         {fieldErrors[key]}
       </p>
     ) : null;
 
-  const submitting = state.status === "submitting";
+  const header = (
+    <div className="flex items-center gap-3 sm:gap-4">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#e2f0e4] text-[#0f3d2a] sm:h-14 sm:w-14">
+        <MerchantIcon className="h-6 w-6 sm:h-7 sm:w-7" />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-xl font-extrabold tracking-tight text-[#0f172a] sm:text-[28px]">
+          {businessName || "Secure payment"}
+        </p>
+        <p className="mt-0.5 text-sm text-[#6b7280] sm:text-[17px]">
+          Payment for your order
+        </p>
+      </div>
+    </div>
+  );
+
+  const backLink = (
+    <button
+      type="button"
+      onClick={() => {
+        if (typeof window !== "undefined") window.history.back();
+      }}
+      className="mb-8 inline-flex items-center gap-2 text-[15px] font-medium text-[#0a3d26] transition-colors hover:text-[#0e5134] sm:mb-12 sm:text-[17px]"
+    >
+      <ArrowLeftIcon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" aria-hidden="true" />
+      Back to merchant
+    </button>
+  );
+
+  if (!checkoutAvailable || !catalog) {
+    return (
+      <div>
+        {backLink}
+        {header}
+        <div className="mt-8 rounded-2xl border border-[#f0d9b8] bg-[#fdf6ea] p-5">
+          <h2 className="text-lg font-bold text-[#0f172a]">
+            Checkout isn’t available
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-[#55606f]">
+            {providerMessage ??
+              "This payment link can be viewed, but online payment is not available right now. No amount has been charged."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (state.status === "started" && !state.checkoutUrl) {
+    return (
+      <div>
+        {backLink}
+        {header}
+        <div className="mt-8 rounded-2xl border border-[#cfe3d6] bg-[#f1f8f2] p-5 text-sm leading-6 text-[#204d35]">
+          <p className="font-bold text-[#0f172a]">
+            Payment started — awaiting confirmation
+          </p>
+          <p className="mt-1">
+            Payment reference{" "}
+            <span className="font-mono text-xs text-[#0f172a]">{state.reference}</span>{" "}
+            has been created and is pending. SHONAX will only show it as paid
+            once the payment is confirmed.{" "}
+            <a
+              href={`/pay/result?reference=${encodeURIComponent(state.reference)}`}
+              className="font-semibold underline"
+            >
+              Check payment status
+            </a>
+            .
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <form
-      className="space-y-8"
-      onSubmit={handleSubmit}
-      noValidate
-      aria-busy={submitting}
-    >
-      <header className="flex items-start gap-4">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand text-on-brand shadow-[0_12px_24px_-14px_rgba(16,61,50,0.8)]">
-          <CreditCardIcon className="h-6 w-6" aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/55">
-            Secure checkout
+    <form onSubmit={handleSubmit} noValidate aria-busy={submitting}>
+      {backLink}
+      {header}
+
+      <section aria-labelledby="pay-amount-heading" className="mt-10 sm:mt-14">
+        <h2
+          id="pay-amount-heading"
+          className="text-[15px] font-semibold text-[#55606f] sm:text-lg"
+        >
+          Payment Amount
+        </h2>
+        <div className="mt-2 flex items-start justify-between gap-4">
+          <p className="min-w-0 break-words text-[36px] font-extrabold leading-none tracking-tight text-[#0a4a2d] sm:text-[60px]">
+            {amountLabel ?? formatMinorCurrency(baseAmountMinor, baseCurrency)}
           </p>
-          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-brand-text">
-            Payment details
-          </h2>
-          <p className="mt-1 text-sm leading-6 text-ink/65">
-            Enter your details, review the amount, then continue to the secure
-            payment page.
-          </p>
-        </div>
-      </header>
-
-      {state.status === "error" ? (
-        <div aria-live="polite">
-          <Notice tone="warning" title="Checkout could not start">
-            {state.message}
-          </Notice>
-        </div>
-      ) : null}
-
-      <section aria-labelledby="pay-details-heading">
-        <div className="flex items-center gap-3">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent-strong">
-            1
-          </span>
-          <h3 id="pay-details-heading" className="text-base font-bold text-ink">
-            Your details
-          </h3>
-        </div>
-        <p className="mt-1.5 pl-10 text-xs leading-5 text-ink/60">
-          We’ll use these details for your payment confirmation.
-        </p>
-
-        <div className="mt-4 grid gap-5 sm:grid-cols-2">
-          <div>
-            <TextField
-              id="pay-name"
-              name="name"
-              label={collectName ? "Full name" : "Full name (optional)"}
-              placeholder="Your full name"
-              autoComplete="name"
-              maxLength={120}
-              required={collectName}
-              disabled={submitting}
-              aria-invalid={Boolean(fieldErrors.name)}
-              aria-describedby={fieldErrors.name ? "pay-name-error" : undefined}
-              onChange={() => clearFieldError("name")}
+          <div className="relative mt-1 shrink-0">
+            <label htmlFor="pay-currency" className="sr-only">
+              Pay with
+            </label>
+            <select
+              id="pay-currency"
+              name="currency"
+              value={currency}
+              onChange={(event) => handleCurrencyChange(event.target.value)}
+              disabled={submitting || enabledCurrencies.length === 0}
+              className="appearance-none rounded-lg bg-transparent py-1 pl-1 pr-7 text-[15px] font-semibold text-[#414653] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#0e5134]/30 disabled:cursor-not-allowed disabled:opacity-60 sm:text-lg"
+            >
+              {enabledCurrencies.map((item) => (
+                <option key={item.code} value={item.code}>
+                  {item.code}
+                </option>
+              ))}
+            </select>
+            <ChevronDownIcon
+              className="pointer-events-none absolute right-1 top-1/2 h-4 w-4 -translate-y-1/2 text-[#414653]"
+              aria-hidden="true"
             />
-            {fieldError("name")}
           </div>
-          <div>
-            <TextField
+        </div>
+
+        {quoteState.status === "error" ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <p className="text-xs font-medium text-[#d96124]">{quoteState.message}</p>
+            <button
+              type="button"
+              onClick={refreshQuote}
+              disabled={submitting}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#0e5134]/20 px-3 py-1.5 text-xs font-semibold text-[#0a3d26] transition-colors hover:bg-[#e7efea] disabled:opacity-60"
+            >
+              <RefreshIcon className="h-3.5 w-3.5" />
+              Try again
+            </button>
+          </div>
+        ) : null}
+        {quote && expired ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <p className="text-xs font-medium text-[#d96124]">
+              The exchange-rate quote expired.
+            </p>
+            <button
+              type="button"
+              onClick={refreshQuote}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#0e5134]/20 px-3 py-1.5 text-xs font-semibold text-[#0a3d26] transition-colors hover:bg-[#e7efea]"
+            >
+              <RefreshIcon className="h-3.5 w-3.5" />
+              Refresh rate
+            </button>
+          </div>
+        ) : null}
+      </section>
+
+      <div className="mt-8 space-y-6 sm:mt-10 sm:space-y-7">
+        <div>
+          <label
+            htmlFor="pay-email"
+            className="text-[15px] font-semibold text-[#0f172a] sm:text-[17px]"
+          >
+            Email Address
+            <span className="ml-1 text-[#f04438]">*</span>
+          </label>
+          <div className="relative mt-2">
+            <MailIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#98a1ab]" />
+            <input
               id="pay-email"
               name="email"
               type="email"
-              label="Email address"
               placeholder="you@example.com"
               autoComplete="email"
               maxLength={254}
@@ -583,196 +634,118 @@ export function GuestCheckoutForm({
               aria-invalid={Boolean(fieldErrors.email)}
               aria-describedby={fieldErrors.email ? "pay-email-error" : undefined}
               onChange={() => clearFieldError("email")}
+              className="h-[52px] w-full rounded-[14px] border border-[#e5e8ec] bg-white pl-11 pr-4 text-[15px] text-[#0f172a] outline-none transition placeholder:text-[#9aa3ad] focus:border-[#0e5134] focus:ring-2 focus:ring-[#0e5134]/15 disabled:cursor-not-allowed disabled:bg-[#f7f7f5] disabled:opacity-70 sm:h-[60px] sm:text-[17px]"
             />
-            {fieldError("email")}
           </div>
+          {fieldError("email")}
         </div>
+
         {collectPhone ? (
-          <div className="mt-5">
-            <TextField
-              id="pay-phone"
-              name="phone"
-              type="tel"
-              label="Phone number"
-              placeholder="+234 800 000 0000"
-              autoComplete="tel"
-              inputMode="tel"
-              maxLength={40}
-              required
-              disabled={submitting}
-              aria-invalid={Boolean(fieldErrors.phone)}
-              aria-describedby={fieldErrors.phone ? "pay-phone-error" : undefined}
-              onChange={() => clearFieldError("phone")}
-            />
+          <div>
+            <label
+              htmlFor="pay-phone"
+              className="text-[15px] font-semibold text-[#0f172a] sm:text-[17px]"
+            >
+              Phone Number
+              <span className="ml-1 text-[#f04438]">*</span>
+            </label>
+            <div className="relative mt-2">
+              <PhoneIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#98a1ab]" />
+              <input
+                id="pay-phone"
+                name="phone"
+                type="tel"
+                placeholder="0801234 5678"
+                autoComplete="tel"
+                inputMode="tel"
+                maxLength={40}
+                required
+                disabled={submitting}
+                aria-invalid={Boolean(fieldErrors.phone)}
+                aria-describedby={fieldErrors.phone ? "pay-phone-error" : undefined}
+                onChange={() => clearFieldError("phone")}
+                className="h-[52px] w-full rounded-[14px] border border-[#e5e8ec] bg-white pl-11 pr-4 text-[15px] text-[#0f172a] outline-none transition placeholder:text-[#9aa3ad] focus:border-[#0e5134] focus:ring-2 focus:ring-[#0e5134]/15 disabled:cursor-not-allowed disabled:bg-[#f7f7f5] disabled:opacity-70 sm:h-[60px] sm:text-[17px]"
+              />
+            </div>
             {fieldError("phone")}
           </div>
         ) : null}
-      </section>
 
-      {customFields.length > 0 ? (
-        <section aria-labelledby="pay-additional-heading">
-          <div className="flex items-center gap-3">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent-strong">
-              2
-            </span>
-            <h3 id="pay-additional-heading" className="text-base font-bold text-ink">
-              Additional information
-            </h3>
+        <div>
+          <label
+            htmlFor="pay-name"
+            className="text-[15px] font-semibold text-[#0f172a] sm:text-[17px]"
+          >
+            Full Name
+            {collectName ? (
+              <span className="ml-1 text-[#f04438]">*</span>
+            ) : (
+              <span className="ml-1 font-normal text-[#8a8f99]">(optional)</span>
+            )}
+          </label>
+          <div className="relative mt-2">
+            <UserRoundIcon className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#98a1ab]" />
+            <input
+              id="pay-name"
+              name="name"
+              placeholder="Enter your full name"
+              autoComplete="name"
+              maxLength={120}
+              required={collectName}
+              disabled={submitting}
+              aria-invalid={Boolean(fieldErrors.name)}
+              aria-describedby={fieldErrors.name ? "pay-name-error" : undefined}
+              onChange={() => clearFieldError("name")}
+              className="h-[52px] w-full rounded-[14px] border border-[#e5e8ec] bg-white pl-11 pr-4 text-[15px] text-[#0f172a] outline-none transition placeholder:text-[#9aa3ad] focus:border-[#0e5134] focus:ring-2 focus:ring-[#0e5134]/15 disabled:cursor-not-allowed disabled:bg-[#f7f7f5] disabled:opacity-70 sm:h-[60px] sm:text-[17px]"
+            />
           </div>
-          <div className="mt-4 space-y-5">
-            {customFields.map((field) => (
-              <GuestCustomField
-                key={field.id}
-                field={field}
-                disabled={submitting}
-                fileState={fileStates[field.id]}
-                error={fieldErrors[field.id]}
-                onClearError={() => clearFieldError(field.id)}
-                onFileChange={(file) => handleFileChange(field, file)}
-              />
-            ))}
-          </div>
-        </section>
+          {fieldError("name")}
+        </div>
+
+        {customFields.map((field) => (
+          <GuestCustomField
+            key={field.id}
+            field={field}
+            disabled={submitting}
+            fileState={fileStates[field.id]}
+            error={fieldErrors[field.id]}
+            onClearError={() => clearFieldError(field.id)}
+            onFileChange={(file) => handleFileChange(field, file)}
+          />
+        ))}
+      </div>
+
+      {state.status === "error" ? (
+        <div
+          aria-live="polite"
+          className="mt-6 rounded-2xl border border-[#f4c4a8] bg-[#fdf1e8] px-4 py-3 text-sm leading-6 text-[#8a3c12]"
+        >
+          {state.message}
+        </div>
       ) : null}
 
-      <section aria-labelledby="pay-amount-heading">
-        <div className="flex items-center gap-3">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent-strong">
-            {customFields.length > 0 ? 3 : 2}
-          </span>
-          <h3 id="pay-amount-heading" className="text-base font-bold text-ink">
-            Payment amount
-          </h3>
-        </div>
-
-        <div className="mt-4 rounded-2xl border border-brand/10 bg-brand-soft/40 p-4 sm:p-5">
-          <label htmlFor="pay-currency" className="text-sm font-semibold text-ink">
-            Pay with
-          </label>
-          <select
-            id="pay-currency"
-            name="currency"
-            value={currency}
-            onChange={(event) => handleCurrencyChange(event.target.value)}
-            disabled={submitting || enabledCurrencies.length === 0}
-            className="mt-2 h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {enabledCurrencies.map((item) => (
-              <option key={item.code} value={item.code}>
-                {item.code} — {item.name}
-              </option>
-            ))}
-          </select>
-
-          <div className="mt-4 rounded-2xl bg-white px-4 py-4 shadow-[0_10px_25px_-20px_rgba(16,61,50,0.5)] ring-1 ring-line/60">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-ink/55">Listed price</span>
-              <span className="text-sm font-medium text-ink">
-                {formatMinorCurrency(baseAmountMinor, baseCurrency)}
-              </span>
-            </div>
-            <div className="mt-3 flex items-end justify-between gap-3 border-t border-line pt-3">
-              <span className="text-sm font-semibold text-ink">Amount to pay</span>
-              {quoteState.status === "loading" ? (
-                <span className="text-sm font-medium text-ink/55">
-                  Fetching rate…
-                </span>
-              ) : quote && !expired ? (
-                <span className="text-right text-2xl font-extrabold tracking-tight text-brand-text">
-                  {formatMinorCurrency(quote.convertedAmountMinor, quote.currency)}
-                </span>
-              ) : (
-                <span className="text-sm font-medium text-ink/55">—</span>
-              )}
-            </div>
-            {quote ? (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-ink/55">
-                <span>
-                  {quote.currency === quote.baseCurrency
-                    ? "No conversion — charged in the pricing currency."
-                    : formatRate(quote.rate, quote.baseCurrency, quote.currency)}
-                </span>
-                <span className={expired ? "font-semibold text-accent-strong" : ""}>
-                  {expired
-                    ? "Quote expired"
-                    : `Locked for ${formatCountdown(remainingSeconds)}`}
-                </span>
-              </div>
-            ) : null}
-            {quote ? (
-              <p className="mt-2 text-[11px] leading-4 text-ink/45">
-                Reference rate at {formatRateTimestamp(quote.sourceTimestamp)}.
-                Daily reference rates are not live market rates.
-              </p>
-            ) : null}
-          </div>
-
-          {quoteState.status === "error" ? (
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <p className="text-xs text-accent-strong">{quoteState.message}</p>
-              <button
-                type="button"
-                onClick={refreshQuote}
-                disabled={submitting}
-                className={buttonClasses("secondary", "sm")}
-              >
-                <RefreshIcon className="h-3.5 w-3.5" />
-                Try again
-              </button>
-            </div>
-          ) : null}
-          {quote && expired ? (
-            <div className="mt-3">
-              <button
-                type="button"
-                onClick={refreshQuote}
-                className={buttonClasses("secondary", "sm")}
-              >
-                <RefreshIcon className="h-3.5 w-3.5" />
-                Refresh rate
-              </button>
-            </div>
-          ) : null}
-        </div>
-      </section>
-
-      <div className="space-y-4">
-        <button
-          type="submit"
-          disabled={
-            submitting ||
-            !quote ||
-            expired ||
-            quoteState.status === "loading"
-          }
-          className={buttonClasses(
-            "primary",
-            "lg",
-            "w-full shadow-[0_18px_35px_-18px_rgba(16,61,50,0.65)]",
-          )}
-        >
-          {submitting ? "Continuing to secure payment…" : "Continue to Payment"}
-          {submitting ? null : (
-            <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
-
-        <p className="flex items-start justify-center gap-1.5 text-center text-xs leading-5 text-ink/60">
-          <LockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>
-            The final amount is locked by SHONAX and cannot be changed in this
-            browser. SHONAX never stores your card details.
-          </span>
-        </p>
-        <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-ink/45">
-          <ShieldCheckIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          Your payment is confirmed only after it has been verified.
-        </p>
-      </div>
+      <button
+        type="submit"
+        disabled={
+          submitting ||
+          !quote ||
+          expired ||
+          quoteState.status === "loading"
+        }
+        className="mt-7 inline-flex h-14 w-full items-center justify-center gap-3 rounded-full bg-[#0e5134] px-6 text-lg font-bold text-white transition-colors hover:bg-[#0b4229] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5134] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:mt-8 sm:h-[72px] sm:text-[26px]"
+      >
+        {submitting ? "Processing payment…" : amountLabel ? `Pay ${amountLabel}` : "Pay"}
+        {submitting ? null : (
+          <ArrowRightIcon className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
+        )}
+      </button>
     </form>
   );
 }
 
+const labelClass = "text-[15px] font-semibold text-[#0f172a] sm:text-[17px]";
+const inputClass =
+  "mt-2 h-[52px] w-full rounded-[14px] border border-[#e5e8ec] bg-white px-4 text-[15px] text-[#0f172a] outline-none transition placeholder:text-[#9aa3ad] focus:border-[#0e5134] focus:ring-2 focus:ring-[#0e5134]/15 disabled:cursor-not-allowed disabled:bg-[#f7f7f5] disabled:opacity-70 sm:h-[60px] sm:text-[17px]";
 
 function GuestCustomField({
   field,
@@ -789,27 +762,34 @@ function GuestCustomField({
   onClearError?: () => void;
   onFileChange: (file: File | null) => void;
 }) {
-  const label = field.required ? field.label : `${field.label} (optional)`;
-  const inputClass =
-    "mt-1.5 h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60";
-  const help = field.description ? (
-    <p className="mt-1 text-xs leading-5 text-ink/55">{field.description}</p>
-  ) : null;
   const errorId = `pay-custom-${field.id}-error`;
   const errorNode = error ? (
-    <p id={errorId} role="alert" className="mt-1.5 text-xs font-medium text-accent-strong">
+    <p id={errorId} role="alert" className="mt-2 text-xs font-medium text-[#d96124]">
       {error}
     </p>
+  ) : null;
+  const help = field.description ? (
+    <p className="mt-1 text-xs leading-5 text-[#8a8f99]">{field.description}</p>
   ) : null;
   const ariaProps = {
     "aria-invalid": Boolean(error),
     "aria-describedby": error ? errorId : undefined,
   };
+  const label = (
+    <>
+      {field.label}
+      {field.required ? (
+        <span className="ml-1 text-[#f04438]">*</span>
+      ) : (
+        <span className="ml-1 font-normal text-[#8a8f99]">(optional)</span>
+      )}
+    </>
+  );
 
   if (field.type === "textarea") {
     return (
       <div>
-        <label htmlFor={`pay-custom-${field.id}`} className="text-sm font-medium text-ink/70">
+        <label htmlFor={`pay-custom-${field.id}`} className={labelClass}>
           {label}
         </label>
         {help}
@@ -823,7 +803,7 @@ function GuestCustomField({
           disabled={disabled}
           onChange={onClearError}
           {...ariaProps}
-          className="mt-1.5 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60"
+          className="mt-2 w-full rounded-[14px] border border-[#e5e8ec] bg-white px-4 py-3 text-[15px] text-[#0f172a] outline-none transition placeholder:text-[#9aa3ad] focus:border-[#0e5134] focus:ring-2 focus:ring-[#0e5134]/15 disabled:bg-[#f7f7f5] disabled:opacity-70 sm:text-[17px]"
         />
         {errorNode}
       </div>
@@ -833,7 +813,7 @@ function GuestCustomField({
   if (field.type === "select") {
     return (
       <div>
-        <label htmlFor={`pay-custom-${field.id}`} className="text-sm font-medium text-ink/70">
+        <label htmlFor={`pay-custom-${field.id}`} className={labelClass}>
           {label}
         </label>
         {help}
@@ -864,11 +844,14 @@ function GuestCustomField({
   if (field.type === "radio" || field.type === "checkbox") {
     return (
       <fieldset>
-        <legend className="text-sm font-medium text-ink/70">{label}</legend>
+        <legend className={labelClass}>{label}</legend>
         {help}
-        <div className="mt-2 space-y-2">
+        <div className="mt-2.5 space-y-2.5">
           {(field.options ?? []).map((option) => (
-            <label key={option} className="flex items-center gap-2.5 text-sm text-ink/75">
+            <label
+              key={option}
+              className="flex items-center gap-2.5 text-[15px] text-[#334155] sm:text-[16px]"
+            >
               <input
                 type={field.type}
                 name={`customField:${field.id}`}
@@ -877,7 +860,7 @@ function GuestCustomField({
                 disabled={disabled}
                 onChange={onClearError}
                 {...ariaProps}
-                className="h-4 w-4 rounded border-line text-brand-text focus:ring-brand"
+                className="h-4 w-4 rounded border-[#c6ccd4] text-[#0e5134] focus:ring-[#0e5134]"
               />
               {option}
             </label>
@@ -892,7 +875,7 @@ function GuestCustomField({
     const maxMb = Math.min(field.maxFileSizeMb ?? 10, 10);
     return (
       <div>
-        <label htmlFor={`pay-custom-${field.id}`} className="text-sm font-medium text-ink/70">
+        <label htmlFor={`pay-custom-${field.id}`} className={labelClass}>
           {label}
         </label>
         {help}
@@ -906,15 +889,19 @@ function GuestCustomField({
             onFileChange(event.target.files?.[0] ?? null);
           }}
           {...ariaProps}
-          className="mt-1.5 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-60"
+          className="mt-2 w-full rounded-[14px] border border-[#e5e8ec] bg-white px-4 py-3 text-[15px] text-[#0f172a] outline-none transition file:mr-3 file:rounded-full file:border-0 file:bg-[#e7efea] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#0a3d26] focus:border-[#0e5134] focus:ring-2 focus:ring-[#0e5134]/15 disabled:opacity-70 sm:text-[17px]"
         />
         {errorNode}
-        <p className="mt-1 flex items-center gap-1.5 text-xs text-ink/55">
+        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-[#8a8f99]">
           <UploadIcon className="h-3.5 w-3.5" />
           {`PDF up to ${maxMb} MB.`}
         </p>
         {fileState?.file ? (
-          <p className={`mt-1 break-all text-xs ${fileState.status === "error" ? "text-accent-strong" : "text-brand-text"}`}>
+          <p
+            className={`mt-1 break-all text-xs ${
+              fileState.status === "error" ? "text-[#d96124]" : "text-[#0a3d26]"
+            }`}
+          >
             {fileState.file.name} — {fileState.message ?? fileState.status}
           </p>
         ) : null}
@@ -935,11 +922,14 @@ function GuestCustomField({
 
   return (
     <div>
-      <TextField
+      <label htmlFor={`pay-custom-${field.id}`} className={labelClass}>
+        {label}
+      </label>
+      {help}
+      <input
         id={`pay-custom-${field.id}`}
         name={`customField:${field.id}`}
         type={inputType}
-        label={label}
         placeholder={field.placeholder}
         maxLength={
           field.type === "email" ? 254 : field.type === "tel" ? 40 : (field.maxLength ?? 500)
@@ -950,8 +940,8 @@ function GuestCustomField({
         {...ariaProps}
         inputMode={field.type === "number" ? "decimal" : field.type === "tel" ? "tel" : undefined}
         autoComplete={field.type === "email" ? "email" : field.type === "tel" ? "tel" : undefined}
+        className={inputClass}
       />
-      {help}
       {errorNode}
     </div>
   );
