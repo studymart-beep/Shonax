@@ -1,10 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import {
   markAllNotificationsRead,
   markNotificationRead,
 } from "@/lib/api/resources";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { ROUTES } from "@/lib/routes";
 import { getVerifiedUser } from "@/lib/supabase/auth";
 
@@ -40,6 +41,7 @@ export async function markNotificationReadAction(
 
   revalidatePath(ROUTES.dashboardNotifications);
   revalidatePath(ROUTES.dashboard);
+  updateTag(CACHE_TAGS.notifications);
   return { ok: true, message: "Marked as read." };
 }
 
@@ -54,6 +56,7 @@ export async function markAllNotificationsReadAction(): Promise<NotificationActi
 
   revalidatePath(ROUTES.dashboardNotifications);
   revalidatePath(ROUTES.dashboard);
+  updateTag(CACHE_TAGS.notifications);
   return {
     ok: true,
     message:

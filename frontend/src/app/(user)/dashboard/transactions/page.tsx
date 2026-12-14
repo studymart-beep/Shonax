@@ -21,9 +21,11 @@ const statusStyles = {
 } as const;
 
 export default async function TransactionsPage() {
-  await requireVerifiedUser();
-  const format = await getDisplayFormat();
-  const result = await listTransactions({ limit: 100 });
+  const [, format, result] = await Promise.all([
+    requireVerifiedUser(),
+    getDisplayFormat(),
+    listTransactions({ limit: 100 }),
+  ]);
   const transactions = result.ok ? result.data.map(mapTransaction) : [];
 
   return (

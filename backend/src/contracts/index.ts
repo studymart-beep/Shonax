@@ -519,6 +519,19 @@ export type PaymentLinkAuditEntry = {
   createdAt: string;
 };
 
+/**
+ * Everything the payment-link details page needs in one authenticated
+ * request. The API verifies ownership once and runs the reads in parallel.
+ */
+export type PaymentLinkOverview = {
+  link: PaymentLink;
+  stats: PaymentLinkStats;
+  payments: LinkPayment[];
+  paymentsTotal: number;
+  audit: PaymentLinkAuditEntry[];
+  submissions: CheckoutSubmission[];
+};
+
 export type SupportedCurrency = {
   code: string;
   name: string;

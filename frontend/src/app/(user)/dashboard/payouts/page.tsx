@@ -22,9 +22,11 @@ const statusTone = {
 } as const;
 
 export default async function PayoutsPage() {
-  await requireVerifiedUser();
-  const format = await getDisplayFormat();
-  const result = await listPayouts({ limit: 100 });
+  const [, format, result] = await Promise.all([
+    requireVerifiedUser(),
+    getDisplayFormat(),
+    listPayouts({ limit: 100 }),
+  ]);
   const payouts = result.ok ? result.data : [];
 
   return (

@@ -1,8 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ProfileUpdateState } from "@/lib/dashboard/profile";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { ROUTES } from "@/lib/routes";
 import { getVerifiedUser, isEmailVerified } from "@/lib/supabase/auth";
 import { getCurrentProfile } from "@/lib/supabase/profile";
@@ -117,6 +118,7 @@ export async function updateProfileAction(
   }
 
   revalidatePath(ROUTES.dashboard, "layout");
+  updateTag(CACHE_TAGS.profile);
 
   return {
     status: "success",

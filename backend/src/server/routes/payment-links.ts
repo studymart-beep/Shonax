@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
-import type { PaymentLinkWithStats, PaymentStatus } from "../../contracts/index.js";
+import type { PaymentLinkWithStats, PaymentStatus, PaymentLinkOverview } from "../../contracts/index.js";
 import { PAYMENT_REPORT_TRANSACTION_COLUMNS } from "../../contracts/index.js";
 import type { AppServices } from "../app.js";
 import { auditActor, requireAuthUser, requireCheckoutStorage, requireStore } from "../app.js";
@@ -306,6 +306,43 @@ export function paymentLinksRouter(
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.setHeader("Cache-Control", "no-store");
     res.status(200).send(file);
+  });
+
+  router.get("/:id/overview", async (req, res) => {
+    const auth = requireAuthUser(req);
+    const store = requireStore(services);
+    const { id } = parseParams(req, idParamsSchema);
+
+    // One ownership check for the link, then every panel the details page
+    // needs is read concurrently. Without this endpoint the page issued five
+    // separate authenticated requests (and five token verifications).
+    const link = await store.getPaymentLink(auth.userId, id);
+    if (!link) throw ApiError.notFound("Payment link not found.");
+
+    const [stats, payments, audit, submissions] = await Promise.all([
+      store.getPaymentLinkStats(auth.userId, id),
+      store.listPaymentLinkPayments(auth.userId, id, { limit: 50, offset: 0 }),
+      store.listPaymentLinkAudit(auth.userId, id, 25),
+      store.listPaymentLinkSubmissions(auth.userId, id, 50),
+    ]);
+
+    const overview: PaymentLinkOverview = {
+      link,
+      stats: stats ?? {
+        paymentLinkId: id,
+        successfulPayments: 0,
+        pendingPayments: 0,
+        failedPayments: 0,
+        collected: [],
+        lastPaymentAt: null,
+      },
+      payments: payments.items,
+      paymentsTotal: payments.total,
+      audit,
+      submissions,
+    };
+
+    sendData(res, overview);
   });
 
   router.get("/:id/stats", async (req, res) => {

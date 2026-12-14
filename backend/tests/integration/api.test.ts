@@ -193,3 +193,39 @@ test("there is no browser route that declares a transaction successful", async (
 
   assert.equal(response.status, 404);
 });
+
+test("payment link overview returns every detail panel in one authenticated request", async () => {
+  const { app, link } = createTestContext();
+  const response = await request(app)
+    .get(`/api/v1/payment-links/${link.id}/overview`)
+    .set(privateHeaders());
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.data.link.id, link.id);
+  assert.equal(response.body.data.stats.paymentLinkId, link.id);
+  assert.deepEqual(response.body.data.payments, []);
+  assert.equal(response.body.data.paymentsTotal, 0);
+  assert.deepEqual(response.body.data.audit, []);
+  assert.deepEqual(response.body.data.submissions, []);
+});
+
+test("payment link overview is scoped to the owning merchant", async () => {
+  const { app, link } = createTestContext();
+  const response = await request(app)
+    .get(`/api/v1/payment-links/${link.id}/overview`)
+    .set(privateHeaders("other-customer-token"));
+
+  assert.equal(response.status, 404);
+  assert.equal(response.body.error.code, "not_found");
+});
+
+test("dashboard summary reads only the aggregate summary", async () => {
+  const { app } = createTestContext();
+  const response = await request(app)
+    .get("/api/v1/dashboard/summary")
+    .set(privateHeaders());
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.data.currency, "USD");
+  assert.equal(response.body.data.activeLinkCount, 0);
+});

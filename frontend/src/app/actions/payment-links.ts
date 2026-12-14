@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   CHECKOUT_UPLOAD_MIME_TYPES,
@@ -10,6 +10,7 @@ import {
   type PaymentLinkFieldType,
 } from "@shonax/backend/contracts";
 import { ROUTES, paymentLinkDetailRoute } from "@/lib/routes";
+import { CACHE_TAGS, paymentLinkTag } from "@/lib/cache-tags";
 import { majorToMinor } from "@/lib/dashboard/format";
 import type { PaymentLinkFormState } from "@/lib/dashboard/payment-link-form-state";
 import {
@@ -21,6 +22,12 @@ import {
 } from "@/lib/api/resources";
 import { dateTimeLocalToIso } from "@/lib/payments/links";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
+
+/** Expire cached payment-link reads after a successful mutation. */
+function expireLinkCaches(id?: string) {
+  updateTag(CACHE_TAGS.paymentLinks);
+  if (id) updateTag(paymentLinkTag(id));
+}
 
 function value(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -259,6 +266,7 @@ export async function createPaymentLinkAction(
   revalidatePath(ROUTES.dashboardPaymentLinks);
   revalidatePath(ROUTES.dashboard);
   revalidatePath(ROUTES.dashboardPayments);
+  expireLinkCaches(result.data.id);
   // Land on the new link's details page, which shows the success screen
   // (generated URL with Copy / Share actions) when `created=1` is present.
   redirect(`${paymentLinkDetailRoute(result.data.id)}?created=1`);
@@ -310,6 +318,7 @@ export async function updatePaymentLinkAction(
 
   revalidatePath(ROUTES.dashboardPaymentLinks);
   revalidatePath(paymentLinkDetailRoute(id));
+  expireLinkCaches(id);
   redirect(paymentLinkDetailRoute(id));
 }
 
@@ -330,6 +339,7 @@ export async function disablePaymentLinkAction(formData: FormData): Promise<void
 
   revalidatePath(ROUTES.dashboardPaymentLinks);
   revalidatePath(paymentLinkDetailRoute(id));
+  expireLinkCaches(id);
   const safeReturnTo =
     returnTo.startsWith("/dashboard/payment-links") && !returnTo.startsWith("//")
       ? returnTo
@@ -368,6 +378,7 @@ export async function reopenPaymentLinkAction(formData: FormData): Promise<void>
 
   revalidatePath(ROUTES.dashboardPaymentLinks);
   revalidatePath(paymentLinkDetailRoute(id));
+  expireLinkCaches(id);
   const safeReturnTo =
     returnTo.startsWith("/dashboard/payment-links") && !returnTo.startsWith("//")
       ? returnTo
@@ -394,5 +405,6 @@ export async function deletePaymentLinkAction(formData: FormData): Promise<void>
   revalidatePath(ROUTES.dashboardPaymentLinks);
   revalidatePath(ROUTES.dashboard);
   revalidatePath(ROUTES.dashboardPayments);
+  expireLinkCaches(id);
   redirect(`${ROUTES.dashboardPaymentLinks}?deleted=1`);
 }

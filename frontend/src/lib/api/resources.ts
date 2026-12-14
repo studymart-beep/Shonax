@@ -5,6 +5,7 @@ import type {
   CurrencyCatalog,
   Customer,
   DashboardOverview,
+  DashboardSummary,
   LinkPayment,
   MfaRecoveryCodesResponse,
   MfaRecoveryResponse,
@@ -13,6 +14,7 @@ import type {
   PaymentLink,
   PaymentLinkAuditEntry,
   PaymentLinkField,
+  PaymentLinkOverview,
   PaymentLinkStats,
   PaymentLinkSummary,
   PaymentLinkWithStats,
@@ -23,11 +25,13 @@ import type {
   ReportSummary,
   Transaction,
 } from "@shonax/backend/contracts";
+import { cacheLife, cacheTag } from "next/cache";
 import {
   serverApiFetch,
   serverPublicApiFetch,
   type ApiResult,
 } from "./client";
+import { CACHE_TAGS, paymentLinkTag } from "@/lib/cache-tags";
 
 export type PaymentLinkInput = {
   title: string;
@@ -55,7 +59,7 @@ function query(params: Record<string, string | number | undefined>): string {
   return value ? `?${value}` : "";
 }
 
-export function listPaymentLinks(
+export async function listPaymentLinks(
   options: {
     limit?: number;
     offset?: number;
@@ -65,7 +69,11 @@ export function listPaymentLinks(
     to?: string;
   } = {},
 ): Promise<ApiResult<PaymentLinkWithStats[]>> {
-  return serverApiFetch(
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.paymentLinks);
+
+  return await serverApiFetch(
     `/api/v1/payment-links${query({
       limit: options.limit ?? 50,
       offset: options.offset ?? 0,
@@ -77,27 +85,72 @@ export function listPaymentLinks(
   );
 }
 
-export function getPaymentLinksSummary(): Promise<ApiResult<PaymentLinkSummary>> {
-  return serverApiFetch("/api/v1/payment-links/summary");
+export async function getPaymentLinksSummary(): Promise<
+  ApiResult<PaymentLinkSummary>
+> {
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.paymentLinks);
+  cacheTag(CACHE_TAGS.payments);
+
+  return await serverApiFetch("/api/v1/payment-links/summary");
 }
 
-export function getPaymentLink(id: string): Promise<ApiResult<PaymentLink>> {
-  return serverApiFetch(`/api/v1/payment-links/${encodeURIComponent(id)}`);
-}
-
-export function getPaymentLinkStats(
+export async function getPaymentLink(
   id: string,
-): Promise<ApiResult<PaymentLinkStats & { status: string; expiresAt: string | null }>> {
-  return serverApiFetch(
+): Promise<ApiResult<PaymentLink>> {
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.paymentLinks);
+  cacheTag(paymentLinkTag(id));
+
+  return await serverApiFetch(
+    `/api/v1/payment-links/${encodeURIComponent(id)}`,
+  );
+}
+
+/**
+ * One request for the whole details page (link, stats, payments, audit and
+ * submissions). The API verifies ownership once instead of once per panel.
+ */
+export async function getPaymentLinkOverview(
+  id: string,
+): Promise<ApiResult<PaymentLinkOverview>> {
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.payments);
+  cacheTag(paymentLinkTag(id));
+
+  return await serverApiFetch(
+    `/api/v1/payment-links/${encodeURIComponent(id)}/overview`,
+  );
+}
+
+export async function getPaymentLinkStats(
+  id: string,
+): Promise<
+  ApiResult<PaymentLinkStats & { status: string; expiresAt: string | null }>
+> {
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.payments);
+  cacheTag(paymentLinkTag(id));
+
+  return await serverApiFetch(
     `/api/v1/payment-links/${encodeURIComponent(id)}/stats`,
   );
 }
 
-export function listPaymentLinkPayments(
+export async function listPaymentLinkPayments(
   id: string,
   options: { limit?: number; offset?: number; status?: string } = {},
 ): Promise<ApiResult<LinkPayment[]>> {
-  return serverApiFetch(
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.payments);
+  cacheTag(paymentLinkTag(id));
+
+  return await serverApiFetch(
     `/api/v1/payment-links/${encodeURIComponent(id)}/payments${query({
       limit: options.limit ?? 25,
       offset: options.offset ?? 0,
@@ -106,10 +159,14 @@ export function listPaymentLinkPayments(
   );
 }
 
-export function getPaymentLinkAudit(
+export async function getPaymentLinkAudit(
   id: string,
 ): Promise<ApiResult<PaymentLinkAuditEntry[]>> {
-  return serverApiFetch(
+  "use cache: private";
+  cacheLife({ stale: 60, revalidate: 60, expire: 300 });
+  cacheTag(paymentLinkTag(id));
+
+  return await serverApiFetch(
     `/api/v1/payment-links/${encodeURIComponent(id)}/audit`,
   );
 }
@@ -149,10 +206,16 @@ export async function deletePaymentLink(
   );
 }
 
-export function listPaymentLinkSubmissions(
+export async function listPaymentLinkSubmissions(
   id: string,
 ): Promise<ApiResult<CheckoutSubmission[]>> {
-  return serverApiFetch(`/api/v1/payment-links/${encodeURIComponent(id)}/submissions`);
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(paymentLinkTag(id));
+
+  return await serverApiFetch(
+    `/api/v1/payment-links/${encodeURIComponent(id)}/submissions`,
+  );
 }
 
 export function reopenPaymentLink(
@@ -182,8 +245,16 @@ export function getPublicPaymentLink(
   );
 }
 
-export function getPublicCurrencyCatalog(): Promise<ApiResult<CurrencyCatalog>> {
-  return serverPublicApiFetch("/api/v1/public/currencies");
+export async function getPublicCurrencyCatalog(): Promise<
+  ApiResult<CurrencyCatalog>
+> {
+  // Public catalog shared by every visitor. A short lifetime still removes
+  // duplicate lookups within a navigation and rapid repeats, while checkout
+  // availability cannot drift far from the backend's real configuration.
+  "use cache";
+  cacheLife("minutes");
+
+  return await serverPublicApiFetch("/api/v1/public/currencies");
 }
 
 export function getPublicPaymentStatus(
@@ -203,10 +274,14 @@ export function verifyPublicPayment(
   );
 }
 
-export function listTransactions(
+export async function listTransactions(
   options: { limit?: number; offset?: number; status?: string } = {},
 ): Promise<ApiResult<Transaction[]>> {
-  return serverApiFetch(
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.payments);
+
+  return await serverApiFetch(
     `/api/v1/transactions${query({
       limit: options.limit ?? 50,
       offset: options.offset ?? 0,
@@ -215,10 +290,14 @@ export function listTransactions(
   );
 }
 
-export function listCustomers(
+export async function listCustomers(
   options: { limit?: number; offset?: number; search?: string } = {},
 ): Promise<ApiResult<Customer[]>> {
-  return serverApiFetch(
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.payments);
+
+  return await serverApiFetch(
     `/api/v1/customers${query({
       limit: options.limit ?? 50,
       offset: options.offset ?? 0,
@@ -227,10 +306,14 @@ export function listCustomers(
   );
 }
 
-export function listPayouts(
+export async function listPayouts(
   options: { limit?: number; offset?: number; status?: string } = {},
 ): Promise<ApiResult<Payout[]>> {
-  return serverApiFetch(
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.payments);
+
+  return await serverApiFetch(
     `/api/v1/payouts${query({
       limit: options.limit ?? 50,
       offset: options.offset ?? 0,
@@ -239,12 +322,16 @@ export function listPayouts(
   );
 }
 
-export function getReportSummary(input: {
+export async function getReportSummary(input: {
   from: string;
   to: string;
   currency?: string;
 }): Promise<ApiResult<ReportSummary>> {
-  return serverApiFetch(
+  "use cache: private";
+  cacheLife({ stale: 60, revalidate: 60, expire: 300 });
+  cacheTag(CACHE_TAGS.payments);
+
+  return await serverApiFetch(
     `/api/v1/reports/summary${query({
       from: input.from,
       to: input.to,
@@ -253,8 +340,12 @@ export function getReportSummary(input: {
   );
 }
 
-export function getAccountProfile(): Promise<ApiResult<AccountProfile>> {
-  return serverApiFetch("/api/v1/account/profile");
+export async function getAccountProfile(): Promise<ApiResult<AccountProfile>> {
+  "use cache: private";
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  cacheTag(CACHE_TAGS.profile);
+
+  return await serverApiFetch("/api/v1/account/profile");
 }
 
 export function getAccountSettings(): Promise<ApiResult<AccountSettings>> {
@@ -286,14 +377,18 @@ export function updateAccountSettings(
   });
 }
 
-export function listNotifications(
+export async function listNotifications(
   options: { limit?: number; offset?: number } = {},
 ): Promise<ApiResult<NotificationList>> {
+  "use cache: private";
+  cacheLife({ stale: 60, revalidate: 60, expire: 300 });
+  cacheTag(CACHE_TAGS.notifications);
+
   const params = new URLSearchParams();
   if (options.limit !== undefined) params.set("limit", String(options.limit));
   if (options.offset !== undefined) params.set("offset", String(options.offset));
   const query = params.toString();
-  return serverApiFetch(
+  return await serverApiFetch(
     `/api/v1/account/notifications${query ? `?${query}` : ""}`,
   );
 }
@@ -315,8 +410,12 @@ export function markAllNotificationsRead(): Promise<
   });
 }
 
-export function getMfaStatus(): Promise<ApiResult<MfaStatus>> {
-  return serverApiFetch("/api/v1/account/mfa/status");
+export async function getMfaStatus(): Promise<ApiResult<MfaStatus>> {
+  "use cache: private";
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  cacheTag(CACHE_TAGS.mfa);
+
+  return await serverApiFetch("/api/v1/account/mfa/status");
 }
 
 export function completeMfaEnrollment(): Promise<
@@ -348,8 +447,14 @@ export function disableMfa(): Promise<ApiResult<{ disabled: boolean }>> {
   return serverApiFetch("/api/v1/account/mfa/disable", { method: "POST" });
 }
 
-export function getPayoutAccount(): Promise<ApiResult<PayoutAccountResponse>> {
-  return serverApiFetch("/api/v1/account/payout-account");
+export async function getPayoutAccount(): Promise<
+  ApiResult<PayoutAccountResponse>
+> {
+  "use cache: private";
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  cacheTag(CACHE_TAGS.payoutAccount);
+
+  return await serverApiFetch("/api/v1/account/payout-account");
 }
 
 export function savePayoutAccount(body: {
@@ -364,4 +469,14 @@ export function savePayoutAccount(body: {
 
 export function getDashboardOverview(): Promise<ApiResult<DashboardOverview>> {
   return serverApiFetch("/api/v1/dashboard");
+}
+
+export async function getDashboardSummary(): Promise<
+  ApiResult<DashboardSummary>
+> {
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.payments);
+
+  return await serverApiFetch("/api/v1/dashboard/summary");
 }

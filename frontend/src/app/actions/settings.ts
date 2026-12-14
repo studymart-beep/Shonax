@@ -1,11 +1,12 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   savePayoutAccount,
   updateAccountSettings,
 } from "@/lib/api/resources";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import {
   initialSettingsActionState,
   type SettingsActionState,
@@ -148,6 +149,7 @@ export async function updatePreferencesAction(
   }
 
   revalidatePath(ROUTES.dashboardSettings);
+  updateTag(CACHE_TAGS.accountSettings);
 
   return success("Preferences saved.");
 }
@@ -187,6 +189,7 @@ export async function updateNotificationsAction(
 
   revalidatePath(ROUTES.dashboardSettings);
   revalidatePath(ROUTES.dashboardNotifications);
+  updateTag(CACHE_TAGS.accountSettings);
 
   return success("Notification preferences saved.");
 }
@@ -236,6 +239,7 @@ export async function savePayoutAccountAction(
   }
 
   revalidatePath(ROUTES.dashboardSettings);
+  updateTag(CACHE_TAGS.payoutAccount);
 
   const verifiedName = result.data.payout?.verifiedAccountName;
   return success(

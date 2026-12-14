@@ -1,6 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { updateTag } from "next/cache";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { ROUTES } from "@/lib/routes";
@@ -15,6 +17,7 @@ export async function logoutAction() {
     }
   }
 
+  updateTag(CACHE_TAGS.session);
   redirect(ROUTES.login);
 }
 
@@ -32,5 +35,6 @@ export async function logoutEverywhereAction() {
     }
   }
 
+  updateTag(CACHE_TAGS.session);
   redirect(ROUTES.login);
 }

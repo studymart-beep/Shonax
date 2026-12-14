@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { Badge } from "@/components/ui/feedback";
 import {
-  getAccountSettings,
   getMfaStatus,
   getPayoutAccount,
   getPublicCurrencyCatalog,
 } from "@/lib/api/resources";
+import { getAccountSettingsCached } from "@/lib/dashboard/preferences";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { SettingsWorkspace } from "./settings-workspace";
@@ -20,11 +20,10 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default async function SettingsPage() {
-  const user = await requireVerifiedUser();
-
-  const [profile, settings, payout, catalog, mfa] = await Promise.all([
+  const [user, profile, settings, payout, catalog, mfa] = await Promise.all([
+    requireVerifiedUser(),
     getCurrentProfile(),
-    getAccountSettings(),
+    getAccountSettingsCached(),
     getPayoutAccount(),
     getPublicCurrencyCatalog(),
     getMfaStatus(),

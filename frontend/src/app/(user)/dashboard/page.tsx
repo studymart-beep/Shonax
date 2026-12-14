@@ -43,14 +43,15 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ period?: string | string[] }>;
 }) {
-  const user = await requireVerifiedUser();
-  const profile = await getCurrentProfile();
-  const format = await getDisplayFormat();
-  const period = resolveSalesPeriod((await searchParams).period);
-
-  // One API request now carries the counts that used to need three more
-  // round trips (payment links, customers, transactions).
-  const paymentData = await getDashboardPaymentData();
+  const [user, profile, format, resolvedSearchParams, paymentData] =
+    await Promise.all([
+      requireVerifiedUser(),
+      getCurrentProfile(),
+      getDisplayFormat(),
+      searchParams,
+      getDashboardPaymentData(),
+    ]);
+  const period = resolveSalesPeriod(resolvedSearchParams.period);
 
   const summary = paymentData.state === "ready" ? paymentData.summary : null;
   const series =

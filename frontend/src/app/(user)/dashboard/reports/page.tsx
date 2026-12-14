@@ -40,10 +40,10 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
-  await requireVerifiedUser();
-  const format = await getDisplayFormat();
-  const [params, report] = await Promise.all([
+  const [, params, format, report] = await Promise.all([
+    requireVerifiedUser(),
     searchParams,
+    getDisplayFormat(),
     searchParams.then((value) =>
       getReportSummary(resolveReportRange({ from: value.from, to: value.to })),
     ),

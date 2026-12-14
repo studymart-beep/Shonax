@@ -10,6 +10,7 @@ import type {
   ComplianceRecord,
   Customer,
   DashboardOverview,
+  DashboardSummary,
   Dispute,
   FxQuote,
   LinkPayment,
@@ -339,6 +340,11 @@ export interface DataStore {
       notificationPreferences?: Partial<AccountSettings["notificationPreferences"]>;
     },
   ): Promise<AccountSettings>;
+
+  getDashboardSummary(
+    ownerId: string,
+    currency: string,
+  ): Promise<DashboardSummary>;
 
   getDashboardOverview(
     ownerId: string,

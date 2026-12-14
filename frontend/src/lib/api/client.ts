@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type {
   ApiErrorBody,
   ApiSuccess,
@@ -71,7 +72,14 @@ function configFailure(config: ApiBaseUrlConfig): ApiResult<never> {
   );
 }
 
-async function getAccessToken(): Promise<string | null> {
+/**
+ * Resolve the signed-in access token once per request.
+ *
+ * Every dashboard navigation makes several API calls, and React `cache`
+ * makes them share a single Supabase session read instead of decoding the
+ * cookie (and potentially refreshing it) once per call.
+ */
+const getAccessToken = cache(async (): Promise<string | null> => {
   if (!isSupabaseConfigured()) return null;
   try {
     const supabase = await getSupabaseServerClient();
@@ -82,7 +90,7 @@ async function getAccessToken(): Promise<string | null> {
   } catch {
     return null;
   }
-}
+});
 
 function failure(
   reason: ApiFailureReason,

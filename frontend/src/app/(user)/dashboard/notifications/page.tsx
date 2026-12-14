@@ -16,9 +16,8 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default async function NotificationsPage() {
-  await requireVerifiedUser();
-
-  const [format, result] = await Promise.all([
+  const [, format, result] = await Promise.all([
+    requireVerifiedUser(),
     getDisplayFormat(),
     listNotifications({ limit: 50, offset: 0 }),
   ]);

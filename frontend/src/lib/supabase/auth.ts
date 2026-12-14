@@ -1,8 +1,10 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { cacheLife, cacheTag } from "next/cache";
 import type { User } from "@supabase/supabase-js";
 import { isSupabaseConfigured } from "./config";
 import { getSupabaseServerClient } from "./server";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { ROUTES } from "@/lib/routes";
 
 /**
@@ -25,6 +27,22 @@ export const getVerifiedUser = cache(async (): Promise<User | null> => {
     return null;
   }
 });
+
+/**
+ * Verified user for dashboard rendering.
+ *
+ * The check itself still calls `getUser()`; only its result is kept briefly
+ * in the browser-scoped private cache so a prefetched route can carry the
+ * verified identity and React can deduplicate it across the layout and page.
+ * A short lifetime keeps revocation responsive, and sign-out clears the
+ * `session` tag.
+ */
+export async function getCachedVerifiedUser(): Promise<User | null> {
+  "use cache: private";
+  cacheLife({ stale: 60, revalidate: 60, expire: 300 });
+  cacheTag(CACHE_TAGS.session);
+  return getVerifiedUser();
+}
 
 export function isEmailVerified(user: User): boolean {
   return Boolean(user.email_confirmed_at || user.confirmed_at);
@@ -74,7 +92,7 @@ export async function requireVerifiedUser(): Promise<User> {
     redirect(`${ROUTES.login}?error=configuration`);
   }
 
-  const user = await getVerifiedUser();
+  const user = await getCachedVerifiedUser();
 
   if (!user) {
     redirect(`${ROUTES.login}?next=${encodeURIComponent(ROUTES.dashboard)}`);

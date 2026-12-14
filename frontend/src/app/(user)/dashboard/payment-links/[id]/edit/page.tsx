@@ -18,10 +18,10 @@ export default async function EditPaymentLinkPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireVerifiedUser();
-  const { id } = await params;
-  const [result, catalog] = await Promise.all([
-    getPaymentLink(id),
+  const [, , result, catalog] = await Promise.all([
+    params,
+    requireVerifiedUser(),
+    params.then((value) => getPaymentLink(value.id)),
     getPublicCurrencyCatalog(),
   ]);
   const currencyOptions = catalog.ok

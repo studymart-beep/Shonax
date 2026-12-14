@@ -1,7 +1,8 @@
-import { cache } from "react";
+import { cacheLife, cacheTag } from "next/cache";
 import { isSupabaseConfigured } from "./config";
 import { getSupabaseServerClient } from "./server";
 import { getVerifiedUser } from "./auth";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 
 export type AccountType = "individual" | "business";
 
@@ -21,8 +22,14 @@ export type ShonaxProfile = {
  * Load the signed-in user's own profile.
  *
  * RLS on public.profiles restricts this query to the authenticated user's row.
+ * The browser-scoped private cache lets a prefetched dashboard route reuse the
+ * row; profile edits expire it through the `profile` tag.
  */
-export const getCurrentProfile = cache(async (): Promise<ShonaxProfile | null> => {
+export async function getCurrentProfile(): Promise<ShonaxProfile | null> {
+  "use cache: private";
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  cacheTag(CACHE_TAGS.profile);
+
   if (!isSupabaseConfigured()) return null;
 
   const user = await getVerifiedUser();
@@ -39,4 +46,4 @@ export const getCurrentProfile = cache(async (): Promise<ShonaxProfile | null> =
 
   if (error) return null;
   return data;
-});
+}

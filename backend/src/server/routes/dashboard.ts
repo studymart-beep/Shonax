@@ -51,12 +51,10 @@ export function dashboardRouter(
     const store = requireStore(services);
     const query = parseQuery(req, dashboardQuerySchema);
     const currency = await resolveCurrency(req, query.currency);
-    const overview = await store.getDashboardOverview(
-      auth.userId,
-      currency,
-      query.range,
-    );
-    sendData(res, overview.summary);
+    // Only the aggregate RPC is needed here; the overview also builds three
+    // revenue series and a transaction preview that this endpoint discards.
+    const summary = await store.getDashboardSummary(auth.userId, currency);
+    sendData(res, summary);
   });
 
   router.get("/analytics", async (req, res) => {

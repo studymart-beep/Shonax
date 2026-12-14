@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { ROUTES } from "@/lib/routes";
 import { logoutAction } from "@/app/actions/auth";
 import { ShonaxLogo, PoweredByRoyce } from "@/components/brand/logo";
@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/feedback";
 import { SkipLink } from "@/components/ui/skip-link";
 import { ChevronDownIcon, BellIcon, LogOutIcon } from "@/components/ui/icons";
 import { DesktopDashboardNav, MobileDashboardNav } from "./dashboard-navigation";
+
+export type ShellUser = { name: string; email: string };
 
 function initials(name: string) {
   return name
@@ -67,13 +69,111 @@ function LogoutButton() {
   );
 }
 
+async function SidebarAccountCard({
+  user,
+}: {
+  user: Promise<ShellUser>;
+}) {
+  const { name, email } = await user;
+
+  return (
+    <div className="rounded-2xl border border-line bg-ivory/70 p-3">
+      <div className="flex items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-on-brand">
+          {initials(name)}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-ink">{name}</p>
+          <p className="truncate text-[11px] text-ink/70">{email}</p>
+        </div>
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
+        <Badge tone="neutral">Email verified</Badge>
+        <LogoutButton />
+      </div>
+    </div>
+  );
+}
+
+function SidebarAccountFallback() {
+  return (
+    <div
+      aria-hidden="true"
+      className="rounded-2xl border border-line bg-ivory/70 p-3"
+    >
+      <div className="flex items-center gap-3">
+        <span className="h-9 w-9 shrink-0 rounded-full bg-line/70" />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="h-3.5 w-24 max-w-full rounded-full bg-line/80" />
+          <div className="h-3 w-32 max-w-full rounded-full bg-line/60" />
+        </div>
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
+        <div className="h-5 w-20 rounded-full bg-line/60" />
+        <div className="h-3 w-12 rounded-full bg-line/60" />
+      </div>
+    </div>
+  );
+}
+
+async function MobileAccountLink({
+  user,
+}: {
+  user: Promise<ShellUser>;
+}) {
+  const { name } = await user;
+
+  return (
+    <Link
+      href={ROUTES.dashboardSettings}
+      className="flex min-w-0 items-center gap-2.5 rounded-full"
+      aria-label={`Account settings for ${name}`}
+    >
+      <span className="hidden max-w-[9rem] truncate text-sm font-medium text-on-brand min-[400px]:block">
+        {name}
+      </span>
+      <span
+        aria-hidden="true"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-on-brand/10 text-[11px] font-semibold text-on-brand ring-1 ring-white/25"
+      >
+        {initials(name)}
+      </span>
+      <ChevronDownIcon
+        aria-hidden="true"
+        className="h-4 w-4 shrink-0 text-on-brand/70"
+      />
+    </Link>
+  );
+}
+
+function MobileAccountFallback() {
+  return (
+    <Link
+      href={ROUTES.dashboardSettings}
+      aria-label="Account settings"
+      className="flex min-w-0 items-center gap-2.5 rounded-full"
+    >
+      <span
+        aria-hidden="true"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-on-brand/10 ring-1 ring-white/25"
+      >
+        <span className="h-3 w-5 rounded-full bg-on-brand/25" />
+      </span>
+      <ChevronDownIcon
+        aria-hidden="true"
+        className="h-4 w-4 shrink-0 text-on-brand/70"
+      />
+    </Link>
+  );
+}
+
 export function UserShell({
   user,
   mobileNotification,
   desktopNotification,
   children,
 }: {
-  user: { name: string; email: string };
+  user: Promise<ShellUser>;
   /** Streamed by the layout so the shell never waits on notification counts. */
   mobileNotification: ReactNode;
   desktopNotification: ReactNode;
@@ -99,25 +199,9 @@ export function UserShell({
             <DesktopDashboardNav />
 
             <div className="mt-auto space-y-4 pt-8">
-              <div className="rounded-2xl border border-line bg-ivory/70 p-3">
-                <div className="flex items-center gap-3">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-on-brand">
-                    {initials(user.name)}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">
-                      {user.name}
-                    </p>
-                    <p className="truncate text-[11px] text-ink/70">
-                      {user.email}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
-                  <Badge tone="neutral">Email verified</Badge>
-                  <LogoutButton />
-                </div>
-              </div>
+              <Suspense fallback={<SidebarAccountFallback />}>
+                <SidebarAccountCard user={user} />
+              </Suspense>
 
               <div className="flex items-center justify-between px-1">
                 <Link
@@ -143,22 +227,9 @@ export function UserShell({
             </Link>
             <div className="flex items-center gap-2">
               {mobileNotification}
-              <Link
-                href={ROUTES.dashboardSettings}
-                className="flex min-w-0 items-center gap-2.5 rounded-full"
-                aria-label={`Account settings for ${user.name}`}
-              >
-                <span className="hidden max-w-[9rem] truncate text-sm font-medium text-on-brand min-[400px]:block">
-                  {user.name}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-on-brand/10 text-[11px] font-semibold text-on-brand ring-1 ring-white/25"
-                >
-                  {initials(user.name)}
-                </span>
-                <ChevronDownIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-on-brand/70" />
-              </Link>
+              <Suspense fallback={<MobileAccountFallback />}>
+                <MobileAccountLink user={user} />
+              </Suspense>
             </div>
           </header>
 

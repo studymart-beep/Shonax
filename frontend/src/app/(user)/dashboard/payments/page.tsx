@@ -17,7 +17,11 @@ import { buttonClasses } from "@/components/ui/button";
 import { listTransactions } from "@/lib/api/resources";
 import { formatMinorCurrency } from "@/lib/dashboard/format";
 import { getDisplayFormat } from "@/lib/dashboard/preferences";
-import { getDashboardPaymentData, mapTransaction } from "@/lib/dashboard/payments";
+import {
+  getDashboardPaymentData,
+  getDashboardSummaryData,
+  mapTransaction,
+} from "@/lib/dashboard/payments";
 import { ROUTES } from "@/lib/routes";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 
@@ -54,21 +58,29 @@ function SummaryCard({
 }
 
 export default async function PaymentsPage() {
-  await requireVerifiedUser();
-  const format = await getDisplayFormat();
-
-  const [paymentData, transactionsResult] = await Promise.all([
-    getDashboardPaymentData(),
+  const [, format, summaryData, transactionsResult] = await Promise.all([
+    requireVerifiedUser(),
+    getDisplayFormat(),
+    getDashboardSummaryData(),
     listTransactions({ limit: 8, offset: 0 }),
   ]);
 
-  const summary = paymentData.state === "ready" ? paymentData.summary : null;
-  const transactions = transactionsResult.ok
+  const summary = summaryData.state === "ready" ? summaryData.summary : null;
+  let transactions = transactionsResult.ok
     ? transactionsResult.data.map(mapTransaction)
-    : paymentData.state === "ready"
-      ? paymentData.transactions
-      : [];
-  const transactionsAvailable = transactionsResult.ok || paymentData.state === "ready";
+    : [];
+  let transactionsAvailable = transactionsResult.ok;
+
+  if (!transactionsResult.ok) {
+    // Preserve the old graceful fallback: the dashboard overview already
+    // carries a recent transaction preview, so a failing list endpoint does
+    // not leave the page empty.
+    const fallback = await getDashboardPaymentData();
+    if (fallback.state === "ready") {
+      transactions = fallback.transactions;
+      transactionsAvailable = true;
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -124,9 +136,9 @@ export default async function PaymentsPage() {
         </div>
       </section>
 
-      {paymentData.state === "unavailable" ? (
+      {summaryData.state === "unavailable" ? (
         <Notice tone="warning" title="Payment summary unavailable">
-          {paymentData.reason} No sample figures are substituted.
+          {summaryData.reason} No sample figures are substituted.
         </Notice>
       ) : null}
 

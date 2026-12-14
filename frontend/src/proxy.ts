@@ -11,9 +11,11 @@ import { ROUTES } from "@/lib/routes";
 /**
  * Request-routing guard for the protected dashboard.
  *
- * This is an early routing check, not the only authorization boundary. The
- * dashboard layout independently validates the user and email verification on
- * the server before rendering any protected content.
+ * Proxy runs for every navigation, including prefetches, so this is only an
+ * optimistic cookie check: it reads the session already present in the request
+ * cookies and never performs a network user lookup. The dashboard data layer
+ * independently validates the user and email verification on the server
+ * before rendering any protected content.
  */
 export async function proxy(request: NextRequest) {
   // Fail closed. If the deployment has no Supabase configuration, never let a
@@ -49,9 +51,9 @@ export async function proxy(request: NextRequest) {
 
   try {
     const {
-      data: { user: verifiedUser },
-    } = await supabase.auth.getUser();
-    user = verifiedUser;
+      data: { session },
+    } = await supabase.auth.getSession();
+    user = session?.user ?? null;
   } catch {
     // Auth could not be reached. Fail closed rather than rendering protected UI.
     return redirectToLogin(request, "error", "callback");

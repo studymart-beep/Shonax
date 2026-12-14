@@ -13,6 +13,7 @@ import type {
   ComplianceRecord,
   Customer,
   DashboardOverview,
+  DashboardSummary,
   Dispute,
   LinkPayment,
   NotificationCategory,
@@ -42,6 +43,12 @@ import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import { mapPaymentLinkSummaryRows } from "./payment-link-summary.js";
 import type { PaymentLinkSummaryRpcRow } from "./payment-link-summary.js";
+import {
+  mapPaymentLinkStatsRows,
+  mapPaymentRowsToStats,
+  type PaymentLinkStatsRpcRow,
+  type PaymentRowForStats,
+} from "./payment-link-stats.js";
 import type {
   AuditInput,
   CheckoutSubmissionInput,
@@ -249,8 +256,7 @@ function mapNotificationDelivery(row: Row): NotificationDeliveryRecord {
   };
 }
 
-function mapPaymentStatus(value: unknown): PaymentStatus {
-  const status = text(value);
+function mapPaymentStatus(value: unknown): PaymentStatus {  const status = text(value);
   const allowed: PaymentStatus[] = [
     "pending",
     "processing",
@@ -267,8 +273,21 @@ function mapPaymentStatus(value: unknown): PaymentStatus {
     : "pending";
 }
 
-function mapPaymentLinkStatus(
-  status: unknown,
+/**
+ * True when PostgREST reports that an RPC does not exist yet, which happens
+ * when a new SQL migration has not been applied to the database.
+ */
+function isMissingRpc(
+  error: { code?: string; message?: string } | null,
+): boolean {
+  if (!error) return false;
+  return (
+    error.code === "PGRST202" ||
+    /could not find the function/i.test(error.message ?? "")
+  );
+}
+
+function mapPaymentLinkStatus(  status: unknown,
   expiresAt: string | null,
 ): PaymentLink["status"] {
   if (text(status) === "disabled") return "disabled";
@@ -579,36 +598,45 @@ export class SupabaseDataStore implements DataStore {
     return mapAccountSettings(data ?? { ...current });
   }
 
+  async getDashboardSummary(
+    ownerId: string,
+    currency: string,
+  ): Promise<DashboardSummary> {
+    const { data, error } = await this.client.rpc("get_owner_dashboard_summary", {
+      p_owner_id: ownerId,
+      p_currency: currency,
+    });
+
+    if (error) this.fail("getDashboardSummary", error);
+
+    const raw = (data ?? {}) as Row;
+    return {
+      currency: text(raw.currency) || currency,
+      revenueMinor: number(raw.revenueMinor ?? raw.revenue_minor),
+      successfulCount: number(raw.successfulCount ?? raw.successful_count),
+      pendingCount: number(raw.pendingCount ?? raw.pending_count),
+      failedCount: number(raw.failedCount ?? raw.failed_count),
+      activeLinkCount: number(raw.activeLinkCount ?? raw.active_link_count),
+    };
+  }
+
   async getDashboardOverview(
     ownerId: string,
     currency: string,
     _range: RevenueRange,
   ): Promise<DashboardOverview> {
-    const [summaryResult, daily, weekly, monthly, transactions] = await Promise.all([
-      this.client.rpc("get_owner_dashboard_summary", {
-        p_owner_id: ownerId,
-        p_currency: currency,
-      }),
+    const [summary, daily, weekly, monthly, transactions] = await Promise.all([
+      this.getDashboardSummary(ownerId, currency),
       this.revenueSeries(ownerId, currency, "daily"),
       this.revenueSeries(ownerId, currency, "weekly"),
       this.revenueSeries(ownerId, currency, "monthly"),
       this.listTransactions(ownerId, { limit: 5, offset: 0 }),
     ]);
 
-    if (summaryResult.error) this.fail("getDashboardOverview.summary", summaryResult.error);
-
-    const raw = (summaryResult.data ?? {}) as Row;
     const series: RevenueSeries = { daily, weekly, monthly };
 
     return {
-      summary: {
-        currency: text(raw.currency) || currency,
-        revenueMinor: number(raw.revenueMinor ?? raw.revenue_minor),
-        successfulCount: number(raw.successfulCount ?? raw.successful_count),
-        pendingCount: number(raw.pendingCount ?? raw.pending_count),
-        failedCount: number(raw.failedCount ?? raw.failed_count),
-        activeLinkCount: number(raw.activeLinkCount ?? raw.active_link_count),
-      },
+      summary,
       series,
       transactions: transactions.items,
     };
@@ -856,73 +884,46 @@ export class SupabaseDataStore implements DataStore {
     ownerId: string,
     linkIds: string[],
   ): Promise<Record<string, PaymentLinkStats>> {
-    const result: Record<string, PaymentLinkStats> = {};
-    for (const id of linkIds) {
-      result[id] = {
-        paymentLinkId: id,
-        successfulPayments: 0,
-        pendingPayments: 0,
-        failedPayments: 0,
-        collected: [],
-        lastPaymentAt: null,
-      };
-    }
-    if (linkIds.length === 0) return result;
+    if (linkIds.length === 0) return {};
 
-    const { data, error } = await this.client
-      .from("payments")
-      .select("payment_link_id, status, currency, amount_minor, created_at")
-      .eq("owner_id", ownerId)
-      .in("payment_link_id", linkIds);
+    // One grouped row per link/status/currency instead of every payment row.
+    // See supabase/migrations/20261217000000_payment_link_stats.sql.
+    const { data, error } = await this.client.rpc("payment_link_stats", {
+      p_owner_id: ownerId,
+      p_link_ids: linkIds,
+    });
 
-    if (error) this.fail("listPaymentLinkStats", error);
+    if (error) {
+      if (isMissingRpc(error)) {
+        // Migration not applied yet: keep the previous correct (but heavier)
+        // per-row aggregation instead of failing the page.
+        const { data: paymentRows, error: paymentError } = await this.client
+          .from("payments")
+          .select("payment_link_id, status, currency, amount_minor, created_at")
+          .eq("owner_id", ownerId)
+          .in("payment_link_id", linkIds);
 
-    const collected = new Map<string, Map<string, { amountMinor: number; count: number }>>();
+        if (paymentError) this.fail("listPaymentLinkStats", paymentError);
 
-    for (const row of (data ?? []) as Row[]) {
-      const linkId = text(row.payment_link_id);
-      const stats = result[linkId];
-      if (!stats) continue;
-
-      const status = mapPaymentStatus(row.status);
-      const createdAt = iso(row.created_at);
-      if (
-        stats.lastPaymentAt === null ||
-        new Date(createdAt).getTime() > new Date(stats.lastPaymentAt).getTime()
-      ) {
-        stats.lastPaymentAt = createdAt;
+        return mapPaymentRowsToStats(
+          linkIds,
+          ((paymentRows ?? []) as Row[]).map((row) => ({
+            ...row,
+            status: mapPaymentStatus(row.status),
+          })) as PaymentRowForStats[],
+        );
       }
 
-      if (status === "successful") {
-        stats.successfulPayments += 1;
-        const currency = text(row.currency);
-        const byCurrency =
-          collected.get(linkId) ?? new Map<string, { amountMinor: number; count: number }>();
-        const current = byCurrency.get(currency) ?? { amountMinor: 0, count: 0 };
-        current.amountMinor += number(row.amount_minor);
-        current.count += 1;
-        byCurrency.set(currency, current);
-        collected.set(linkId, byCurrency);
-      } else if (
-        status === "pending" ||
-        status === "processing" ||
-        status === "requires_action"
-      ) {
-        stats.pendingPayments += 1;
-      } else if (status === "failed" || status === "cancelled") {
-        stats.failedPayments += 1;
-      }
+      this.fail("listPaymentLinkStats", error);
     }
 
-    for (const [linkId, byCurrency] of collected) {
-      const stats = result[linkId];
-      if (!stats) continue;
-      stats.collected = [...byCurrency.entries()]
-        .map(([currency, total]) => ({ currency, ...total }))
-        .sort((a, b) => a.currency.localeCompare(b.currency));
-    }
-
-    return result;
+    return mapPaymentLinkStatsRows(
+      linkIds,
+      ((data ?? []) as Row[]).map((row) => ({
+        ...row,
+        status: mapPaymentStatus(row.status),
+      })) as PaymentLinkStatsRpcRow[],
+    );
   }
 
   async listPaymentLinkPayments(

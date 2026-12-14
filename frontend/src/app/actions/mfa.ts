@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import {
   completeMfaEnrollment,
   disableMfa,
@@ -8,6 +8,7 @@ import {
   recoverMfaWithCode,
 } from "@/lib/api/resources";
 import type { ApiResult } from "@/lib/api/client";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import { ROUTES } from "@/lib/routes";
 import { getVerifiedUser } from "@/lib/supabase/auth";
 
@@ -44,6 +45,7 @@ export async function completeMfaEnrollmentAction(): Promise<MfaActionState> {
   if (!result.ok) return { ok: false, message: failureMessage(result) };
 
   revalidatePath(ROUTES.dashboardSettings);
+  updateTag(CACHE_TAGS.mfa);
   return {
     ok: true,
     message:
@@ -59,6 +61,7 @@ export async function generateRecoveryCodesAction(): Promise<MfaActionState> {
   if (!result.ok) return { ok: false, message: failureMessage(result) };
 
   revalidatePath(ROUTES.dashboardSettings);
+  updateTag(CACHE_TAGS.mfa);
   return {
     ok: true,
     message:
@@ -75,6 +78,7 @@ export async function disableMfaAction(): Promise<MfaActionState> {
   if (!result.ok) return { ok: false, message: failureMessage(result) };
 
   revalidatePath(ROUTES.dashboardSettings);
+  updateTag(CACHE_TAGS.mfa);
   return {
     ok: true,
     message:
@@ -102,6 +106,7 @@ export async function recoverMfaAction(code: string): Promise<MfaActionState> {
   }
 
   revalidatePath(ROUTES.dashboardSettings);
+  updateTag(CACHE_TAGS.mfa);
   return {
     ok: true,
     message:

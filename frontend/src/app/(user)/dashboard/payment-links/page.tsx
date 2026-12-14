@@ -198,16 +198,18 @@ export default async function PaymentLinksPage({
     page?: string;
   }>;
 }) {
-  await requireVerifiedUser();
-  const format = await getDisplayFormat();
-  const params = await searchParams;
+  const [, format, params] = await Promise.all([
+    requireVerifiedUser(),
+    getDisplayFormat(),
+    searchParams,
+  ]);
   const q = (params.q ?? "").trim().slice(0, 100);
   const filter = normalizeFilter(params.status);
   const from = normalizeDate(params.from);
   const to = normalizeDate(params.to);
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
 
-  const [result, summaryResult] = await Promise.all([
+  const [result, summaryResult, requestHeaders] = await Promise.all([
     listPaymentLinks({
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
@@ -217,8 +219,9 @@ export default async function PaymentLinksPage({
       to: to ? endOfDay(to) : undefined,
     }),
     getPaymentLinksSummary(),
+    headers(),
   ]);
-  const siteUrl = getConfiguredSiteUrl() ?? siteUrlFromHeaders(await headers());
+  const siteUrl = getConfiguredSiteUrl() ?? siteUrlFromHeaders(requestHeaders);
 
   const links = result.ok ? result.data : [];
   const total = result.ok ? (result.pagination?.total ?? links.length) : links.length;

@@ -20,11 +20,7 @@ import {
   LinkIcon,
 } from "@/components/ui/icons";
 import {
-  getPaymentLink,
-  getPaymentLinkAudit,
-  getPaymentLinkStats,
-  listPaymentLinkPayments,
-  listPaymentLinkSubmissions,
+  getPaymentLinkOverview,
 } from "@/lib/api/resources";
 import {
   formatDashboardDate,
@@ -84,16 +80,19 @@ export default async function PaymentLinkDetailPage({
   params: Promise<{ id: string }>;
   searchParams?: Promise<{ error?: string; created?: string; tab?: string }>;
 }) {
-  await requireVerifiedUser();
-  const format = await getDisplayFormat();
-  const { id } = await params;
-  const query = searchParams ? await searchParams : {};
+  const [{ id }, query, format] = await Promise.all([
+    params,
+    searchParams ??
+      Promise.resolve({} as { error?: string; created?: string; tab?: string }),
+    getDisplayFormat(),
+    requireVerifiedUser(),
+  ]);
   const pageError = query.error;
   const justCreated = query.created === "1";
 
-  const linkResult = await getPaymentLink(id);
-  if (!linkResult.ok) {
-    if (linkResult.reason === "not_found") notFound();
+  const overviewResult = await getPaymentLinkOverview(id);
+  if (!overviewResult.ok) {
+    if (overviewResult.reason === "not_found") notFound();
     return (
       <div className="space-y-5">
         <div className="flex items-center gap-3">
@@ -109,23 +108,13 @@ export default async function PaymentLinkDetailPage({
           </h1>
         </div>
         <Notice tone="warning" title="Payment link is unavailable">
-          {linkResult.message}
+          {overviewResult.message}
         </Notice>
       </div>
     );
   }
 
-  const link = linkResult.data;
-  const [statsResult, paymentsResult, auditResult, submissionsResult] = await Promise.all([
-    getPaymentLinkStats(id),
-    listPaymentLinkPayments(id, { limit: 50 }),
-    getPaymentLinkAudit(id),
-    listPaymentLinkSubmissions(id),
-  ]);
-  const submissions = submissionsResult.ok ? submissionsResult.data : [];
-  const stats = statsResult.ok ? statsResult.data : null;
-  const payments = paymentsResult.ok ? paymentsResult.data : [];
-  const audit = auditResult.ok ? auditResult.data : [];
+  const { link, stats, payments, audit, submissions } = overviewResult.data;
   const siteUrl = getConfiguredSiteUrl() ?? siteUrlFromHeaders(await headers());
   const shareUrl = buildPaymentLinkUrl(siteUrl, link.code);
   const fieldLabels = new Map(
@@ -155,10 +144,9 @@ export default async function PaymentLinkDetailPage({
             customers below belong to this link only.
           </p>
         </div>
-        {paymentsResult.ok ? (
-          payments.length === 0 ? (
-            <p className="p-6 text-sm text-ink/55">No payments yet.</p>
-          ) : (
+        {payments.length === 0 ? (
+          <p className="p-6 text-sm text-ink/55">No payments yet.</p>
+        ) : (
             <>
               <ul className="space-y-2.5 p-4 sm:p-5 md:hidden">
                 {payments.map((payment) => (
@@ -311,10 +299,7 @@ export default async function PaymentLinkDetailPage({
               </table>
               </div>
             </>
-          )
-        ) : (
-          <p className="p-6 text-sm text-ink/55">{paymentsResult.message}</p>
-        )}
+          )}
       </section>
   );
 
@@ -696,9 +681,7 @@ export default async function PaymentLinkDetailPage({
             checkouts. Editing the form later never rewrites these records.
           </p>
         </div>
-        {!submissionsResult.ok ? (
-          <p className="p-6 text-sm text-ink/55">{submissionsResult.message}</p>
-        ) : submissions.length === 0 ? (
+        {submissions.length === 0 ? (
           <p className="p-6 text-sm text-ink/55">No checkout submissions yet.</p>
         ) : (
           <ul className="divide-y divide-line">
@@ -782,10 +765,9 @@ export default async function PaymentLinkDetailPage({
         <p className="mt-1 text-sm text-ink/60">
           Changes to this link are recorded server-side.
         </p>
-        {auditResult.ok ? (
-          audit.length === 0 ? (
-            <p className="mt-4 text-sm text-ink/55">No audit entries yet.</p>
-          ) : (
+        {audit.length === 0 ? (
+          <p className="mt-4 text-sm text-ink/55">No audit entries yet.</p>
+        ) : (
             <ol className="mt-4 space-y-3">
               {audit.map((entry) => (
                 <li
@@ -806,10 +788,7 @@ export default async function PaymentLinkDetailPage({
                 </li>
               ))}
             </ol>
-          )
-        ) : (
-          <p className="mt-4 text-sm text-ink/55">{auditResult.message}</p>
-        )}
+          )}
       </section>
 
       <div>

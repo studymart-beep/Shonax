@@ -558,6 +558,26 @@ export function createTestContext(options?: {
       calls.listTransactions = [...(calls.listTransactions ?? []), [ownerId]];
       return { items: [], total: 0 };
     },
+    getDashboardSummary: async () => ({
+      currency: "USD",
+      revenueMinor: 0,
+      successfulCount: 0,
+      pendingCount: 0,
+      failedCount: 0,
+      activeLinkCount: 0,
+    }),
+    getDashboardOverview: async () => ({
+      summary: {
+        currency: "USD",
+        revenueMinor: 0,
+        successfulCount: 0,
+        pendingCount: 0,
+        failedCount: 0,
+        activeLinkCount: 0,
+      },
+      series: { daily: [], weekly: [], monthly: [] },
+      transactions: [],
+    }),
     listPaymentLinks: async () => ({ items: [], total: 0 }),
     listCustomers: async () => ({ items: [], total: 0 }),
     listPayouts: async () => ({ items: [], total: 0 }),

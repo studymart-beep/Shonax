@@ -1,6 +1,8 @@
-import { cache } from "react";
+import { cacheLife, cacheTag } from "next/cache";
 import type { AccountSettings } from "@shonax/backend/contracts";
+import type { ApiResult } from "@/lib/api/client";
 import { getAccountSettings } from "@/lib/api/resources";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 import {
   displayFormatFromSettings,
   type DisplayFormatOptions,
@@ -9,18 +11,27 @@ import {
 export { displayFormatFromSettings };
 
 /**
- * Request-scoped account settings lookup shared by the dashboard layout and
- * pages that need display preferences. React `cache` keeps it to a single API
- * call per request even when several server components ask for it.
+ * Request and navigation scoped account settings lookup.
+ *
+ * The dashboard layout, every page that formats money, the settings page and
+ * the create-link form all need the same row. The browser-scoped private cache
+ * shares one API call between them (and with a prefetched route), while the
+ * `account-settings` tag expires it as soon as saved preferences change.
  */
-export const getDisplayPreferences = cache(
-  async (): Promise<AccountSettings | null> => {
-    const result = await getAccountSettings();
-    return result.ok ? result.data : null;
-  },
-);
+export async function getAccountSettingsCached(): Promise<
+  ApiResult<AccountSettings>
+> {
+  "use cache: private";
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  cacheTag(CACHE_TAGS.accountSettings);
+  return getAccountSettings();
+}
 
-export const getDisplayFormat = cache(
-  async (): Promise<DisplayFormatOptions> =>
-    displayFormatFromSettings(await getDisplayPreferences()),
-);
+export async function getDisplayPreferences(): Promise<AccountSettings | null> {
+  const result = await getAccountSettingsCached();
+  return result.ok ? result.data : null;
+}
+
+export async function getDisplayFormat(): Promise<DisplayFormatOptions> {
+  return displayFormatFromSettings(await getDisplayPreferences());
+}

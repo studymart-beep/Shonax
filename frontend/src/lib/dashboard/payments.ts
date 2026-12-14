@@ -5,7 +5,13 @@ import type {
   RevenueSeries,
   Transaction as ApiTransaction,
 } from "@shonax/backend/contracts";
-import { getDashboardOverview } from "@/lib/api/resources";
+import { cacheLife, cacheTag } from "next/cache";
+import {
+  getDashboardOverview,
+  getDashboardSummary,
+} from "@/lib/api/resources";
+import type { ApiResult } from "@/lib/api/client";
+import { CACHE_TAGS } from "@/lib/cache-tags";
 
 /**
  * Dashboard payment data boundary.
@@ -81,31 +87,54 @@ export function mapTransaction(transaction: ApiTransaction): RecentTransaction {
   };
 }
 
+function unavailableReason(
+  result: Extract<ApiResult<unknown>, { ok: false }>,
+): string {
+  if (result.reason === "not_configured") {
+    return "Payment information is temporarily unavailable, so no collection figures are shown.";
+  }
+
+  if (result.reason === "unauthorized" || result.reason === "unauthenticated") {
+    return "The payment API could not verify your session. Sign in again, then retry this page.";
+  }
+
+  return "Your payment data is temporarily unavailable. No sample figures are substituted.";
+}
+
+export type DashboardSummaryData =
+  | { state: "ready"; summary: PaymentSummary }
+  | { state: "unavailable"; reason: string };
+
+/**
+ * Counts-only boundary for the Payments page. The summary endpoint runs the
+ * single aggregate RPC instead of building the full dashboard overview.
+ */
+export async function getDashboardSummaryData(): Promise<DashboardSummaryData> {
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.payments);
+
+  const result = await getDashboardSummary();
+  if (!result.ok) {
+    return { state: "unavailable", reason: unavailableReason(result) };
+  }
+
+  return { state: "ready", summary: result.data };
+}
+
 export async function getDashboardPaymentData(): Promise<DashboardPaymentData> {
+  "use cache: private";
+  // Verified figures only, and only for a very short window. The cached copy
+  // is reused for 30 seconds, then the router checks the API again in the
+  // background and updates the UI when the fresh response arrives.
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.payments);
+  cacheTag(CACHE_TAGS.paymentLinks);
+
   const result = await getDashboardOverview();
 
   if (!result.ok) {
-    if (result.reason === "not_configured") {
-      return {
-        state: "unavailable",
-        reason:
-          "Payment information is temporarily unavailable, so no collection figures are shown.",
-      };
-    }
-
-    if (result.reason === "unauthorized" || result.reason === "unauthenticated") {
-      return {
-        state: "unavailable",
-        reason:
-          "The payment API could not verify your session. Sign in again, then retry this page.",
-      };
-    }
-
-    return {
-      state: "unavailable",
-      reason:
-        "Your payment data is temporarily unavailable. No sample figures are substituted.",
-    };
+    return { state: "unavailable", reason: unavailableReason(result) };
   }
 
   return {

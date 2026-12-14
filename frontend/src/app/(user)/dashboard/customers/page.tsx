@@ -14,9 +14,11 @@ export const metadata: Metadata = {
 };
 
 export default async function CustomersPage() {
-  await requireVerifiedUser();
-  const format = await getDisplayFormat();
-  const result = await listCustomers({ limit: 100 });
+  const [, format, result] = await Promise.all([
+    requireVerifiedUser(),
+    getDisplayFormat(),
+    listCustomers({ limit: 100 }),
+  ]);
   const customers = result.ok ? result.data : [];
 
   return (
