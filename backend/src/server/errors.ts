@@ -26,7 +26,11 @@ export type ErrorCode =
   | "invalid_file_content"
   | "file_type_not_allowed"
   | "upload_expired"
-  | "upload_rate_limited";
+  | "upload_rate_limited"
+  | "storage_cleanup_failed"
+  | "no_records"
+  | "no_fields"
+  | "export_failed";
 
 export class ApiError extends Error {
   constructor(

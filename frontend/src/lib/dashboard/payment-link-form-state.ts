@@ -3,7 +3,7 @@ export type PaymentLinkFormState = {
   message: string;
   fieldErrors: Partial<
     Record<
-      "title" | "description" | "imageUrl" | "amount" | "currency" | "expiresAt" | "customFields" | "collectEmail",
+      "title" | "description" | "amount" | "currency" | "expiresAt" | "customFields" | "collectEmail",
       string
     >
   >;

@@ -22,6 +22,7 @@ import type {
   PaymentLinkAuditEntry,
   PaymentLinkField,
   PaymentLinkStats,
+  PaymentLinkSummary,
   PaymentStatus,
   Payout,
   PayoutAccount,
@@ -52,7 +53,6 @@ export type PaymentLinkInput = {
   code: string;
   title: string;
   description: string | null;
-  imageUrl: string | null;
   amountMinor: number;
   currency: string;
   customFields: PaymentLinkField[];
@@ -279,6 +279,39 @@ export type CheckoutSubmissionInput = {
   currency: string;
 };
 
+/** One payment row used by the per-link report export. */
+export type PaymentLinkExportPayment = {
+  id: string;
+  reference: string;
+  status: PaymentStatus;
+  amountMinor: number;
+  currency: string;
+  baseAmountMinor: number | null;
+  baseCurrency: string | null;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  paymentMethod: string | null;
+  /** Answers copied into the payment metadata at checkout time. */
+  customFields: Record<string, string>;
+  /** Sum of succeeded refunds for this payment. */
+  refundedMinor: number;
+  createdAt: string;
+  verifiedAt: string | null;
+};
+
+/** Immutable checkout snapshot attached to a payment. */
+export type CheckoutSubmissionSnapshot = {
+  id: string;
+  paymentId: string;
+  fieldSnapshot: PaymentLinkField[];
+  answers: Record<string, string | string[]>;
+  customerName: string | null;
+  customerEmail: string | null;
+  customerPhone: string | null;
+  createdAt: string;
+};
+
 export type ReportRange = {
   from: string;
   to: string;
@@ -321,8 +354,13 @@ export interface DataStore {
     id: string,
     patch: PaymentLinkUpdate,
   ): Promise<PaymentLink | null>;
-  deletePaymentLink(ownerId: string, id: string): Promise<boolean>;
+  /**
+   * Permanently remove a link row. Callers must first verify that it has no
+   * payment history, because checkout submissions cascade with the link.
+   */
+  removePaymentLink(ownerId: string, id: string): Promise<boolean>;
   getPublicPaymentLink(code: string): Promise<PublicPaymentLinkRecord | null>;
+  getPaymentLinksSummary(ownerId: string): Promise<PaymentLinkSummary>;
 
   getPaymentLinkStats(ownerId: string, id: string): Promise<PaymentLinkStats | null>;
   listPaymentLinkStats(
@@ -345,6 +383,17 @@ export interface DataStore {
     linkId: string,
     limit: number,
   ): Promise<CheckoutSubmission[]>;
+
+  listPaymentLinkExportPayments(
+    ownerId: string,
+    linkId: string,
+    options: { statuses: PaymentStatus[]; limit: number; offset: number },
+  ): Promise<ListResult<PaymentLinkExportPayment>>;
+  listCheckoutSubmissionSnapshots(
+    ownerId: string,
+    linkId: string,
+    paymentIds: string[],
+  ): Promise<CheckoutSubmissionSnapshot[]>;
 
   createCheckoutSubmission(input: CheckoutSubmissionInput): Promise<{
     id: string;
@@ -384,6 +433,11 @@ export interface DataStore {
   listExpiredPendingUploads(
     before: string,
     limit: number,
+  ): Promise<Array<Pick<CheckoutUploadRecord, "id" | "storagePath">>>;
+  /** Uploads owned by this merchant and link, used before permanent deletion. */
+  listCheckoutUploadsForLink(
+    ownerId: string,
+    linkId: string,
   ): Promise<Array<Pick<CheckoutUploadRecord, "id" | "storagePath">>>;
   deleteCheckoutUpload(id: string): Promise<void>;
 

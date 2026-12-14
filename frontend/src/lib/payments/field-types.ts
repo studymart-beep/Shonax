@@ -17,9 +17,28 @@ export const FIELD_TYPE_LABELS: Record<PaymentLinkFieldType, string> = {
   file: "File upload (PDF)",
 };
 
-export const FIELD_TYPE_OPTIONS = (
-  Object.keys(FIELD_TYPE_LABELS) as PaymentLinkFieldType[]
-).map((type) => ({ value: type, label: FIELD_TYPE_LABELS[type] }));
+/**
+ * The merchant builder only creates these two field types. Legacy links may
+ * still contain other types, which stay readable at checkout.
+ */
+export const CUSTOM_FIELD_TYPE_OPTIONS: Array<{
+  value: "text" | "number";
+  label: string;
+}> = [
+  { value: "text", label: "Text" },
+  { value: "number", label: "Number" },
+];
+
+/**
+ * Number answers accept digits and common formatting characters (phone
+ * numbers, dates, account numbers) and must contain at least one digit.
+ */
+export const FORMATTED_NUMBER_PATTERN = /^[0-9+\-()/\s]+$/;
+
+export function isValidFormattedNumber(value: string): boolean {
+  const trimmed = value.trim();
+  return FORMATTED_NUMBER_PATTERN.test(trimmed) && /\d/.test(trimmed);
+}
 
 export const UPLOAD_MIME_OPTIONS: Array<{
   value: CheckoutUploadMimeType;
@@ -27,23 +46,8 @@ export const UPLOAD_MIME_OPTIONS: Array<{
   accept: string;
 }> = [{ value: "application/pdf", label: "PDF documents", accept: ".pdf" }];
 
-export function isOptionField(type: PaymentLinkFieldType): boolean {
-  return type === "select" || type === "radio" || type === "checkbox";
-}
-
 export function isFileField(type: PaymentLinkFieldType): boolean {
   return type === "file";
-}
-
-export function isTextLikeField(type: PaymentLinkFieldType): boolean {
-  return (
-    type === "text" ||
-    type === "textarea" ||
-    type === "email" ||
-    type === "tel" ||
-    type === "number" ||
-    type === "date"
-  );
 }
 
 export function acceptForField(field: Pick<PaymentLinkField, "allowedFileTypes" | "type">): string {

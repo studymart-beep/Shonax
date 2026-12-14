@@ -48,6 +48,31 @@ export type PaymentStatus =
   | "partially_refunded"
   | "disputed";
 
+/** Every status the backend can store, for filters and report selection. */
+export const PAYMENT_STATUSES = [
+  "pending",
+  "processing",
+  "requires_action",
+  "successful",
+  "failed",
+  "cancelled",
+  "refunded",
+  "partially_refunded",
+  "disputed",
+] as const;
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  pending: "Pending",
+  processing: "Processing",
+  requires_action: "Requires action",
+  successful: "Successful",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  refunded: "Refunded",
+  partially_refunded: "Partially refunded",
+  disputed: "Disputed",
+};
+
 export type Transaction = {
   id: string;
   reference: string;
@@ -285,7 +310,6 @@ export type PaymentLink = {
   code: string;
   title: string;
   description: string | null;
-  imageUrl: string | null;
   amountMinor: number;
   currency: string;
   status: PaymentLinkStatus;
@@ -303,7 +327,6 @@ export type PublicPaymentLink = {
   code: string;
   title: string;
   description: string | null;
-  imageUrl: string | null;
   amountMinor: number;
   currency: string;
   status: PaymentLinkStatus;
@@ -371,6 +394,31 @@ export type CurrencyTotal = {
   count: number;
 };
 
+/**
+ * Per-currency payment-link totals.
+ *
+ * `grossCollectedMinor` is the sum of payments that were actually collected
+ * (statuses successful, partially_refunded and refunded).
+ * `refundedMinor` is the sum of succeeded refunds for those payments.
+ * `netCollectedMinor` is the remaining collected amount after refunds:
+ * a fully refunded payment contributes zero.
+ *
+ * Currencies are always reported separately and never added together.
+ * Counts are payment counts, independent from monetary totals.
+ */
+export type PaymentLinkCurrencySummary = {
+  currency: string;
+  grossCollectedMinor: number;
+  refundedMinor: number;
+  netCollectedMinor: number;
+  successfulCount: number;
+  partiallyRefundedCount: number;
+  refundedCount: number;
+  pendingCount: number;
+  failedCount: number;
+  disputedCount: number;
+};
+
 export type PaymentLinkStats = {
   paymentLinkId: string;
   successfulPayments: number;
@@ -382,6 +430,61 @@ export type PaymentLinkStats = {
 
 export type PaymentLinkWithStats = PaymentLink & {
   stats: PaymentLinkStats;
+};
+
+/**
+ * Merchant-wide totals for the Payment Links overview.
+ *
+ * Click tracking is not recorded by the backend, so `clicks` is always null;
+ * the interface must show "not tracked" rather than a made-up figure.
+ */
+export type PaymentLinkSummary = {
+  totalLinks: number;
+  successfulPayments: number;
+  partiallyRefundedPayments: number;
+  refundedPayments: number;
+  pendingPayments: number;
+  failedPayments: number;
+  disputedPayments: number;
+  collected: PaymentLinkCurrencySummary[];
+  clicks: null;
+};
+
+export const PAYMENT_REPORT_FORMATS = ["pdf", "xlsx"] as const;
+export type PaymentReportFormat = (typeof PAYMENT_REPORT_FORMATS)[number];
+
+/**
+ * Transaction columns the merchant can include in a per-link report.
+ * Customer fields are separate and identified as `customer.*` or `custom.*`.
+ */
+export const PAYMENT_REPORT_TRANSACTION_COLUMNS = [
+  { id: "reference", label: "Payment reference" },
+  { id: "status", label: "Payment status" },
+  { id: "amount", label: "Amount paid" },
+  { id: "currency", label: "Currency" },
+  { id: "refundedAmount", label: "Refunded amount" },
+  { id: "netAmount", label: "Net amount" },
+  { id: "createdAt", label: "Payment date" },
+  { id: "verifiedAt", label: "Verified date" },
+  { id: "paymentMethod", label: "Payment method" },
+] as const;
+
+export type PaymentReportTransactionColumnId =
+  (typeof PAYMENT_REPORT_TRANSACTION_COLUMNS)[number]["id"];
+
+/** Standard customer fields that may be collected by a payment link. */
+export const PAYMENT_REPORT_STANDARD_FIELDS = [
+  { id: "customer.name", label: "Full Name" },
+  { id: "customer.email", label: "Email Address" },
+  { id: "customer.phone", label: "Phone Number" },
+] as const;
+
+export type PaymentReportRequest = {
+  format: PaymentReportFormat;
+  statuses: PaymentStatus[];
+  /** `customer.name`, `customer.email`, `customer.phone` or `custom.<fieldId>`. */
+  customerFields: string[];
+  transactionColumns: string[];
 };
 
 export type LinkPayment = {

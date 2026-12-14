@@ -82,7 +82,7 @@ export default async function PaymentLinkDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ error?: string; created?: string }>;
+  searchParams?: Promise<{ error?: string; created?: string; tab?: string }>;
 }) {
   await requireVerifiedUser();
   const format = await getDisplayFormat();
@@ -681,9 +681,11 @@ export default async function PaymentLinkDetailPage({
       </section>
 
       <LinkDetailTabs
+        key={query.tab ?? "payments"}
         payments={paymentsPanel}
         summary={summaryPanel}
         share={sharePanel}
+        initialTab={query.tab}
       />
 
       <section className="overflow-hidden rounded-2xl border border-line bg-white">

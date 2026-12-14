@@ -1,7 +1,9 @@
 import pino from "pino";
 import type {
+  CheckoutSubmissionSnapshot,
   DataStore,
   FxQuoteRecord,
+  PaymentLinkExportPayment,
   StoredExchangeRateSnapshot,
   StoredPayment,
   PaymentLink,
@@ -58,6 +60,10 @@ export function createTestContext(options?: {
   paymentStatus?: string;
   /** Omit success/cancel URLs from test config (misconfiguration tests). */
   noSuccessUrl?: boolean;
+  /** Make the fake private storage refuse removals. */
+  storageRemoveFails?: boolean;
+  /** Payment rows returned by the per-link report export. */
+  exportPayments?: PaymentLinkExportPayment[];
 }) {
   const config = loadConfig({
     NODE_ENV: "test",
@@ -173,7 +179,6 @@ export function createTestContext(options?: {
     code: "lnk_test",
     title: "Test link",
     description: null,
-    imageUrl: null,
     amountMinor: 5000,
     currency: "USD",
     status: "active",
@@ -592,8 +597,19 @@ export function createTestContext(options?: {
       if (ownerId !== identities["customer-token"]!.id || id !== link.id) return null;
       return { ...link, ...(patch as Record<string, unknown>) } as PaymentLink;
     },
-    deletePaymentLink: async (ownerId, id) =>
+    removePaymentLink: async (ownerId, id) =>
       ownerId === identities["customer-token"]!.id && id === link.id,
+    getPaymentLinksSummary: async () => ({
+      totalLinks: 1,
+      successfulPayments: 0,
+      partiallyRefundedPayments: 0,
+      refundedPayments: 0,
+      pendingPayments: 0,
+      failedPayments: 0,
+      disputedPayments: 0,
+      collected: [],
+      clicks: null,
+    }),
     getPaymentLinkStats: async () => ({
       paymentLinkId: link.id,
       successfulPayments: 0,
@@ -604,8 +620,44 @@ export function createTestContext(options?: {
       ...options?.linkStats,
     }),
     listPaymentLinkStats: async () => ({}),
-    listPaymentLinkPayments: async () => ({ items: [], total: 0 }),
+    listPaymentLinkPayments: async () => ({
+      items: [],
+      total: options?.linkStats?.successfulPayments ?? 0,
+    }),
     listPaymentLinkAudit: async () => [],
+    listPaymentLinkExportPayments: async (ownerId, linkId, opts) => {
+      if (ownerId !== identities["customer-token"]!.id || linkId !== link.id) {
+        return { items: [], total: 0 };
+      }
+      const matching = (options?.exportPayments ?? []).filter((payment) =>
+        opts.statuses.includes(payment.status),
+      );
+      return {
+        items: matching.slice(opts.offset, opts.offset + opts.limit),
+        total: matching.length,
+      };
+    },
+    listCheckoutSubmissionSnapshots: async (ownerId, linkId, paymentIds) => {
+      if (ownerId !== identities["customer-token"]!.id || linkId !== link.id) {
+        return [];
+      }
+      return submissions
+        .filter(
+          (row) =>
+            typeof row.paymentId === "string" &&
+            paymentIds.includes(row.paymentId),
+        )
+        .map((row) => ({
+          id: row.id as string,
+          paymentId: row.paymentId as string,
+          fieldSnapshot: (row.fieldSnapshot ?? []) as CheckoutSubmissionSnapshot["fieldSnapshot"],
+          answers: (row.answers ?? {}) as CheckoutSubmissionSnapshot["answers"],
+          customerName: (row.customerName ?? null) as string | null,
+          customerEmail: (row.customerEmail ?? null) as string | null,
+          customerPhone: (row.customerPhone ?? null) as string | null,
+          createdAt: nowIso,
+        }));
+    },
     listPaymentLinkSubmissions: async (ownerId, linkId) => {
       if (ownerId !== identities["customer-token"]!.id || linkId !== link.id) return [];
       return submissions.map((row) => {
@@ -732,6 +784,10 @@ export function createTestContext(options?: {
       calls.attachCheckoutUploadsToPayment = [...(calls.attachCheckoutUploadsToPayment ?? []), [input]];
     },
     listExpiredPendingUploads: async () => [],
+    listCheckoutUploadsForLink: async (ownerId, linkId) =>
+      [...uploads.values()]
+        .filter((upload) => upload.ownerId === ownerId && upload.paymentLinkId === linkId)
+        .map((upload) => ({ id: upload.id, storagePath: upload.storagePath })),
     deleteCheckoutUpload: async (id) => { uploads.delete(id as string); },
     findOrCreateCustomer: async () => "dddddddd-dddd-dddd-dddd-dddddddddddd",
     createPayment: async (input) => {
@@ -1142,6 +1198,9 @@ export function createTestContext(options?: {
       return buffer;
     },
     async remove(paths) {
+      if (options?.storageRemoveFails) {
+        throw new Error("The uploaded files could not be removed.");
+      }
       for (const path of paths) storageBuffers.delete(path);
     },
     async createSignedDownloadUrl(path, opts) {

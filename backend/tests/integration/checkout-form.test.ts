@@ -513,3 +513,102 @@ test("historical submissions keep their snapshot after the form is edited", asyn
   assert.equal(submissions.body.data[0].answers[0].value, "Old School");
   assert.equal(submissions.body.data[0].paymentStatus, "pending");
 });
+
+test("number fields keep common formatting and required text/number fields are enforced", () => {
+  const fields: PaymentLinkField[] = [
+    { id: "phone", label: "Phone number", type: "number", required: true },
+    { id: "note", label: "Note", type: "text", required: true },
+  ];
+
+  for (const value of [
+    "08012345678",
+    "+2348012345678",
+    "12/04/2026",
+    "123-456-789",
+    "(080) 123 4567",
+  ]) {
+    const { answers } = validateCustomFieldResponses(fields, {
+      phone: value,
+      note: "ok",
+    });
+    assert.equal(answers.phone, value, `number answer is kept verbatim: ${value}`);
+  }
+
+  const expectBad = (responses: Record<string, string>, pattern: RegExp) => {
+    assert.throws(
+      () => validateCustomFieldResponses(fields, responses),
+      (error: unknown) => {
+        assert.ok(error instanceof ApiError);
+        assert.match((error as Error).message, pattern);
+        return true;
+      },
+    );
+  };
+
+  expectBad({ note: "ok" }, /Phone number.*required/);
+  expectBad({ phone: "0801" }, /Note.*required/);
+  expectBad({ phone: "not-a-number", note: "ok" }, /must be a number/);
+  expectBad({ phone: "///", note: "ok" }, /must be a number/);
+
+  // Historical optional fields keep working as optional.
+  const legacyOptional: PaymentLinkField[] = [
+    { id: "legacy", label: "Legacy note", type: "text", required: false },
+  ];
+  assert.deepEqual(validateCustomFieldResponses(legacyOptional, {}), {
+    answers: {},
+    fileUploadIds: [],
+  });
+});
+
+test("formatted number answers are stored with the submission and payment", async () => {
+  const context = createTestContext({
+    link: {
+      customFields: [
+        { id: "phone", label: "Phone number", type: "number", required: true },
+        { id: "notes", label: "Notes", type: "text", required: true },
+      ],
+    },
+  });
+  const quoteId = [...context.quotes.keys()][0]!;
+  const body = {
+    name: "Guest",
+    email: "guest@example.com",
+    currency: "USD",
+    fxQuoteId: quoteId,
+  };
+
+  const blocked = await request(context.app)
+    .post("/api/v1/public/payment-links/lnk_test/checkout")
+    .set("Idempotency-Key", "checkout-number-missing")
+    .send(body);
+  assert.equal(blocked.status, 400);
+  assert.match(blocked.body.error.message, /Phone number.*required/);
+
+  const accepted = await request(context.app)
+    .post("/api/v1/public/payment-links/lnk_test/checkout")
+    .set("Idempotency-Key", "checkout-number-formatted")
+    .send({
+      ...body,
+      customFields: { phone: "+234 801 234 5678", notes: "Leave at gate" },
+    });
+  assert.equal(accepted.status, 201);
+
+  const submission = context.calls.createCheckoutSubmission?.[0]?.[0] as {
+    fieldSnapshot: PaymentLinkField[];
+    answers: Record<string, string>;
+  };
+  assert.deepEqual(
+    submission.fieldSnapshot.map((field) => [field.id, field.label, field.type]),
+    [
+      ["phone", "Phone number", "number"],
+      ["notes", "Notes", "text"],
+    ],
+  );
+  assert.equal(submission.answers.phone, "+234 801 234 5678");
+  assert.equal(submission.answers.notes, "Leave at gate");
+
+  const payment = context.calls.createPayment?.[0]?.[0] as {
+    customFieldResponses: Record<string, string>;
+  };
+  assert.equal(payment.customFieldResponses.phone, "+234 801 234 5678");
+});

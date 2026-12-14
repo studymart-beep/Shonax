@@ -147,14 +147,6 @@ function OrderSummaryPanel({ link }: { link: PublicPaymentLink }) {
       />
 
       <div className="relative lg:mt-[268px]">
-        {link.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={link.imageUrl}
-            alt=""
-            className="mb-6 h-40 w-full rounded-2xl object-cover sm:h-48"
-          />
-        ) : null}
         <h2 className="text-2xl font-extrabold tracking-tight text-[#0a3d26] sm:text-[30px]">
           Order Summary
         </h2>

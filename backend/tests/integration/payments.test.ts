@@ -393,3 +393,298 @@ test("editing non-financial fields never needs historical confirmation", async (
   assert.equal(response.status, 200);
   assert.equal(response.body.data.title, "Updated title");
 });
+
+test("payment link summary, deactivation and retention-aware deletion", async () => {
+  const context = createTestContext();
+
+  const summary = await request(context.app)
+    .get("/api/v1/payment-links/summary")
+    .set(ownerHeaders);
+  assert.equal(summary.status, 200);
+  assert.equal(summary.body.data.totalLinks, 1);
+  assert.equal(summary.body.data.clicks, null);
+
+  const anonymousSummary = await request(context.app).get(
+    "/api/v1/payment-links/summary",
+  );
+  assert.equal(anonymousSummary.status, 401);
+
+  const foreignDeactivate = await request(context.app)
+    .delete(`/api/v1/payment-links/${LINK_ID}`)
+    .set(otherHeaders);
+  assert.equal(foreignDeactivate.status, 404);
+
+  // DELETE keeps its original meaning: deactivate, never delete.
+  const deactivated = await request(context.app)
+    .delete(`/api/v1/payment-links/${LINK_ID}`)
+    .set(ownerHeaders);
+  assert.equal(deactivated.status, 200);
+  assert.equal(deactivated.body.data.status, "disabled");
+  assert.equal(deactivated.body.data.id, LINK_ID);
+
+  const removed = await request(context.app)
+    .delete(`/api/v1/payment-links/${LINK_ID}/permanent`)
+    .set(ownerHeaders);
+  assert.equal(removed.status, 200);
+  assert.equal(removed.body.data.deleted, true);
+
+  // A link with payment records is never hard-deleted.
+  const withHistory = createTestContext({ linkStats: { successfulPayments: 1 } });
+  const retained = await request(withHistory.app)
+    .delete(`/api/v1/payment-links/${LINK_ID}/permanent`)
+    .set(ownerHeaders);
+  assert.equal(retained.status, 409);
+  assert.match(retained.body.error.message, /Deactivate/i);
+});
+
+test("permanent deletion cleans only this link's private uploads", async () => {
+  const context = createTestContext();
+  const ownerId = context.identities["customer-token"]!.id;
+  const now = new Date().toISOString();
+  const ownUpload = {
+    id: "99999999-9999-4999-8999-999999999999",
+    ownerId,
+    paymentLinkId: LINK_ID,
+    submissionId: null,
+    paymentId: null,
+    fieldId: "document",
+    storagePath: "checkout-uploads/own-link/file.pdf",
+    originalName: "file.pdf",
+    contentType: "application/pdf",
+    sizeBytes: 10,
+    status: "verified" as const,
+    checksumSha256: null,
+    createdAt: now,
+    verifiedAt: now,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  };
+  const foreignUpload = {
+    ...ownUpload,
+    id: "88888888-8888-4888-8888-888888888888",
+    ownerId: context.identities["other-customer-token"]!.id,
+    paymentLinkId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    storagePath: "checkout-uploads/other-link/file.pdf",
+  };
+  context.uploads.set(ownUpload.id, ownUpload);
+  context.uploads.set(foreignUpload.id, foreignUpload);
+  context.storageBuffers.set(ownUpload.storagePath, Buffer.from("own"));
+  context.storageBuffers.set(foreignUpload.storagePath, Buffer.from("other"));
+
+  const removed = await request(context.app)
+    .delete(`/api/v1/payment-links/${LINK_ID}/permanent`)
+    .set(ownerHeaders);
+  assert.equal(removed.status, 200);
+  assert.equal(removed.body.data.storageObjectsRemoved, 1);
+  assert.equal(context.storageBuffers.has(ownUpload.storagePath), false);
+  assert.equal(context.storageBuffers.has(foreignUpload.storagePath), true);
+  assert.ok(context.uploads.has(foreignUpload.id));
+});
+
+test("a storage cleanup failure aborts permanent deletion instead of orphaning files", async () => {
+  const context = createTestContext({ storageRemoveFails: true });
+  const ownerId = context.identities["customer-token"]!.id;
+  const now = new Date().toISOString();
+  const upload = {
+    id: "77777777-7777-4777-8777-777777777777",
+    ownerId,
+    paymentLinkId: LINK_ID,
+    submissionId: null,
+    paymentId: null,
+    fieldId: "document",
+    storagePath: "checkout-uploads/own-link/keep.pdf",
+    originalName: "keep.pdf",
+    contentType: "application/pdf",
+    sizeBytes: 10,
+    status: "verified" as const,
+    checksumSha256: null,
+    createdAt: now,
+    verifiedAt: now,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  };
+  context.uploads.set(upload.id, upload);
+  context.storageBuffers.set(upload.storagePath, Buffer.from("keep"));
+
+  const failed = await request(context.app)
+    .delete(`/api/v1/payment-links/${LINK_ID}/permanent`)
+    .set(ownerHeaders);
+  assert.equal(failed.status, 502);
+  assert.equal(failed.body.error.code, "storage_cleanup_failed");
+  assert.match(failed.body.error.message, /not deleted/i);
+  // The link and its upload row are still present for a safe retry.
+  assert.ok(context.uploads.has(upload.id));
+  const stillThere = await request(context.app)
+    .get(`/api/v1/payment-links/${LINK_ID}`)
+    .set(ownerHeaders);
+  assert.equal(stillThere.status, 200);
+});
+
+function binaryParser(
+  res: NodeJS.ReadableStream,
+  callback: (error: Error | null, body?: Buffer) => void,
+) {
+  const chunks: Buffer[] = [];
+  res.on("data", (chunk: Buffer) => chunks.push(chunk));
+  res.on("end", () => callback(null, Buffer.concat(chunks)));
+}
+
+function exportPayment(
+  id: string,
+  status: "successful" | "failed" | "pending" | "refunded" | "partially_refunded",
+): import("../../src/server/data/types.js").PaymentLinkExportPayment {
+  return {
+    id,
+    reference: `SHX-${id}`,
+    status,
+    amountMinor: 10000,
+    currency: "NGN",
+    baseAmountMinor: 10000,
+    baseCurrency: "NGN",
+    customerName: `Customer ${id}`,
+    customerEmail: `${id}@example.com`,
+    customerPhone: null,
+    paymentMethod: "card",
+    customFields: {},
+    refundedMinor: status === "refunded" ? 10000 : status === "partially_refunded" ? 4000 : 0,
+    createdAt: "2026-12-10T12:00:00.000Z",
+    verifiedAt: "2026-12-10T12:05:00.000Z",
+  };
+}
+
+const exportColumns = ["reference", "amount", "currency"];
+
+test("per-link report export enforces ownership, statuses and formats", async () => {
+  const payments = [
+    exportPayment("p1", "successful"),
+    exportPayment("p2", "failed"),
+    exportPayment("p3", "pending"),
+    exportPayment("p4", "refunded"),
+    exportPayment("p5", "partially_refunded"),
+  ];
+  const context = createTestContext({ exportPayments: payments });
+  const requestBody = {
+    format: "xlsx",
+    statuses: ["successful"],
+    customerFields: [],
+    transactionColumns: exportColumns,
+  };
+
+  const foreign = await request(context.app)
+    .post(`/api/v1/payment-links/${LINK_ID}/export`)
+    .set(otherHeaders)
+    .send(requestBody);
+  assert.equal(foreign.status, 404);
+
+  const successful = await request(context.app)
+    .post(`/api/v1/payment-links/${LINK_ID}/export`)
+    .set(ownerHeaders)
+    .send(requestBody)
+    .buffer(true)
+    .parse(binaryParser);
+  assert.equal(successful.status, 200);
+  assert.match(successful.headers["content-type"], /spreadsheetml/);
+  assert.match(successful.headers["content-disposition"], /\.xlsx"/);
+  assert.ok(Buffer.isBuffer(successful.body) && successful.body.length > 0);
+
+  for (const [status, expected] of [
+    ["failed", 200],
+    ["pending", 200],
+    ["refunded", 200],
+    ["partially_refunded", 200],
+  ] as const) {
+    const response = await request(context.app)
+      .post(`/api/v1/payment-links/${LINK_ID}/export`)
+      .set(ownerHeaders)
+      .send({ ...requestBody, statuses: [status] })
+      .buffer(true)
+      .parse(binaryParser);
+    assert.equal(response.status, expected, status);
+  }
+
+  const multi = await request(context.app)
+    .post(`/api/v1/payment-links/${LINK_ID}/export`)
+    .set(ownerHeaders)
+    .send({
+      ...requestBody,
+      format: "pdf",
+      statuses: ["successful", "failed", "pending"],
+    })
+    .buffer(true)
+    .parse(binaryParser);
+  assert.equal(multi.status, 200);
+  assert.match(multi.headers["content-type"], /application\/pdf/);
+  assert.ok(Buffer.isBuffer(multi.body));
+  assert.ok(multi.body.subarray(0, 5).toString() === "%PDF-");
+});
+
+test("report export reports empty selections, empty results and allows deactivated links", async () => {
+  const context = createTestContext();
+  const baseBody = {
+    format: "pdf",
+    statuses: ["successful"],
+    customerFields: [],
+    transactionColumns: exportColumns,
+  };
+
+  const noRecords = await request(context.app)
+    .post(`/api/v1/payment-links/${LINK_ID}/export`)
+    .set(ownerHeaders)
+    .send(baseBody);
+  assert.equal(noRecords.status, 400);
+  assert.equal(noRecords.body.error.code, "no_records");
+
+  const noStatuses = await request(context.app)
+    .post(`/api/v1/payment-links/${LINK_ID}/export`)
+    .set(ownerHeaders)
+    .send({ ...baseBody, statuses: [] });
+  assert.equal(noStatuses.status, 400);
+
+  const noColumns = await request(context.app)
+    .post(`/api/v1/payment-links/${LINK_ID}/export`)
+    .set(ownerHeaders)
+    .send({ ...baseBody, customerFields: [], transactionColumns: [] });
+  assert.equal(noColumns.status, 400);
+  assert.equal(noColumns.body.error.code, "no_fields");
+
+  const amountWithoutCurrency = await request(context.app)
+    .post(`/api/v1/payment-links/${LINK_ID}/export`)
+    .set(ownerHeaders)
+    .send({ ...baseBody, transactionColumns: ["reference", "amount"] });
+  assert.equal(amountWithoutCurrency.status, 400);
+
+  const disabled = createTestContext({
+    link: { status: "disabled" },
+    exportPayments: [exportPayment("p1", "successful")],
+  });
+  const disabledExport = await request(disabled.app)
+    .post(`/api/v1/payment-links/${LINK_ID}/export`)
+    .set(ownerHeaders)
+    .send(baseBody)
+    .buffer(true)
+    .parse(binaryParser);
+  assert.equal(disabledExport.status, 200);
+});
+
+test("report export retrieves more than 1,000 records without truncation", async () => {
+  const many = Array.from({ length: 1001 }, (_, index) =>
+    exportPayment(`p${index}`, "successful"),
+  );
+  const context = createTestContext({ exportPayments: many });
+
+  const response = await request(context.app)
+    .post(`/api/v1/payment-links/${LINK_ID}/export`)
+    .set(ownerHeaders)
+    .send({
+      format: "xlsx",
+      statuses: ["successful"],
+      customerFields: [],
+      transactionColumns: exportColumns,
+    })
+    .buffer(true)
+    .parse(binaryParser);
+
+  assert.equal(response.status, 200);
+  const audit = (context.calls.audit ?? []).at(-1)?.[0] as {
+    metadata: { recordCount: number };
+  };
+  assert.equal(audit.metadata.recordCount, 1001);
+});

@@ -19,12 +19,17 @@ export function LinkDetailTabs({
   payments,
   summary,
   share,
+  initialTab,
 }: {
   payments: ReactNode;
   summary: ReactNode;
   share: ReactNode;
+  /** Deep link target, e.g. the Summary tab from "View Analytics". */
+  initialTab?: string;
 }) {
-  const [active, setActive] = useState<TabId>("payments");
+  const [active, setActive] = useState<TabId>(() =>
+    TABS.some((tab) => tab.id === initialTab) ? (initialTab as TabId) : "payments",
+  );
 
   return (
     <div>

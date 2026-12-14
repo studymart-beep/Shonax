@@ -915,7 +915,7 @@ function GuestCustomField({
       : field.type === "tel"
         ? "tel"
         : field.type === "number"
-          ? "number"
+          ? "text"
           : field.type === "date"
             ? "date"
             : "text";
@@ -930,7 +930,10 @@ function GuestCustomField({
         id={`pay-custom-${field.id}`}
         name={`customField:${field.id}`}
         type={inputType}
-        placeholder={field.placeholder}
+        placeholder={
+          field.placeholder ??
+          (field.type === "number" ? "e.g. 08012345678 or 12/04/2026" : undefined)
+        }
         maxLength={
           field.type === "email" ? 254 : field.type === "tel" ? 40 : (field.maxLength ?? 500)
         }
@@ -938,7 +941,7 @@ function GuestCustomField({
         disabled={disabled}
         onChange={onClearError}
         {...ariaProps}
-        inputMode={field.type === "number" ? "decimal" : field.type === "tel" ? "tel" : undefined}
+        inputMode={field.type === "tel" ? "tel" : undefined}
         autoComplete={field.type === "email" ? "email" : field.type === "tel" ? "tel" : undefined}
         className={inputClass}
       />

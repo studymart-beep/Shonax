@@ -48,7 +48,6 @@ function publicLink(record: PublicPaymentLinkRecord): PublicPaymentLink {
     code: link.code,
     title: link.title,
     description: link.description,
-    imageUrl: link.imageUrl,
     amountMinor: link.amountMinor,
     currency: link.currency,
     status: link.status,

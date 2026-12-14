@@ -14,6 +14,7 @@ import type {
   PaymentLinkAuditEntry,
   PaymentLinkField,
   PaymentLinkStats,
+  PaymentLinkSummary,
   PaymentLinkWithStats,
   Payout,
   PayoutAccountResponse,
@@ -31,7 +32,6 @@ import {
 export type PaymentLinkInput = {
   title: string;
   description: string | null;
-  imageUrl?: string | null;
   amountMinor: number;
   currency: string;
   status?: "active" | "disabled";
@@ -75,6 +75,10 @@ export function listPaymentLinks(
       to: options.to,
     })}`,
   );
+}
+
+export function getPaymentLinksSummary(): Promise<ApiResult<PaymentLinkSummary>> {
+  return serverApiFetch("/api/v1/payment-links/summary");
 }
 
 export function getPaymentLink(id: string): Promise<ApiResult<PaymentLink>> {
@@ -126,10 +130,23 @@ export function updatePaymentLink(
   });
 }
 
-export async function disablePaymentLink(id: string): Promise<ApiResult<{ id: string }>> {
+export async function disablePaymentLink(id: string): Promise<ApiResult<{ id: string; status: string }>> {
   return serverApiFetch(`/api/v1/payment-links/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+/**
+ * Permanently removes a link with no payment history. Links with payments are
+ * refused by the backend so financial records are never destroyed.
+ */
+export async function deletePaymentLink(
+  id: string,
+): Promise<ApiResult<{ id: string; deleted: boolean; storageObjectsRemoved: number }>> {
+  return serverApiFetch(
+    `/api/v1/payment-links/${encodeURIComponent(id)}/permanent`,
+    { method: "DELETE" },
+  );
 }
 
 export function listPaymentLinkSubmissions(

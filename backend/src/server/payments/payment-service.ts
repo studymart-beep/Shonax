@@ -38,6 +38,17 @@ function linkHasExpired(expiresAt: string | null): boolean {
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^\+?[0-9\s().-]+$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * Number answers may carry ordinary formatting (phone numbers, dates,
+ * account numbers): digits plus spaces, +, -, / and parentheses.
+ */
+const FORMATTED_NUMBER_PATTERN = /^[0-9+\-()/\s]+$/;
+const PLAIN_NUMBER_PATTERN = /^-?\d+(\.\d+)?$/;
+
+export function isValidFormattedNumber(value: string): boolean {
+  const trimmed = value.trim();
+  return FORMATTED_NUMBER_PATTERN.test(trimmed) && /\d/.test(trimmed);
+}
 
 /**
  * Phone numbers are accepted in international formats (spaces, dashes,
@@ -184,15 +195,20 @@ export function validateCustomFieldResponses(
     }
 
     if (field.type === "number") {
-      const parsed = Number(value);
-      if (!Number.isFinite(parsed)) {
+      if (!isValidFormattedNumber(value)) {
         throw ApiError.badRequest(`"${field.label}" must be a number.`);
       }
-      if (field.min !== undefined && parsed < field.min) {
-        throw ApiError.badRequest(`"${field.label}" must be at least ${field.min}.`);
-      }
-      if (field.max !== undefined && parsed > field.max) {
-        throw ApiError.badRequest(`"${field.label}" must be at most ${field.max}.`);
+      // Formatted values (0801 234 5678, 12/04/2026) are kept verbatim.
+      // Numeric limits only apply to plain numeric answers.
+      const trimmed = value.trim();
+      if (PLAIN_NUMBER_PATTERN.test(trimmed) && (field.min !== undefined || field.max !== undefined)) {
+        const parsed = Number(trimmed);
+        if (field.min !== undefined && parsed < field.min) {
+          throw ApiError.badRequest(`"${field.label}" must be at least ${field.min}.`);
+        }
+        if (field.max !== undefined && parsed > field.max) {
+          throw ApiError.badRequest(`"${field.label}" must be at most ${field.max}.`);
+        }
       }
     }
 

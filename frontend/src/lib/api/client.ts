@@ -191,6 +191,79 @@ export async function serverApiFetch<T>(
   };
 }
 
+/**
+ * Authenticated server-side request for file downloads (PDF/XLSX reports).
+ * Errors are still decoded from the JSON error envelope.
+ */
+export async function serverApiFetchBinary(
+  path: string,
+  init: { method?: "GET" | "POST"; body?: unknown } = {},
+): Promise<
+  ApiResult<{
+    body: ArrayBuffer;
+    contentType: string;
+    contentDisposition: string | null;
+  }>
+> {
+  const apiConfig = getApiConfig();
+  const baseUrl = apiConfig.baseUrl;
+  if (!baseUrl) return configFailure(apiConfig);
+
+  const token = await getAccessToken();
+  if (!token) {
+    return failure(
+      "unauthenticated",
+      401,
+      "no_session",
+      "Your session is unavailable. Please sign in again.",
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/pdf, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json",
+        ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch {
+    return failure(
+      "unavailable",
+      null,
+      "network_error",
+      "We couldn't connect right now. Please try again.",
+    );
+  }
+
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as
+      | ApiErrorBody
+      | null;
+    return failure(
+      mapStatus(response.status),
+      response.status,
+      payload?.error?.code ?? null,
+      payload?.error?.message ??
+        "We couldn't generate that report. Please try again.",
+    );
+  }
+
+  return {
+    ok: true,
+    data: {
+      body: await response.arrayBuffer(),
+      contentType: response.headers.get("content-type") ?? "application/octet-stream",
+      contentDisposition: response.headers.get("content-disposition"),
+    },
+  };
+}
+
 /** Public server-side request (payment-link lookup before guest checkout). */
 export async function serverPublicApiFetch<T>(
   path: string,

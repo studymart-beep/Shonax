@@ -10,11 +10,11 @@ import { createPaymentLinkAction } from "@/app/actions/payment-links";
 import { initialPaymentLinkFormState } from "@/lib/dashboard/payment-link-form-state";
 import { formatMinorCurrency, majorToMinor } from "@/lib/dashboard/format";
 import {
-  FIELD_TYPE_OPTIONS,
+  CUSTOM_FIELD_TYPE_OPTIONS,
+  FIELD_TYPE_LABELS,
   acceptForField,
   createFieldId,
   isFileField,
-  isOptionField,
 } from "@/lib/payments/field-types";
 import { ShonaxLogo } from "@/components/brand/logo";
 import {
@@ -97,7 +97,9 @@ function SectionHeading({
 }
 
 function emptyField(createId: () => string): PaymentLinkField {
-  return { id: createId(), label: "", type: "text", required: false };
+  // Text and Number fields are mandatory by design: there is no
+  // Optional/Required selector in the builder.
+  return { id: createId(), label: "", type: "text", required: true };
 }
 
 export function CreatePaymentLinkForm({
@@ -121,7 +123,6 @@ export function CreatePaymentLinkForm({
   const [expiresAt, setExpiresAt] = useState("");
   const [neverExpires, setNeverExpires] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [expandedField, setExpandedField] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
 
   const symbol =
@@ -135,29 +136,14 @@ export function CreatePaymentLinkForm({
 
   function addCustomField() {
     if (customFields.length >= MAX_FIELDS) return;
-    const field = emptyField(nextFieldId);
-    setCustomFields((current) => [...current, field]);
-    setExpandedField(field.id);
+    setCustomFields((current) => [...current, emptyField(nextFieldId)]);
   }
 
   function updateCustomField(index: number, patch: Partial<PaymentLinkField>) {
     setCustomFields((current) =>
-      current.map((field, position) => {
-        if (position !== index) return field;
-        const next = { ...field, ...patch };
-        if (patch.type) {
-          if (!isOptionField(patch.type)) delete next.options;
-          else if (!next.options?.length) next.options = ["Option 1"];
-          if (!isFileField(patch.type)) {
-            delete next.allowedFileTypes;
-            delete next.maxFileSizeMb;
-          } else if (!next.allowedFileTypes?.length) {
-            next.allowedFileTypes = ["application/pdf"];
-            next.maxFileSizeMb = 5;
-          }
-        }
-        return next;
-      }),
+      current.map((field, position) =>
+        position === index ? { ...field, ...patch } : field,
+      ),
     );
   }
 
@@ -349,14 +335,15 @@ export function CreatePaymentLinkForm({
         <div className="mt-7 border-t border-[#eef0f8] pt-6">
           <SectionHeading index={3} title="Additional Information" />
           <p className="mt-1.5 text-sm text-[#5b6478]">
-            Add questions to collect the specific details you need from customers
-            before they pay.
+            Add the details you need from customers before they pay. Fields
+            appear at checkout in this order and every one is required.
           </p>
           <FieldError id="link-custom-fields-error" message={state.fieldErrors.customFields} />
 
           {customFields.length === 0 ? (
             <p className="mt-4 rounded-xl border border-dashed border-[#e2e6f2] bg-[#fafbfe] px-4 py-3 text-xs text-[#5b6478]">
-              No custom fields yet. Add the details you need from customers.
+              No custom fields yet. Add a Text or Number field if you need more
+              than the customer details above.
             </p>
           ) : (
             <ul className="mt-4 space-y-2.5">
@@ -367,25 +354,11 @@ export function CreatePaymentLinkForm({
                 >
                   <div className="flex items-center gap-2 px-3 py-2.5">
                     <GripIcon className="h-4 w-4 shrink-0 text-[#b6bccb]" />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedField((current) =>
-                          current === field.id ? null : field.id,
-                        )
-                      }
-                      aria-expanded={expandedField === field.id}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <span className="block truncate text-sm font-semibold text-[#0f172a]">
-                        {field.label || "Untitled field"}
-                      </span>
-                    </button>
-                    <span className="hidden shrink-0 text-xs text-[#5b6478] sm:block">
-                      {FIELD_TYPE_OPTIONS.find((option) => option.value === field.type)?.label}
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[#0f172a]">
+                      {field.label || "Untitled field"}
                     </span>
-                    <span className="shrink-0 text-xs font-medium text-[#5b6478]">
-                      {field.required ? "Required" : "Optional"}
+                    <span className="hidden shrink-0 rounded-full bg-[#f2f4fa] px-2 py-0.5 text-[11px] font-medium text-[#5b6478] sm:block">
+                      {FIELD_TYPE_LABELS[field.type]}
                     </span>
                     <div className="ml-1 flex shrink-0 items-center gap-0.5">
                       <button
@@ -418,125 +391,50 @@ export function CreatePaymentLinkForm({
                     </div>
                   </div>
 
-                  {expandedField === field.id ? (
-                    <div className="grid gap-3 border-t border-[#eef0f8] px-3 py-3 sm:grid-cols-2">
-                      <div className="sm:col-span-2">
-                        <Label htmlFor={`custom-field-${index}`}>Question / label</Label>
-                        <input
-                          id={`custom-field-${index}`}
-                          value={field.label}
-                          onChange={(event) =>
-                            updateCustomField(index, { label: event.target.value })
-                          }
-                          maxLength={120}
-                          disabled={pending}
-                          placeholder="e.g. Delivery address"
-                          className={`mt-1.5 ${inputClass}`}
-                        />
-                      </div>
-                      <div>
-                        <Label htmlFor={`custom-field-type-${index}`}>Field type</Label>
-                        <select
-                          id={`custom-field-type-${index}`}
-                          value={field.type}
-                          onChange={(event) =>
-                            updateCustomField(index, {
-                              type: event.target.value as PaymentLinkFieldType,
-                            })
-                          }
-                          disabled={pending}
-                          className={`mt-1.5 ${inputClass}`}
-                        >
-                          {FIELD_TYPE_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="flex items-end pb-2">
-                        <label className="flex items-center gap-2 text-sm text-[#0f172a]">
-                          <input
-                            type="checkbox"
-                            checked={field.required}
-                            onChange={(event) =>
-                              updateCustomField(index, { required: event.target.checked })
-                            }
-                            disabled={pending}
-                            className="h-4 w-4 rounded accent-[#0b6b2c]"
-                          />
-                          Required field
-                        </label>
-                      </div>
-                      <div className="sm:col-span-2">
-                        <Label htmlFor={`custom-field-ph-${index}`}>
-                          Placeholder (optional)
-                        </Label>
-                        <input
-                          id={`custom-field-ph-${index}`}
-                          value={field.placeholder ?? ""}
-                          onChange={(event) =>
-                            updateCustomField(index, {
-                              placeholder: event.target.value || undefined,
-                            })
-                          }
-                          maxLength={120}
-                          disabled={pending}
-                          placeholder="Shown in the empty field"
-                          className={`mt-1.5 ${inputClass}`}
-                        />
-                      </div>
-                      {isOptionField(field.type) ? (
-                        <div className="sm:col-span-2">
-                          <Label htmlFor={`custom-field-options-${index}`}>
-                            Options — one per line
-                          </Label>
-                          <textarea
-                            id={`custom-field-options-${index}`}
-                            rows={3}
-                            value={(field.options ?? []).join("\n")}
-                            onChange={(event) =>
-                              updateCustomField(index, {
-                                options: event.target.value
-                                  .split("\n")
-                                  .map((line) => line.trim())
-                                  .filter(Boolean),
-                              })
-                            }
-                            disabled={pending}
-                            placeholder={"Option 1\nOption 2"}
-                            className={`mt-1.5 ${textareaClass}`}
-                          />
-                        </div>
-                      ) : null}
-                      {isFileField(field.type) ? (
-                        <div className="sm:col-span-2">
-                          <Label htmlFor={`custom-field-maxmb-${index}`}>
-                            Maximum file size (MB, 1–10)
-                          </Label>
-                          <input
-                            id={`custom-field-maxmb-${index}`}
-                            type="number"
-                            min={1}
-                            max={10}
-                            value={field.maxFileSizeMb ?? 5}
-                            onChange={(event) =>
-                              updateCustomField(index, {
-                                maxFileSizeMb: event.target.value
-                                  ? Number(event.target.value)
-                                  : undefined,
-                              })
-                            }
-                            disabled={pending}
-                            className={`mt-1.5 ${inputClass}`}
-                          />
-                          <p className="mt-1 text-xs text-[#5b6478]">
-                            PDF documents only.
-                          </p>
-                        </div>
-                      ) : null}
+                  <div className="grid gap-3 border-t border-[#eef0f8] px-3 py-3 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor={`custom-field-${index}`}>Field label</Label>
+                      <input
+                        id={`custom-field-${index}`}
+                        value={field.label}
+                        onChange={(event) =>
+                          updateCustomField(index, { label: event.target.value })
+                        }
+                        maxLength={120}
+                        disabled={pending}
+                        placeholder="e.g. Phone number"
+                        className={`mt-1.5 ${inputClass}`}
+                      />
                     </div>
-                  ) : null}
+                    <div>
+                      <Label htmlFor={`custom-field-type-${index}`}>Field type</Label>
+                      <select
+                        id={`custom-field-type-${index}`}
+                        value={field.type}
+                        onChange={(event) =>
+                          updateCustomField(index, {
+                            type: event.target.value as PaymentLinkFieldType,
+                          })
+                        }
+                        disabled={pending}
+                        className={`mt-1.5 ${inputClass}`}
+                      >
+                        {CUSTOM_FIELD_TYPE_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                        {field.type !== "text" && field.type !== "number" ? (
+                          <option value={field.type} disabled>
+                            {FIELD_TYPE_LABELS[field.type]} (legacy)
+                          </option>
+                        ) : null}
+                      </select>
+                      <p className="mt-1 text-xs text-[#5b6478]">
+                        Text or Number. Every field is required.
+                      </p>
+                    </div>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -726,10 +624,12 @@ function PreviewField({
 }
 
 function PreviewCustomField({ field }: { field: PaymentLinkField }) {
+  const mandatory =
+    field.required || field.type === "text" || field.type === "number";
   const label = (
     <p className="text-[11px] font-semibold text-[#0f172a]">
       {field.label || "Untitled field"}
-      {field.required ? <span className="ml-0.5 text-[#fc4f5b]">*</span> : null}
+      {mandatory ? <span className="ml-0.5 text-[#fc4f5b]">*</span> : null}
     </p>
   );
   const control = "mt-1 h-9 w-full rounded-lg border border-[#dfe4f2] bg-white px-3 text-xs text-[#0f172a] placeholder:text-[#9aa3b5]";
@@ -779,14 +679,18 @@ function PreviewCustomField({ field }: { field: PaymentLinkField }) {
     );
   }
   const inputType =
-    field.type === "email" ? "email" : field.type === "tel" ? "tel" : field.type === "number" ? "number" : field.type === "date" ? "date" : "text";
+    field.type === "email" ? "email" : field.type === "tel" ? "tel" : field.type === "number" ? "text" : field.type === "date" ? "date" : "text";
   return (
     <div>
       {label}
       <input
         disabled
         type={inputType}
-        placeholder={field.placeholder}
+        inputMode={field.type === "number" ? "text" : undefined}
+        placeholder={
+          field.placeholder ??
+          (field.type === "number" ? "e.g. 08012345678 or 12/04/2026" : undefined)
+        }
         className={control}
       />
     </div>

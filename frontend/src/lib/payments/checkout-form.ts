@@ -1,9 +1,10 @@
 import type { PaymentLinkField } from "@shonax/backend/contracts";
-import { isFileField } from "./field-types";
+import { isFileField, isValidFormattedNumber } from "./field-types";
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PHONE_PATTERN = /^\+?[0-9\s().-]+$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const PLAIN_NUMBER_PATTERN = /^-?\d+(\.\d+)?$/;
 
 /**
  * Phone numbers are accepted in international formats (spaces, dashes,
@@ -144,18 +145,22 @@ export function validateCheckoutFields(
       continue;
     }
     if (field.type === "number") {
-      const parsed = Number(value);
-      if (!Number.isFinite(parsed)) {
+      if (!isValidFormattedNumber(value)) {
         errors[field.id] = `"${field.label}" must be a number.`;
         continue;
       }
-      if (field.min !== undefined && parsed < field.min) {
-        errors[field.id] = `"${field.label}" must be at least ${field.min}.`;
-        continue;
-      }
-      if (field.max !== undefined && parsed > field.max) {
-        errors[field.id] = `"${field.label}" must be at most ${field.max}.`;
-        continue;
+      // Formatted answers such as 0801 234 5678 or 12/04/2026 are kept as
+      // entered; numeric limits only apply to plain numeric values.
+      if (PLAIN_NUMBER_PATTERN.test(value) && (field.min !== undefined || field.max !== undefined)) {
+        const parsed = Number(value);
+        if (field.min !== undefined && parsed < field.min) {
+          errors[field.id] = `"${field.label}" must be at least ${field.min}.`;
+          continue;
+        }
+        if (field.max !== undefined && parsed > field.max) {
+          errors[field.id] = `"${field.label}" must be at most ${field.max}.`;
+          continue;
+        }
       }
     }
     if (

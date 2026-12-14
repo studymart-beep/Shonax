@@ -25,6 +25,7 @@ import type {
   PaymentLinkField,
   PaymentLinkFieldType,
   PaymentLinkStats,
+  PaymentLinkSummary,
   PaymentStatus,
   Payout,
   PayoutAccount,
@@ -39,9 +40,12 @@ import type {
 import type { AppConfig } from "../config.js";
 import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
+import { mapPaymentLinkSummaryRows } from "./payment-link-summary.js";
+import type { PaymentLinkSummaryRpcRow } from "./payment-link-summary.js";
 import type {
   AuditInput,
   CheckoutSubmissionInput,
+  CheckoutSubmissionSnapshot,
   CheckoutUploadRecord,
   CreateCheckoutUploadInput,
   CreateFxQuoteInput,
@@ -58,6 +62,7 @@ import type {
   NotificationDeliveryUpdate,
   PaymentLinkInput,
   PaymentLinkUpdate,
+  PaymentLinkExportPayment,
   ProviderEventInput,
   ProviderEventRecord,
   PublicPaymentLinkRecord,
@@ -635,7 +640,7 @@ export class SupabaseDataStore implements DataStore {
     let query = this.client
       .from("payment_links")
       .select(
-        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+        "id, code, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
         { count: "exact" },
       )
       .eq("owner_id", ownerId)
@@ -659,8 +664,14 @@ export class SupabaseDataStore implements DataStore {
     }
     if (options.search) {
       query = query.or(
-        `title.ilike.%${options.search}%,code.ilike.%${options.search}%`,
+        `title.ilike.%${options.search}%,code.ilike.%${options.search}%,description.ilike.%${options.search}%`,
       );
+    }
+    if (options.from) {
+      query = query.gte("created_at", options.from);
+    }
+    if (options.to) {
+      query = query.lte("created_at", options.to);
     }
 
     const { data, error, count } = await query;
@@ -672,11 +683,32 @@ export class SupabaseDataStore implements DataStore {
     };
   }
 
+  async getPaymentLinksSummary(ownerId: string): Promise<PaymentLinkSummary> {
+    const links = await this.client
+      .from("payment_links")
+      .select("id", { count: "exact", head: true })
+      .eq("owner_id", ownerId);
+    if (links.error) this.fail("getPaymentLinksSummary.links", links.error);
+
+    // Grouping and refund math happen in Postgres (see the migration). The
+    // function returns at most one row per currency, so API row limits can
+    // never truncate the underlying payments.
+    const { data, error } = await this.client.rpc("payment_link_summary", {
+      p_owner_id: ownerId,
+    });
+    if (error) this.fail("getPaymentLinksSummary.payments", error);
+
+    return mapPaymentLinkSummaryRows(
+      (data ?? []) as PaymentLinkSummaryRpcRow[],
+      links.count ?? 0,
+    );
+  }
+
   async getPaymentLink(ownerId: string, id: string): Promise<PaymentLink | null> {
     const { data, error } = await this.client
       .from("payment_links")
       .select(
-        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+        "id, code, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
       )
       .eq("owner_id", ownerId)
       .eq("id", id)
@@ -697,7 +729,6 @@ export class SupabaseDataStore implements DataStore {
         code: input.code,
         title: input.title,
         description: input.description,
-        image_url: input.imageUrl,
         amount_minor: input.amountMinor,
         currency: input.currency,
         status: input.status,
@@ -708,7 +739,7 @@ export class SupabaseDataStore implements DataStore {
         expires_at: input.expiresAt,
       })
       .select(
-        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+        "id, code, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
       )
       .single<Row>();
 
@@ -730,7 +761,6 @@ export class SupabaseDataStore implements DataStore {
     const update: Row = {};
     if (patch.title !== undefined) update.title = patch.title;
     if (patch.description !== undefined) update.description = patch.description;
-    if (patch.imageUrl !== undefined) update.image_url = patch.imageUrl;
     if (patch.amountMinor !== undefined) update.amount_minor = patch.amountMinor;
     if (patch.currency !== undefined) update.currency = patch.currency;
     if (patch.status !== undefined) update.status = patch.status;
@@ -760,7 +790,7 @@ export class SupabaseDataStore implements DataStore {
       .eq("owner_id", ownerId)
       .eq("id", id)
       .select(
-        "id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+        "id, code, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
       )
       .maybeSingle<Row>();
 
@@ -768,16 +798,16 @@ export class SupabaseDataStore implements DataStore {
     return data ? mapPaymentLink(data) : null;
   }
 
-  async deletePaymentLink(ownerId: string, id: string): Promise<boolean> {
+  async removePaymentLink(ownerId: string, id: string): Promise<boolean> {
     const { data, error } = await this.client
       .from("payment_links")
-      .update({ status: "disabled" })
+      .delete()
       .eq("owner_id", ownerId)
       .eq("id", id)
       .select("id")
       .maybeSingle<Row>();
 
-    if (error) this.fail("deletePaymentLink", error);
+    if (error) this.fail("removePaymentLink", error);
     return Boolean(data);
   }
 
@@ -785,7 +815,7 @@ export class SupabaseDataStore implements DataStore {
     const { data, error } = await this.client
       .from("payment_links")
       .select(
-        "id, owner_id, code, title, description, image_url, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+        "id, owner_id, code, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
       )
       .eq("code", code)
       .maybeSingle<Row>();
@@ -1080,6 +1110,107 @@ export class SupabaseDataStore implements DataStore {
     });
   }
 
+  async listPaymentLinkExportPayments(
+    ownerId: string,
+    linkId: string,
+    options: { statuses: PaymentStatus[]; limit: number; offset: number },
+  ): Promise<ListResult<PaymentLinkExportPayment>> {
+    const { data, error, count } = await this.client
+      .from("payments")
+      .select(
+        "id, reference, status, amount_minor, currency, base_amount_minor, base_currency, customer_name, customer_email, customer_phone, payment_method, metadata, created_at, verified_at",
+        { count: "exact" },
+      )
+      .eq("owner_id", ownerId)
+      .eq("payment_link_id", linkId)
+      .in("status", options.statuses)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(options.offset, options.offset + options.limit - 1);
+
+    if (error) this.fail("listPaymentLinkExportPayments", error);
+
+    const rows = (data ?? []) as Row[];
+    const ids = rows.map((row) => text(row.id));
+    const refunded = new Map<string, number>();
+
+    if (ids.length > 0) {
+      const { data: refundRows, error: refundError } = await this.client
+        .from("refunds")
+        .select("payment_id, amount_minor")
+        .eq("owner_id", ownerId)
+        .eq("status", "succeeded")
+        .in("payment_id", ids);
+      if (refundError) this.fail("listPaymentLinkExportPayments.refunds", refundError);
+      for (const row of (refundRows ?? []) as Row[]) {
+        const paymentId = text(row.payment_id);
+        refunded.set(paymentId, (refunded.get(paymentId) ?? 0) + number(row.amount_minor));
+      }
+    }
+
+    return {
+      items: rows.map((row) => {
+        const id = text(row.id);
+        return {
+          id,
+          reference: text(row.reference),
+          status: mapPaymentStatus(row.status),
+          amountMinor: number(row.amount_minor),
+          currency: text(row.currency),
+          baseAmountMinor:
+            row.base_amount_minor === null || row.base_amount_minor === undefined
+              ? null
+              : number(row.base_amount_minor),
+          baseCurrency: nullableText(row.base_currency),
+          customerName: nullableText(row.customer_name),
+          customerEmail: nullableText(row.customer_email),
+          customerPhone: nullableText(row.customer_phone),
+          paymentMethod: nullableText(row.payment_method),
+          customFields: mapCustomFieldResponses(row.metadata),
+          refundedMinor: refunded.get(id) ?? 0,
+          createdAt: iso(row.created_at),
+          verifiedAt: nullableText(row.verified_at),
+        };
+      }),
+      total: count ?? 0,
+    };
+  }
+
+  async listCheckoutSubmissionSnapshots(
+    ownerId: string,
+    linkId: string,
+    paymentIds: string[],
+  ): Promise<CheckoutSubmissionSnapshot[]> {
+    if (paymentIds.length === 0) return [];
+
+    const { data, error } = await this.client
+      .from("checkout_submissions")
+      .select(
+        "id, payment_id, field_snapshot, answers, customer_name, customer_email, customer_phone, created_at",
+      )
+      .eq("owner_id", ownerId)
+      .eq("payment_link_id", linkId)
+      .in("payment_id", paymentIds)
+      .order("created_at", { ascending: false });
+
+    if (error) this.fail("listCheckoutSubmissionSnapshots", error);
+
+    return ((data ?? []) as Row[])
+      .map((row) => ({
+        id: text(row.id),
+        paymentId: nullableText(row.payment_id),
+        fieldSnapshot: mapFieldSnapshot(row.field_snapshot),
+        answers: mapRawSubmissionAnswers(row.answers),
+        customerName: nullableText(row.customer_name),
+        customerEmail: nullableText(row.customer_email),
+        customerPhone: nullableText(row.customer_phone),
+        createdAt: iso(row.created_at),
+      }))
+      .filter(
+        (row): row is CheckoutSubmissionSnapshot => Boolean(row.paymentId),
+      );
+  }
+
   async createCheckoutSubmission(
     input: CheckoutSubmissionInput,
   ): Promise<{ id: string; created: boolean }> {
@@ -1263,6 +1394,24 @@ export class SupabaseDataStore implements DataStore {
       .limit(limit);
 
     if (error) this.fail("listExpiredPendingUploads", error);
+    return ((data ?? []) as Row[]).map((row) => ({
+      id: text(row.id),
+      storagePath: text(row.storage_path),
+    }));
+  }
+
+  async listCheckoutUploadsForLink(
+    ownerId: string,
+    linkId: string,
+  ): Promise<Array<Pick<CheckoutUploadRecord, "id" | "storagePath">>> {
+    const { data, error } = await this.client
+      .from("checkout_uploads")
+      .select("id, storage_path")
+      .eq("owner_id", ownerId)
+      .eq("payment_link_id", linkId)
+      .order("created_at", { ascending: true });
+
+    if (error) this.fail("listCheckoutUploadsForLink", error);
     return ((data ?? []) as Row[]).map((row) => ({
       id: text(row.id),
       storagePath: text(row.storage_path),
@@ -2584,7 +2733,6 @@ function mapPaymentLink(row: Row): PaymentLink {
     code: text(row.code),
     title: text(row.title),
     description: nullableText(row.description),
-    imageUrl: nullableText(row.image_url),
     amountMinor: number(row.amount_minor),
     currency: text(row.currency),
     status: mapPaymentLinkStatus(row.status, expiresAt),
@@ -2675,6 +2823,22 @@ function mapUploadSummary(row: Row): CheckoutUploadSummary {
 
 function mapFieldSnapshot(value: unknown): PaymentLinkField[] {
   return mapCustomFields(value);
+}
+
+function mapRawSubmissionAnswers(
+  value: unknown,
+): Record<string, string | string[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: Record<string, string | string[]> = {};
+  for (const [key, entry] of Object.entries(value as Row)) {
+    if (typeof entry === "string") result[key] = entry;
+    else if (Array.isArray(entry)) {
+      result[key] = entry.filter(
+        (item): item is string => typeof item === "string",
+      );
+    }
+  }
+  return result;
 }
 
 function mapSubmissionAnswers(

@@ -148,3 +148,50 @@ test("custom field formats mirror the backend rules", () => {
     {},
   );
 });
+
+test("required text and number custom fields are enforced and number formatting is accepted", () => {
+  const customFields: PaymentLinkField[] = [
+    { id: "phone", label: "Phone number", type: "number", required: true },
+    { id: "note", label: "Note", type: "text", required: true },
+  ];
+
+  for (const value of [
+    "08012345678",
+    "+2348012345678",
+    "12/04/2026",
+    "123-456-789",
+    "(080) 123 4567",
+  ]) {
+    const errors = validateCheckoutFields({
+      ...base,
+      customFields,
+      customValues: { phone: value, note: "ok" },
+    });
+    assert.deepEqual(errors, {}, value);
+  }
+
+  assert.equal(
+    validateCheckoutFields({
+      ...base,
+      customFields,
+      customValues: { note: "ok" },
+    }).phone,
+    '"Phone number" is required.',
+  );
+  assert.equal(
+    validateCheckoutFields({
+      ...base,
+      customFields,
+      customValues: { phone: "0801" },
+    }).note,
+    '"Note" is required.',
+  );
+  assert.equal(
+    validateCheckoutFields({
+      ...base,
+      customFields,
+      customValues: { phone: "not-a-number", note: "ok" },
+    }).phone,
+    '"Phone number" must be a number.',
+  );
+});

@@ -97,7 +97,8 @@ export class SupabaseCheckoutStorage implements CheckoutStorage {
     if (paths.length === 0) return;
     const { error } = await this.client.storage.from(this.bucket).remove(paths);
     if (error) {
-      this.logger.warn({ err: error }, "Uploaded file cleanup failed");
+      this.logger.error({ err: error }, "Uploaded file cleanup failed");
+      throw new Error("The uploaded files could not be removed.");
     }
   }
 

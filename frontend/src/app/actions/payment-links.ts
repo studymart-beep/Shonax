@@ -14,6 +14,7 @@ import { majorToMinor } from "@/lib/dashboard/format";
 import type { PaymentLinkFormState } from "@/lib/dashboard/payment-link-form-state";
 import {
   createPaymentLink,
+  deletePaymentLink,
   disablePaymentLink,
   reopenPaymentLink,
   updatePaymentLink,
@@ -162,7 +163,6 @@ function parseCustomFields(raw: string): PaymentLinkField[] | string {
 function readLinkFields(formData: FormData) {
   const title = value(formData, "title");
   const description = value(formData, "description");
-  const imageUrl = value(formData, "imageUrl");
   const currency = value(formData, "currency").toUpperCase();
   const amount = value(formData, "amount");
   const expiresAtRaw = value(formData, "expiresAt");
@@ -176,10 +176,6 @@ function readLinkFields(formData: FormData) {
 
   if (description.length > 500) {
     fieldErrors.description = "Description must be 500 characters or fewer.";
-  }
-
-  if (imageUrl && !/^https?:\/\//i.test(imageUrl)) {
-    fieldErrors.imageUrl = "Image URL must start with http:// or https://.";
   }
 
   if (!/^[A-Z]{3}$/.test(currency)) {
@@ -211,7 +207,6 @@ function readLinkFields(formData: FormData) {
     values: {
       title,
       description: description || null,
-      imageUrl: imageUrl || null,
       amountMinor: amountMinor ?? 0,
       currency,
       expiresAt,
@@ -378,4 +373,26 @@ export async function reopenPaymentLinkAction(formData: FormData): Promise<void>
       ? returnTo
       : paymentLinkDetailRoute(id);
   redirect(safeReturnTo);
+}
+
+export async function deletePaymentLinkAction(formData: FormData): Promise<void> {
+  await requireVerifiedUser();
+  const id = String(formData.get("id") ?? "").trim();
+
+  if (!id) {
+    redirect(`${ROUTES.dashboardPaymentLinks}?error=missing-link`);
+  }
+
+  const result = await deletePaymentLink(id);
+  if (!result.ok) {
+    // A link with payment history is kept for financial record retention.
+    const error =
+      result.code === "conflict" ? "delete_has_payments" : "delete";
+    redirect(`${ROUTES.dashboardPaymentLinks}?error=${error}`);
+  }
+
+  revalidatePath(ROUTES.dashboardPaymentLinks);
+  revalidatePath(ROUTES.dashboard);
+  revalidatePath(ROUTES.dashboardPayments);
+  redirect(`${ROUTES.dashboardPaymentLinks}?deleted=1`);
 }

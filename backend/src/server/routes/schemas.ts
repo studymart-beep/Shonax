@@ -4,6 +4,8 @@ import {
   CURRENCY_DISPLAY_PREFERENCES,
   DATE_FORMATS,
   PAYMENT_LINK_FIELD_TYPES,
+  PAYMENT_REPORT_FORMATS,
+  PAYMENT_STATUSES,
   SUPPORTED_LANGUAGES,
   THEME_PREFERENCES,
 } from "../../contracts/index.js";
@@ -181,22 +183,10 @@ export const paymentLinkFieldsSchema = z
     }
   });
 
-const imageUrlSchema = z
-  .string()
-  .trim()
-  .max(2_048)
-  .url("must be a valid absolute URL")
-  .refine(
-    (value) => /^https?:\/\//i.test(value),
-    "must use http or https",
-  )
-  .nullable()
-  .optional();
 
 export const paymentLinkCreateSchema = z.object({
   title: z.string().trim().min(1).max(160),
   description: z.string().trim().max(500).nullable().optional(),
-  imageUrl: imageUrlSchema,
   amountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
   currency: currencySchema,
   status: z.enum(["active", "disabled"]).default("active"),
@@ -219,7 +209,6 @@ export const paymentLinkUpdateSchema = z
   .object({
     title: z.string().trim().min(1).max(160).optional(),
     description: z.string().trim().max(500).nullable().optional(),
-    imageUrl: imageUrlSchema,
     amountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
     currency: currencySchema.optional(),
     status: z.enum(["active", "disabled"]).optional(),
@@ -317,4 +306,20 @@ export const settlementQuerySchema = z.object({
   from: z.string().datetime({ offset: true }),
   to: z.string().datetime({ offset: true }),
   currency: currencySchema.optional(),
+});
+
+export const paymentReportExportSchema = z.object({
+  format: z.enum(PAYMENT_REPORT_FORMATS),
+  statuses: z
+    .array(z.enum(PAYMENT_STATUSES))
+    .min(1, "Select at least one payment status.")
+    .max(PAYMENT_STATUSES.length),
+  customerFields: z
+    .array(z.string().trim().min(1).max(120))
+    .max(100)
+    .default([]),
+  transactionColumns: z
+    .array(z.string().trim().min(1).max(60))
+    .max(20)
+    .default([]),
 });
