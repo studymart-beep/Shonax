@@ -882,6 +882,11 @@ export function createTestContext(options?: {
         ...(calls.markPaymentVerified ?? []),
         [input],
       ];
+      // Compare-and-set guard, matching SupabaseDataStore semantics: a
+      // stale writer must not overwrite a status someone else verified.
+      if (input.expectedStatus && payment.status !== input.expectedStatus) {
+        return;
+      }
       // Emulate the DB update so subsequent reads see the new status,
       // matching SupabaseDataStore.markPaymentVerified semantics.
       payment.status = input.status;

@@ -54,6 +54,7 @@ async function applyRefundToPayment(services: AppServices, paymentId: string) {
     providerPaymentId: payment.providerPaymentId,
     providerStatus: `refund:${status}`,
     paymentMethod: payment.paymentMethod ?? undefined,
+    expectedStatus: payment.status,
   });
 }
 

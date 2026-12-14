@@ -1627,6 +1627,7 @@ export class SupabaseDataStore implements DataStore {
     providerPaymentId: string | null;
     providerStatus: string | null;
     paymentMethod?: string | null;
+    expectedStatus?: PaymentStatus;
   }): Promise<void> {
     const update: Row = {
       status: input.status,
@@ -1640,10 +1641,17 @@ export class SupabaseDataStore implements DataStore {
       update.payment_method = input.paymentMethod;
     }
 
-    const { error } = await this.client
+    let query = this.client
       .from("payments")
       .update(update)
       .eq("id", input.paymentId);
+    // Compare-and-set so a slower, stale writer cannot overwrite a status
+    // that another webhook/callback/sweep already verified.
+    if (input.expectedStatus) {
+      query = query.eq("status", input.expectedStatus);
+    }
+
+    const { error } = await query;
 
     if (error) this.fail("markPaymentVerified", error);
   }

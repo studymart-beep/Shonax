@@ -36,8 +36,22 @@ function linkHasExpired(expiresAt: string | null): boolean {
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_PATTERN = /^[+()\d\s.-]{5,40}$/;
+const PHONE_PATTERN = /^\+?[0-9\s().-]+$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Phone numbers are accepted in international formats (spaces, dashes,
+ * dots, parentheses, optional leading +) but must contain a plausible
+ * number of digits. Shared by the customer phone field and custom tel
+ * fields so both entry points apply the same rule.
+ */
+export function isPlausiblePhoneNumber(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length < 5 || trimmed.length > 40) return false;
+  if (!PHONE_PATTERN.test(trimmed)) return false;
+  const digits = trimmed.replace(/\D/g, "").length;
+  return digits >= 7 && digits <= 15;
+}
 
 function isFileType(type: PaymentLinkField["type"]): boolean {
   return type === "file";
@@ -165,7 +179,7 @@ export function validateCustomFieldResponses(
       throw ApiError.badRequest(`"${field.label}" must be a valid email address.`);
     }
 
-    if (field.type === "tel" && !PHONE_PATTERN.test(value)) {
+    if (field.type === "tel" && !isPlausiblePhoneNumber(value)) {
       throw ApiError.badRequest(`"${field.label}" must be a valid phone number.`);
     }
 
@@ -296,6 +310,7 @@ export class PaymentService {
         providerPaymentId: verified.providerPaymentId,
         providerStatus: "amount_currency_or_reference_mismatch",
         paymentMethod: verified.paymentMethod ?? null,
+        expectedStatus: previousStatus,
       });
       await this.store.audit({
         actorId: null,
@@ -323,6 +338,7 @@ export class PaymentService {
       providerPaymentId: verified.providerPaymentId,
       providerStatus: verified.providerStatus,
       paymentMethod: verified.paymentMethod ?? null,
+      expectedStatus: previousStatus,
     });
 
     if (verified.status === "successful" && previousStatus !== "successful") {
@@ -462,6 +478,10 @@ export class PaymentService {
             : `The ${field} field is required for this payment link.`,
         );
       }
+    }
+
+    if (input.phone && !isPlausiblePhoneNumber(input.phone)) {
+      throw ApiError.badRequest("Enter a valid phone number.");
     }
 
     const validated = validateCustomFieldResponses(

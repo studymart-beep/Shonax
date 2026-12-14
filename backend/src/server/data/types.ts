@@ -422,6 +422,12 @@ export interface DataStore {
     providerPaymentId: string | null;
     providerStatus: string | null;
     paymentMethod?: string | null;
+    /**
+     * Compare-and-set guard: the update only applies when the payment is
+     * still in this status. Concurrent webhook/callback/sweep writers can
+     * then never overwrite a verified outcome with a stale one.
+     */
+    expectedStatus?: PaymentStatus;
   }): Promise<void>;
   setPaymentCheckout(input: {
     paymentId: string;

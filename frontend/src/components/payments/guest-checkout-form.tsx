@@ -16,11 +16,19 @@ import {
   isQuoteExpired,
   secondsUntil,
 } from "@/lib/payments/checkout";
+import { validateCheckoutFields, createSubmissionGate } from "@/lib/payments/checkout-form";
 import { formatMinorCurrency } from "@/lib/dashboard/format";
 import { buttonClasses } from "@/components/ui/button";
 import { Notice } from "@/components/ui/feedback";
 import { TextField } from "@/components/ui/form-field";
-import { RefreshIcon, UploadIcon } from "@/components/ui/icons";
+import {
+  ArrowRightIcon,
+  CreditCardIcon,
+  LockIcon,
+  RefreshIcon,
+  ShieldCheckIcon,
+  UploadIcon,
+} from "@/components/ui/icons";
 import {
   acceptForField,
   guessMimeTypeFromName,
@@ -98,6 +106,12 @@ export function GuestCheckoutForm({
   const idempotencyKey = useRef<string | null>(null);
   const requestRef = useRef(0);
   const initialized = useRef(false);
+  /**
+   * Set synchronously before the first await so a double click (or an
+   * Enter keypress while the request is in flight) can never create two
+   * payments, even before React re-renders the disabled button.
+   */
+  const submissionGate = useRef(createSubmissionGate());
   const [state, setState] = useState<CheckoutState>({ status: "idle" });
   const [currency, setCurrency] = useState<string>(() =>
     catalog ? (defaultChargeCurrency(catalog, baseCurrency) ?? "") : "",
@@ -244,48 +258,42 @@ export function GuestCheckoutForm({
   }
 
   /**
-   * Client-side required-field validation mirroring the backend checkout
-   * contract (the backend remains authoritative and re-validates).
+   * Client-side validation mirrors the backend checkout contract (the
+   * backend remains authoritative and re-validates every answer).
    * Returns errors keyed by field name/id, in display order.
    */
   function validateFields(form: FormData): Record<string, string> {
-    const errors: Record<string, string> = {};
-    const value = (name: string) => String(form.get(name) ?? "").trim();
-
-    if (collectName && !value("name")) {
-      errors.name = "Enter your full name.";
-    }
-    const email = value("email");
-    if (!email) {
-      errors.email = "Enter your email address.";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = "Enter a valid email address.";
-    }
-    if (collectPhone && !value("phone")) {
-      errors.phone = "Enter your phone number.";
-    }
-
+    const customValues: Record<string, string | string[]> = {};
     for (const field of customFields) {
-      if (!field.required) continue;
-      if (isFileField(field.type)) {
-        const existing = fileStates[field.id];
-        if (!existing?.file && !existing?.uploadId) {
-          errors[field.id] = `"${field.label}" requires a file upload.`;
-        }
-        continue;
-      }
+      if (isFileField(field.type)) continue;
       if (field.type === "checkbox") {
-        if (form.getAll(`customField:${field.id}`).length === 0) {
-          errors[field.id] = `Select at least one option for "${field.label}".`;
-        }
+        const values = form
+          .getAll(`customField:${field.id}`)
+          .map((entry) => String(entry));
+        if (values.length > 0) customValues[field.id] = values;
         continue;
       }
-      if (!value(`customField:${field.id}`)) {
-        errors[field.id] = `"${field.label}" is required.`;
-      }
+      const value = String(form.get(`customField:${field.id}`) ?? "");
+      if (value.trim()) customValues[field.id] = value;
     }
 
-    return errors;
+    return validateCheckoutFields({
+      collectName,
+      collectPhone,
+      values: {
+        name: String(form.get("name") ?? ""),
+        email: String(form.get("email") ?? ""),
+        phone: String(form.get("phone") ?? ""),
+      },
+      customFields,
+      customValues,
+      fileSelections: Object.fromEntries(
+        Object.entries(fileStates).map(([id, state]) => [
+          id,
+          { hasFile: Boolean(state.file || state.uploadId), uploadId: state.uploadId },
+        ]),
+      ),
+    });
   }
 
   function focusFirstError(errors: Record<string, string>) {
@@ -312,11 +320,12 @@ export function GuestCheckoutForm({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!checkoutAvailable || state.status === "submitting") return;
+    if (!checkoutAvailable || !submissionGate.current.tryEnter()) return;
 
     const form = new FormData(event.currentTarget);
     const errors = validateFields(form);
     if (Object.keys(errors).length > 0) {
+      submissionGate.current.leave();
       setFieldErrors(errors);
       focusFirstError(errors);
       return;
@@ -324,6 +333,7 @@ export function GuestCheckoutForm({
     setFieldErrors({});
 
     if (quoteState.status !== "ready") {
+      submissionGate.current.leave();
       setState({
         status: "error",
         message: "Wait for the locked exchange-rate quote before continuing.",
@@ -332,6 +342,7 @@ export function GuestCheckoutForm({
     }
 
     if (isQuoteExpired(quoteState.quote)) {
+      submissionGate.current.leave();
       setState({
         status: "error",
         message: "The exchange-rate quote expired. Refresh the rate and try again.",
@@ -357,6 +368,7 @@ export function GuestCheckoutForm({
           }
           if (!uploadId) {
             if (field.required) {
+              submissionGate.current.leave();
               setState({ status: "error", message: `"${field.label}" requires a file upload.` });
               return;
             }
@@ -376,6 +388,7 @@ export function GuestCheckoutForm({
         if (value) customFieldResponses[field.id] = value;
       }
     } catch (error) {
+      submissionGate.current.leave();
       setState({
         status: "error",
         message: error instanceof Error ? error.message : "A file upload failed. Please try again.",
@@ -400,6 +413,7 @@ export function GuestCheckoutForm({
     );
 
     if (!result.ok) {
+      submissionGate.current.leave();
       setState({ status: "error", message: result.message });
       if (result.code === "fx_quote_expired" || result.code === "fx_quote_invalid") {
         setQuoteState({ status: "idle" });
@@ -409,6 +423,7 @@ export function GuestCheckoutForm({
     }
 
     if (result.data.checkoutUrl) {
+      // Keep the guard closed: the browser is navigating to the provider.
       setState({
         status: "started",
         reference: result.data.reference,
@@ -427,10 +442,30 @@ export function GuestCheckoutForm({
 
   if (!checkoutAvailable || !catalog) {
     return (
-      <Notice tone="warning" title="Online checkout is not available yet">
-        {providerMessage ??
-          "This payment link can be viewed, but online payment is not available right now. No amount has been charged."}
-      </Notice>
+      <div className="space-y-5">
+        <header className="flex items-start gap-4">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent-strong">
+            <CreditCardIcon className="h-6 w-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/55">
+              Secure checkout
+            </p>
+            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-brand-text">
+              Checkout isn’t available
+            </h2>
+          </div>
+        </header>
+        <Notice tone="warning" title="Online checkout is not available yet">
+          {providerMessage ??
+            "This payment link can be viewed, but online payment is not available right now. No amount has been charged."}
+        </Notice>
+        <p className="flex items-start gap-1.5 text-xs leading-5 text-ink/55">
+          <LockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Nothing has been charged. You can safely close this page or contact
+          the business that shared the link.
+        </p>
+      </div>
     );
   }
 
@@ -472,7 +507,30 @@ export function GuestCheckoutForm({
   const submitting = state.status === "submitting";
 
   return (
-    <form className="mt-6 space-y-7" onSubmit={handleSubmit} noValidate>
+    <form
+      className="space-y-8"
+      onSubmit={handleSubmit}
+      noValidate
+      aria-busy={submitting}
+    >
+      <header className="flex items-start gap-4">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand text-on-brand shadow-[0_12px_24px_-14px_rgba(16,61,50,0.8)]">
+          <CreditCardIcon className="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/55">
+            Secure checkout
+          </p>
+          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-brand-text">
+            Payment details
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-ink/65">
+            Enter your details, review the amount, then continue to the secure
+            payment page.
+          </p>
+        </div>
+      </header>
+
       {state.status === "error" ? (
         <div aria-live="polite">
           <Notice tone="warning" title="Checkout could not start">
@@ -482,10 +540,15 @@ export function GuestCheckoutForm({
       ) : null}
 
       <section aria-labelledby="pay-details-heading">
-        <h3 id="pay-details-heading" className="text-base font-semibold text-ink">
-          Your details
-        </h3>
-        <p className="mt-1 text-xs leading-5 text-ink/60">
+        <div className="flex items-center gap-3">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent-strong">
+            1
+          </span>
+          <h3 id="pay-details-heading" className="text-base font-bold text-ink">
+            Your details
+          </h3>
+        </div>
+        <p className="mt-1.5 pl-10 text-xs leading-5 text-ink/60">
           We’ll use these details for your payment confirmation.
         </p>
 
@@ -531,8 +594,9 @@ export function GuestCheckoutForm({
               name="phone"
               type="tel"
               label="Phone number"
-              placeholder="Your phone number"
+              placeholder="+234 800 000 0000"
               autoComplete="tel"
+              inputMode="tel"
               maxLength={40}
               required
               disabled={submitting}
@@ -547,9 +611,14 @@ export function GuestCheckoutForm({
 
       {customFields.length > 0 ? (
         <section aria-labelledby="pay-additional-heading">
-          <h3 id="pay-additional-heading" className="text-base font-semibold text-ink">
-            Additional information
-          </h3>
+          <div className="flex items-center gap-3">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent-strong">
+              2
+            </span>
+            <h3 id="pay-additional-heading" className="text-base font-bold text-ink">
+              Additional information
+            </h3>
+          </div>
           <div className="mt-4 space-y-5">
             {customFields.map((field) => (
               <GuestCustomField
@@ -567,12 +636,17 @@ export function GuestCheckoutForm({
       ) : null}
 
       <section aria-labelledby="pay-amount-heading">
-        <h3 id="pay-amount-heading" className="text-base font-semibold text-ink">
-          Payment amount
-        </h3>
+        <div className="flex items-center gap-3">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent-strong">
+            {customFields.length > 0 ? 3 : 2}
+          </span>
+          <h3 id="pay-amount-heading" className="text-base font-bold text-ink">
+            Payment amount
+          </h3>
+        </div>
 
-        <div className="mt-4 rounded-2xl border border-line bg-ivory/50 p-4">
-          <label htmlFor="pay-currency" className="text-sm font-medium text-ink">
+        <div className="mt-4 rounded-2xl border border-brand/10 bg-brand-soft/40 p-4 sm:p-5">
+          <label htmlFor="pay-currency" className="text-sm font-semibold text-ink">
             Pay with
           </label>
           <select
@@ -581,7 +655,7 @@ export function GuestCheckoutForm({
             value={currency}
             onChange={(event) => handleCurrencyChange(event.target.value)}
             disabled={submitting || enabledCurrencies.length === 0}
-            className="mt-1.5 h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
+            className="mt-2 h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {enabledCurrencies.map((item) => (
               <option key={item.code} value={item.code}>
@@ -590,21 +664,21 @@ export function GuestCheckoutForm({
             ))}
           </select>
 
-          <div className="mt-4 rounded-xl bg-white px-4 py-3 shadow-sm">
+          <div className="mt-4 rounded-2xl bg-white px-4 py-4 shadow-[0_10px_25px_-20px_rgba(16,61,50,0.5)] ring-1 ring-line/60">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-ink/60">Listed price</span>
+              <span className="text-xs text-ink/55">Listed price</span>
               <span className="text-sm font-medium text-ink">
                 {formatMinorCurrency(baseAmountMinor, baseCurrency)}
               </span>
             </div>
-            <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-3">
-              <span className="text-sm font-medium text-ink">Amount to pay</span>
+            <div className="mt-3 flex items-end justify-between gap-3 border-t border-line pt-3">
+              <span className="text-sm font-semibold text-ink">Amount to pay</span>
               {quoteState.status === "loading" ? (
                 <span className="text-sm font-medium text-ink/55">
                   Fetching rate…
                 </span>
               ) : quote && !expired ? (
-                <span className="text-xl font-semibold text-brand-text">
+                <span className="text-right text-2xl font-extrabold tracking-tight text-brand-text">
                   {formatMinorCurrency(quote.convertedAmountMinor, quote.currency)}
                 </span>
               ) : (
@@ -612,13 +686,13 @@ export function GuestCheckoutForm({
               )}
             </div>
             {quote ? (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-[11px] text-ink/55">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-ink/55">
                 <span>
                   {quote.currency === quote.baseCurrency
                     ? "No conversion — charged in the pricing currency."
                     : formatRate(quote.rate, quote.baseCurrency, quote.currency)}
                 </span>
-                <span>
+                <span className={expired ? "font-semibold text-accent-strong" : ""}>
                   {expired
                     ? "Quote expired"
                     : `Locked for ${formatCountdown(remainingSeconds)}`}
@@ -626,10 +700,9 @@ export function GuestCheckoutForm({
               </div>
             ) : null}
             {quote ? (
-              <p className="mt-1 text-[11px] text-ink/45">
-                Reference rate from {quote.source} at{" "}
-                {formatRateTimestamp(quote.sourceTimestamp)}. Daily reference
-                rates are not live market rates.
+              <p className="mt-2 text-[11px] leading-4 text-ink/45">
+                Reference rate at {formatRateTimestamp(quote.sourceTimestamp)}.
+                Daily reference rates are not live market rates.
               </p>
             ) : null}
           </div>
@@ -663,23 +736,39 @@ export function GuestCheckoutForm({
         </div>
       </section>
 
-      <button
-        type="submit"
-        disabled={
-          submitting ||
-          !quote ||
-          expired ||
-          quoteState.status === "loading"
-        }
-        className={buttonClasses("primary", "lg", "w-full")}
-      >
-        {submitting ? "Continuing to secure payment…" : "Continue to Payment"}
-      </button>
+      <div className="space-y-4">
+        <button
+          type="submit"
+          disabled={
+            submitting ||
+            !quote ||
+            expired ||
+            quoteState.status === "loading"
+          }
+          className={buttonClasses(
+            "primary",
+            "lg",
+            "w-full shadow-[0_18px_35px_-18px_rgba(16,61,50,0.65)]",
+          )}
+        >
+          {submitting ? "Continuing to secure payment…" : "Continue to Payment"}
+          {submitting ? null : (
+            <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
 
-      <p className="text-center text-xs leading-6 text-ink/60">
-        The final amount is locked by SHONAX and cannot be changed in
-        this browser. SHONAX never stores your card details.
-      </p>
+        <p className="flex items-start justify-center gap-1.5 text-center text-xs leading-5 text-ink/60">
+          <LockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            The final amount is locked by SHONAX and cannot be changed in this
+            browser. SHONAX never stores your card details.
+          </span>
+        </p>
+        <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-ink/45">
+          <ShieldCheckIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Your payment is confirmed only after it has been verified.
+        </p>
+      </div>
     </form>
   );
 }
