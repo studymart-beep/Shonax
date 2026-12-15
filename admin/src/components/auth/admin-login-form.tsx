@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { AuthError } from "@supabase/supabase-js";
@@ -8,6 +9,9 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { buttonClasses } from "@/components/ui/button";
 import { TextField } from "@/components/ui/form-field";
+import { EyeIcon, EyeOffIcon } from "@/components/ui/icons";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function getAuthErrorMessage(error: AuthError | null): string {
   if (!error) return "Something went wrong. Please try again.";
@@ -40,20 +44,38 @@ export function AdminLoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const configured = isSupabaseConfigured();
+  const frontendBase = (
+    process.env.NEXT_PUBLIC_FRONTEND_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    ""
+  ).replace(/\/+$/, "");
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
 
-    if (!email.trim()) {
+    const normalizedEmail = email.trim();
+
+    if (!normalizedEmail) {
       setError("Email address is required.");
+      return;
+    }
+    if (!EMAIL_PATTERN.test(normalizedEmail)) {
+      setError("Enter a valid email address.");
       return;
     }
     if (!password) {
       setError("Password is required.");
+      return;
+    }
+    if (!configured) {
+      setError(
+        "Admin authentication is not configured for this deployment.",
+      );
       return;
     }
 
@@ -61,7 +83,7 @@ export function AdminLoginForm() {
     try {
       const supabase = getSupabaseBrowserClient();
       const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: normalizedEmail,
         password,
       });
 
@@ -70,12 +92,10 @@ export function AdminLoginForm() {
         return;
       }
 
-      router.push(ROUTES.admin);
+      router.replace(ROUTES.admin);
       router.refresh();
     } catch {
-      setError(
-        "Sign-in is temporarily unavailable. Please try again later.",
-      );
+      setError("Sign-in is temporarily unavailable. Please try again later.");
     } finally {
       setPending(false);
     }
@@ -102,6 +122,7 @@ export function AdminLoginForm() {
       {error ? (
         <div
           role="alert"
+          aria-live="polite"
           className="mt-6 rounded-2xl border border-accent/30 bg-accent/[0.08] px-4 py-3 text-sm leading-6 text-white/80"
         >
           {error}
@@ -117,6 +138,7 @@ export function AdminLoginForm() {
             label="Admin email"
             placeholder="admin@company.com"
             autoComplete="username"
+            inputMode="email"
             tone="dark"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -126,7 +148,7 @@ export function AdminLoginForm() {
           <TextField
             id="admin-password"
             name="password"
-            type="password"
+            type={showPassword ? "text" : "password"}
             label="Password"
             placeholder="Your password"
             autoComplete="current-password"
@@ -135,13 +157,54 @@ export function AdminLoginForm() {
             onChange={(event) => setPassword(event.target.value)}
             disabled={pending || !configured}
             required
+            trailing={
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                disabled={pending}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/5 hover:text-white disabled:opacity-50"
+              >
+                {showPassword ? (
+                  <EyeOffIcon className="h-4 w-4" />
+                ) : (
+                  <EyeIcon className="h-4 w-4" />
+                )}
+              </button>
+            }
           />
+
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span className="text-white/45">
+              Administrator accounts are provisioned separately.
+            </span>
+            {frontendBase ? (
+              <Link
+                href={`${frontendBase}/forgot-password`}
+                className="shrink-0 font-medium text-white/65 hover:text-white"
+              >
+                Forgot password?
+              </Link>
+            ) : null}
+          </div>
+
           <button
             type="submit"
             disabled={pending || !configured}
             className={buttonClasses("accent", "md", "w-full")}
           >
-            {pending ? "Signing in…" : "Sign in to admin console"}
+            {pending ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin rounded-full border-2 border-ink/30 border-t-ink"
+                />
+                Signing in…
+              </>
+            ) : (
+              "Sign in to admin console"
+            )}
           </button>
         </div>
       </form>

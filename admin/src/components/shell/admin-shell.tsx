@@ -3,23 +3,9 @@ import type { ReactNode } from "react";
 import { ROUTES } from "@/lib/routes";
 import { PoweredByRoyce, ShonaxLogo } from "@/components/brand/logo";
 import { LogoutButton } from "@/components/shell/logout-button";
+import { AdminNavigation } from "@/components/shell/admin-nav";
 import { Badge } from "@/components/ui/feedback";
 import { SkipLink } from "@/components/ui/skip-link";
-import {
-  CreditCardIcon,
-  DashboardIcon,
-  KeyRoundIcon,
-  SlidersIcon,
-  UsersIcon,
-} from "@/components/ui/icons";
-
-const adminNav = [
-  { label: "Overview", href: ROUTES.admin, icon: DashboardIcon, available: true },
-  { label: "Users", icon: UsersIcon, available: false },
-  { label: "Payments", icon: CreditCardIcon, available: false },
-  { label: "Access", icon: KeyRoundIcon, available: false },
-  { label: "Settings", icon: SlidersIcon, available: false },
-];
 
 function initials(name: string) {
   return name
@@ -28,84 +14,6 @@ function initials(name: string) {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join("");
-}
-
-function AdminNavigation() {
-  return (
-    <nav aria-label="Admin console" className="flex flex-col gap-1">
-      {adminNav.map((item) => {
-        const Icon = item.icon;
-
-        if (!item.available || !item.href) {
-          return (
-            <span
-              key={item.label}
-              aria-disabled="true"
-              className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-white/40"
-            >
-              <span className="flex items-center gap-3">
-                <Icon className="h-4 w-4" />
-                {item.label}
-              </span>
-              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-white/30">
-                Soon
-              </span>
-            </span>
-          );
-        }
-
-        return (
-          <Link
-            key={item.label}
-            href={item.href}
-            aria-current="page"
-            className="flex items-center gap-3 rounded-xl bg-white/[0.08] px-3 py-2.5 text-sm font-semibold text-white"
-          >
-            <Icon className="h-4 w-4 text-accent" />
-            {item.label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-function AdminMobileNavigation() {
-  return (
-    <nav
-      aria-label="Admin console"
-      className="flex gap-1 overflow-x-auto border-b border-white/10 bg-night px-3 py-2 lg:hidden"
-    >
-      {adminNav.map((item) => {
-        const Icon = item.icon;
-
-        if (!item.available || !item.href) {
-          return (
-            <span
-              key={item.label}
-              aria-disabled="true"
-              className="flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs font-medium text-white/40"
-            >
-              <Icon className="h-4 w-4" />
-              {item.label}
-            </span>
-          );
-        }
-
-        return (
-          <Link
-            key={item.label}
-            href={item.href}
-            aria-current="page"
-            className="flex shrink-0 items-center gap-2 rounded-full bg-white/10 px-3 py-2 text-xs font-semibold text-white"
-          >
-            <Icon className="h-4 w-4 text-accent" />
-            {item.label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
 }
 
 export function AdminShell({
@@ -140,7 +48,7 @@ export function AdminShell({
             <Badge tone="dark">Admin</Badge>
           </div>
 
-          <div className="flex flex-1 flex-col px-3 py-6">
+          <div className="flex flex-1 flex-col overflow-y-auto px-3 py-6">
             <div className="mb-3 flex items-center justify-between px-3">
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/50">
                 Console
@@ -201,7 +109,9 @@ export function AdminShell({
             </div>
           </header>
 
-          <AdminMobileNavigation />
+          <div className="border-b border-white/10 bg-night px-3 py-2 lg:hidden">
+            <AdminNavigation orientation="horizontal" />
+          </div>
 
           <header className="hidden h-16 items-center justify-between gap-4 border-b border-white/10 bg-night px-8 lg:flex">
             <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/65">

@@ -49,6 +49,8 @@ export type RecentTransaction = {
   customerName: string;
   description: string;
   amountMinor: number;
+  /** Merchant allocation after the platform commission, when collected. */
+  merchantAmountMinor?: number | null;
   currency: string;
   createdAt: string;
   status: PaymentStatus;
@@ -81,6 +83,7 @@ export function mapTransaction(transaction: ApiTransaction): RecentTransaction {
     customerName: transaction.customerName,
     description: transaction.description,
     amountMinor: transaction.amountMinor,
+    merchantAmountMinor: transaction.merchantAmountMinor ?? null,
     currency: transaction.currency,
     createdAt: transaction.createdAt,
     status: mapStatus(transaction.status),

@@ -76,6 +76,52 @@ test("administrators can access admin APIs using the trusted role", async () => 
   assert.equal(response.body.data.provider.configured, true);
 });
 
+test("admin session identity comes from the trusted backend role", async () => {
+  const { app } = createTestContext();
+
+  const admin = await request(app)
+    .get("/api/v1/admin/session")
+    .set(privateHeaders("admin-token"));
+  assert.equal(admin.status, 200);
+  assert.equal(admin.body.data.role, "admin");
+  assert.equal(admin.body.data.email, "admin@example.com");
+
+  const customer = await request(app)
+    .get("/api/v1/admin/session")
+    .set(privateHeaders("customer-token"));
+  assert.equal(customer.status, 403);
+});
+
+test("admin console data endpoints reject ordinary merchant accounts", async () => {
+  const { app } = createTestContext();
+
+  for (const path of [
+    "/api/v1/admin/finance-summary",
+    "/api/v1/admin/payment-links",
+    "/api/v1/admin/transactions",
+    "/api/v1/admin/commissions",
+    "/api/v1/admin/settlements",
+    "/api/v1/admin/audit-logs",
+    "/api/v1/admin/users/11111111-1111-1111-1111-111111111111",
+  ]) {
+    const response = await request(app)
+      .get(path)
+      .set(privateHeaders("customer-token"));
+    assert.equal(response.status, 403, path);
+    assert.equal(response.body.error.code, "forbidden", path);
+  }
+});
+
+test("administrators can load the financial summary", async () => {
+  const { app } = createTestContext();
+  const response = await request(app)
+    .get("/api/v1/admin/finance-summary")
+    .set(privateHeaders("admin-token"));
+  assert.equal(response.status, 200);
+  assert.equal(response.body.data.available, true);
+  assert.equal(response.body.data.merchantsTotal, 1);
+});
+
 test("unapproved browser origins are rejected by CORS", async () => {
   const { app } = createTestContext();
   const response = await request(app)
@@ -243,8 +289,22 @@ test("the merchant report summary never returns the SHONAX commission", async ()
   assert.equal(response.body.data.netMinor, 4_950);
 });
 
-test("the account CSV export has no commission column or figure", async () => {
-  const context = createTestContext();
+test("the account CSV export records the merchant allocation, not the gross payment", async () => {
+  const context = createTestContext({
+    merchantTransactions: [
+      {
+        id: "t1",
+        reference: "SHX-1",
+        customerName: "Ada",
+        description: "Course registration",
+        amountMinor: 150_000,
+        merchantAmountMinor: 148_500,
+        currency: "NGN",
+        createdAt: "2026-01-05T10:00:00.000Z",
+        status: "successful",
+      },
+    ],
+  });
   const response = await request(context.app)
     .get("/api/v1/reports/export.csv?from=2026-01-01T00:00:00.000Z&to=2026-01-31T23:59:59.999Z")
     .set(privateHeaders());
@@ -253,6 +313,10 @@ test("the account CSV export has no commission column or figure", async () => {
   assert.match(String(response.headers["content-type"]), /text\/csv/);
   const csv = response.text;
   assert.match(csv, /"reference"/);
+  assert.match(csv, /"merchant_amount_minor"/);
+  // NGN 1,500 commission on NGN 150,000 leaves NGN 148,500 for the merchant.
+  assert.match(csv, /148500/);
+  assert.doesNotMatch(csv, /150000/);
   assert.doesNotMatch(csv, /commission/i);
   // Merely an export of merchant payment records, not SHONAX revenue.
   assert.doesNotMatch(csv, /platform_commissions/);

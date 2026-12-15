@@ -249,9 +249,10 @@ created and viewed, but checkout, refunds, and webhooks fail closed.
 
 - Customer app (`frontend/`): uses `SHONAX_API_URL` server-side with the signed-in
   Supabase access token, and `NEXT_PUBLIC_API_URL` for guest checkout.
-- Admin app (`admin/`): has a shared API client at `admin/src/lib/api/client.ts`
-  and Supabase session helpers. The admin sign-in UI is still a placeholder, but
-  every admin API request requires a verified `admin` role.
+- Admin app (`admin/`): separate administrator console with Supabase
+  cookie-based sign-in, a server-side role check against the backend, and a
+  shared API client at `admin/src/lib/api/client.ts`. Every admin API request
+  requires a verified `admin` role; the UI is never the access control.
 - Neither frontend receives Supabase service-role credentials or payment
   provider secrets.
 
@@ -259,7 +260,5 @@ created and viewed, but checkout, refunds, and webhooks fail closed.
 
 - Supply real Supabase project credentials and apply the migrations.
 - Configure Stripe (or another adapter) when ready.
-- Wire the admin sign-in screen to Supabase session cookies before using the
-  console in production.
 - Provider payouts/transfers are not implemented; payout records can be
   administered but no money movement is invented.

@@ -308,6 +308,17 @@ export const settlementQuerySchema = z.object({
   currency: currencySchema.optional(),
 });
 
+export const adminPaymentLinkQuerySchema = paginationSchema.extend({
+  ownerId: uuidSchema.optional(),
+});
+
+export const adminAuditQuerySchema = paginationSchema.extend({
+  action: z.string().trim().min(1).max(120).optional(),
+  actorId: uuidSchema.optional(),
+  actorRole: z.string().trim().min(1).max(40).optional(),
+  resourceType: z.string().trim().min(1).max(60).optional(),
+});
+
 export const paymentReportExportSchema = z.object({
   format: z.enum(PAYMENT_REPORT_FORMATS),
   statuses: z

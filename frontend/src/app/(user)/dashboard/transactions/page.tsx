@@ -101,7 +101,7 @@ export default async function TransactionsPage({
                 </p>
                 <div className="mt-3 flex items-end justify-between gap-3">
                   <p className="text-sm font-semibold text-brand-text">
-                    {formatMinorCurrency(transaction.amountMinor, transaction.currency, format)}
+                    {formatMinorCurrency(transaction.merchantAmountMinor ?? transaction.amountMinor, transaction.currency, format)}
                   </p>
                   <p className="text-[11px] text-ink/60">
                     {formatDashboardDate(transaction.createdAt, format)}
@@ -136,7 +136,7 @@ export default async function TransactionsPage({
                     {transaction.description}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 font-semibold text-brand-text">
-                    {formatMinorCurrency(transaction.amountMinor, transaction.currency, format)}
+                    {formatMinorCurrency(transaction.merchantAmountMinor ?? transaction.amountMinor, transaction.currency, format)}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-xs text-ink/55">
                     {formatDashboardDate(transaction.createdAt, format)}

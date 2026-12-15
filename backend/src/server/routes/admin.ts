@@ -2,11 +2,14 @@ import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import type { AppServices } from "../app.js";
 import { auditActor, requireAuthUser, requireStore } from "../app.js";
+import type { DataStore } from "../data/types.js";
 import { ApiError } from "../errors.js";
 import { parseBody, parseParams, parseQuery } from "../middleware/validate.js";
 import { normalizeRefundStatus } from "../payments/refund-status.js";
 import { sendData } from "../response.js";
 import {
+  adminAuditQuerySchema,
+  adminPaymentLinkQuerySchema,
   adminUserUpdateSchema,
   disputeUpdateSchema,
   paginationSchema,
@@ -19,9 +22,36 @@ import {
 const idParamsSchema = z.object({ id: uuidSchema });
 const ownerParamsSchema = z.object({ ownerId: uuidSchema });
 
+/**
+ * Resolve display identity for cross-merchant admin records. The backend is
+ * the only place allowed to read all profiles, so owner names are attached to
+ * admin responses here instead of exposing a profile-list endpoint.
+ */
+async function ownerDirectory(store: DataStore, ownerIds: string[]) {
+  const profiles = await store.profilesByIds(ownerIds);
+  return (ownerId: string) => {
+    const profile = profiles[ownerId];
+    return {
+      ownerId,
+      ownerName: profile?.fullName || profile?.businessName || "Unknown merchant",
+      ownerEmail: profile?.email || "",
+    };
+  };
+}
+
 export function adminRouter(services: AppServices, requireAdmin: RequestHandler) {
   const router = Router();
   router.use(requireAdmin);
+
+  /** Lightweight identity check for the admin console layout. */
+  router.get("/session", (req, res) => {
+    const auth = requireAuthUser(req);
+    sendData(res, {
+      userId: auth.userId,
+      email: auth.email,
+      role: auth.role,
+    });
+  });
 
   router.get("/overview", async (_req, res) => {
     const store = requireStore(services);
@@ -35,14 +65,59 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     });
   });
 
+  router.get("/finance-summary", async (_req, res) => {
+    const store = requireStore(services);
+    const summary = await store.adminFinancialSummary(
+      services.config.defaultCurrency,
+    );
+    if (!summary) {
+      throw ApiError.unavailable(
+        "Financial totals are unavailable until the admin aggregates migration is applied.",
+      );
+    }
+    sendData(res, summary);
+  });
+
   router.get("/users", async (req, res) => {
     const store = requireStore(services);
     const options = parseQuery(req, paginationSchema);
     const result = await store.adminListUsers(options);
-    sendData(res, result.items, 200, {
-      limit: options.limit,
-      offset: options.offset,
-      total: result.total,
+    const totals = await store.adminMerchantTotals(
+      result.items.map((item) => item.id),
+    );
+
+    sendData(
+      res,
+      result.items.map((item) => ({ ...item, totals: totals[item.id] ?? null })),
+      200,
+      {
+        limit: options.limit,
+        offset: options.offset,
+        total: result.total,
+      },
+    );
+  });
+
+  router.get("/users/:id", async (req, res) => {
+    const store = requireStore(services);
+    const { id } = parseParams(req, idParamsSchema);
+    const user = await store.adminGetUser(id);
+    if (!user) throw ApiError.notFound("Merchant not found.");
+
+    const [totals, links, transactions, payouts, activity] = await Promise.all([
+      store.adminMerchantTotals([id]),
+      store.listPaymentLinks(id, { limit: 5, offset: 0 }),
+      store.listTransactions(id, { limit: 5, offset: 0 }),
+      store.listPayouts(id, { limit: 5, offset: 0 }),
+      store.adminListAuditLogs({ limit: 8, offset: 0, actorId: id }),
+    ]);
+
+    sendData(res, {
+      merchant: { ...user, totals: totals[id] ?? null },
+      recentPaymentLinks: links.items,
+      recentTransactions: transactions.items,
+      recentPayouts: payouts.items,
+      recentActivity: activity.items,
     });
   });
 
@@ -67,11 +142,63 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     const store = requireStore(services);
     const options = parseQuery(req, paginationSchema);
     const result = await store.adminListTransactions(options);
-    sendData(res, result.items, 200, {
-      limit: options.limit,
-      offset: options.offset,
-      total: result.total,
-    });
+    const owners = await ownerDirectory(
+      store,
+      result.items.map((item) => item.ownerId),
+    );
+
+    sendData(
+      res,
+      result.items.map((item) => {
+        const collected = [
+          "successful",
+          "partially_refunded",
+          "refunded",
+        ].includes(item.status);
+        return {
+          ...item,
+          ...owners(item.ownerId),
+          merchantAmountMinor:
+            collected && item.commissionMinor !== null
+              ? Math.max(item.amountMinor - item.commissionMinor, 0)
+              : null,
+        };
+      }),
+      200,
+      {
+        limit: options.limit,
+        offset: options.offset,
+        total: result.total,
+      },
+    );
+  });
+
+  router.get("/payment-links", async (req, res) => {
+    const store = requireStore(services);
+    const options = parseQuery(req, adminPaymentLinkQuerySchema);
+    const result = await store.adminListPaymentLinks(options);
+    const owners = await ownerDirectory(
+      store,
+      result.items.map((item) => item.ownerId),
+    );
+    const stats = await store.adminPaymentLinkStats(
+      result.items.map((item) => item.id),
+    );
+
+    sendData(
+      res,
+      result.items.map((item) => ({
+        ...item,
+        ...owners(item.ownerId),
+        stats: stats[item.id] ?? null,
+      })),
+      200,
+      {
+        limit: options.limit,
+        offset: options.offset,
+        total: result.total,
+      },
+    );
   });
 
   router.get("/provider-events", async (req, res) => {
@@ -96,22 +223,48 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     const store = requireStore(services);
     const options = parseQuery(req, paginationSchema);
     const result = await store.adminListCommissions(options);
-    sendData(res, result.items, 200, {
-      limit: options.limit,
-      offset: options.offset,
-      total: result.total,
-    });
+    const owners = await ownerDirectory(
+      store,
+      result.items.map((item) => item.ownerId),
+    );
+
+    sendData(
+      res,
+      result.items.map((item) => ({
+        ...item,
+        ...owners(item.ownerId),
+      })),
+      200,
+      {
+        limit: options.limit,
+        offset: options.offset,
+        total: result.total,
+      },
+    );
   });
 
   router.get("/settlements", async (req, res) => {
     const store = requireStore(services);
     const options = parseQuery(req, paginationSchema);
     const result = await store.adminListPayouts(options);
-    sendData(res, result.items, 200, {
-      limit: options.limit,
-      offset: options.offset,
-      total: result.total,
-    });
+    const owners = await ownerDirectory(
+      store,
+      result.items.map((item) => item.ownerId),
+    );
+
+    sendData(
+      res,
+      result.items.map((item) => ({
+        ...item,
+        ...owners(item.ownerId),
+      })),
+      200,
+      {
+        limit: options.limit,
+        offset: options.offset,
+        total: result.total,
+      },
+    );
   });
 
   router.get("/settlements/preview", async (req, res) => {
@@ -204,11 +357,21 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       }
     }
 
-    sendData(res, result.items, 200, {
-      limit: options.limit,
-      offset: options.offset,
-      total: result.total,
-    });
+    const owners = await ownerDirectory(
+      store,
+      result.items.map((item) => item.ownerId),
+    );
+
+    sendData(
+      res,
+      result.items.map((item) => ({ ...item, ...owners(item.ownerId) })),
+      200,
+      {
+        limit: options.limit,
+        offset: options.offset,
+        total: result.total,
+      },
+    );
   });
 
   router.post("/refunds", async (req, res) => {
@@ -308,11 +471,21 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     const store = requireStore(services);
     const options = parseQuery(req, paginationSchema);
     const result = await store.adminListDisputes(options);
-    sendData(res, result.items, 200, {
-      limit: options.limit,
-      offset: options.offset,
-      total: result.total,
-    });
+    const owners = await ownerDirectory(
+      store,
+      result.items.map((item) => item.ownerId),
+    );
+
+    sendData(
+      res,
+      result.items.map((item) => ({ ...item, ...owners(item.ownerId) })),
+      200,
+      {
+        limit: options.limit,
+        offset: options.offset,
+        total: result.total,
+      },
+    );
   });
 
   router.patch("/disputes/:id", async (req, res) => {
@@ -345,13 +518,28 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
 
   router.get("/audit-logs", async (req, res) => {
     const store = requireStore(services);
-    const options = parseQuery(req, paginationSchema);
+    const options = parseQuery(req, adminAuditQuerySchema);
     const result = await store.adminListAuditLogs(options);
-    sendData(res, result.items, 200, {
-      limit: options.limit,
-      offset: options.offset,
-      total: result.total,
-    });
+    const actors = await store.profilesByIds(
+      result.items
+        .map((item) => item.actorId)
+        .filter((id): id is string => Boolean(id)),
+    );
+
+    sendData(
+      res,
+      result.items.map((item) => ({
+        ...item,
+        actorName: item.actorId ? actors[item.actorId]?.fullName ?? null : null,
+        actorEmail: item.actorId ? actors[item.actorId]?.email ?? null : null,
+      })),
+      200,
+      {
+        limit: options.limit,
+        offset: options.offset,
+        total: result.total,
+      },
+    );
   });
 
   router.get("/settings", async (_req, res) => {

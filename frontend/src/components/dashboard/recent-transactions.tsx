@@ -114,7 +114,7 @@ export function RecentTransactions({
                 <div className="mt-3 flex items-end justify-between gap-3">
                   <p className="text-sm font-semibold text-brand-text">
                     {formatMinorCurrency(
-                      transaction.amountMinor,
+                      transaction.merchantAmountMinor ?? transaction.amountMinor,
                       transaction.currency,
                       format,
                     )}
@@ -165,7 +165,7 @@ export function RecentTransactions({
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4 font-semibold text-brand-text">
                       {formatMinorCurrency(
-                        transaction.amountMinor,
+                        transaction.merchantAmountMinor ?? transaction.amountMinor,
                         transaction.currency,
                         format,
                       )}

@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ROUTES } from "@/lib/routes";
+import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { PoweredByRoyce, ShonaxLogo } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/feedback";
 import { AdminLoginForm } from "@/components/auth/admin-login-form";
 import { ArrowUpRightIcon, LockIcon } from "@/components/ui/icons";
 import { SkipLink } from "@/components/ui/skip-link";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Admin sign in",
@@ -16,7 +21,24 @@ export const metadata: Metadata = {
   },
 };
 
-export default function AdminLoginPage() {
+export default async function AdminLoginPage() {
+  let signedIn = false;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = await getSupabaseServerClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      signedIn = Boolean(user);
+    } catch {
+      // Rendering the form is the safe fallback; the console layout still
+      // enforces the administrator role for anything it can reach.
+    }
+  }
+
+  if (signedIn) redirect(ROUTES.admin);
+
   const frontendBase = (
     process.env.NEXT_PUBLIC_FRONTEND_URL?.trim() ||
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||

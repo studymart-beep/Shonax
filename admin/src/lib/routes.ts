@@ -6,6 +6,18 @@
 export const ROUTES = {
   admin: "/admin",
   adminLogin: "/admin/login",
+  merchants: "/admin/merchants",
+  paymentLinks: "/admin/payment-links",
+  transactions: "/admin/transactions",
+  revenue: "/admin/revenue",
+  settlements: "/admin/settlements",
+  activity: "/admin/activity",
+  settings: "/admin/settings",
 } as const;
 
 export type AppRoute = (typeof ROUTES)[keyof typeof ROUTES];
+
+/** Detail route for one merchant. */
+export function merchantDetailRoute(id: string): string {
+  return `${ROUTES.merchants}/${encodeURIComponent(id)}`;
+}

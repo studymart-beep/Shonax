@@ -1,7 +1,10 @@
 import type {
   AccountProfile,
   AccountSettings,
+  AdminFinancialSummary,
+  AdminMerchantTotals,
   AdminOverview,
+  AdminPaymentLinkStats,
   AdminUser,
   AuditLog,
   CheckoutSubmission,
@@ -43,6 +46,15 @@ export type ListOptions = {
   status?: string;
   from?: string;
   to?: string;
+};
+
+/** Extra server-side filters used only by administrator listings. */
+export type AdminListOptions = ListOptions & {
+  ownerId?: string;
+  action?: string;
+  actorId?: string;
+  actorRole?: string;
+  resourceType?: string;
 };
 
 export type ListResult<T> = {
@@ -732,12 +744,28 @@ export interface DataStore {
   deleteRecoveryCodes(ownerId: string): Promise<void>;
 
   adminOverview(currency: string): Promise<AdminOverview>;
+  adminFinancialSummary(currency: string): Promise<AdminFinancialSummary | null>;
   adminListUsers(options: ListOptions): Promise<ListResult<AdminUser>>;
+  adminGetUser(userId: string): Promise<AdminUser | null>;
   adminUpdateUser(
     userId: string,
     patch: { fullName?: string; businessName?: string | null; accountType?: "individual" | "business" },
   ): Promise<void>;
-  adminListTransactions(options: ListOptions): Promise<ListResult<Transaction & { ownerId: string }>>;
+  adminListTransactions(
+    options: ListOptions,
+  ): Promise<ListResult<Transaction & { ownerId: string; commissionMinor: number | null }>>;
+  adminListPaymentLinks(
+    options: AdminListOptions,
+  ): Promise<ListResult<PaymentLink & { ownerId: string }>>;
+  adminPaymentLinkStats(
+    linkIds: string[],
+  ): Promise<Record<string, AdminPaymentLinkStats>>;
+  adminMerchantTotals(
+    ownerIds: string[],
+  ): Promise<Record<string, AdminMerchantTotals>>;
+  profilesByIds(
+    ids: string[],
+  ): Promise<Record<string, { fullName: string; email: string; businessName: string | null }>>;
   adminListProviderEvents(options: ListOptions): Promise<ListResult<ProviderEvent>>;
   adminListCommissions(options: ListOptions): Promise<ListResult<Commission>>;
   adminListPayouts(options: ListOptions): Promise<ListResult<Payout & { ownerId: string }>>;
@@ -745,7 +773,7 @@ export interface DataStore {
   adminListDisputes(options: ListOptions): Promise<ListResult<Dispute>>;
   adminUpdateDispute(id: string, status: string): Promise<void>;
   adminListCompliance(options: ListOptions): Promise<ListResult<ComplianceRecord>>;
-  adminListAuditLogs(options: ListOptions): Promise<ListResult<AuditLog>>;
+  adminListAuditLogs(options: AdminListOptions): Promise<ListResult<AuditLog>>;
   adminGetPlatformSettings(): Promise<PlatformSettings>;
   adminUpdatePlatformSettings(
     patch: Partial<Pick<PlatformSettings, "commissionRateBps" | "defaultCurrency" | "payoutsEnabled">>,

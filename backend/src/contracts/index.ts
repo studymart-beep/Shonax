@@ -78,7 +78,13 @@ export type Transaction = {
   reference: string;
   customerName: string;
   description: string;
+  /** Merchant requested amount (never the customer's fee-inclusive total). */
   amountMinor: number;
+  /**
+   * Amount actually allocated to the merchant after the platform commission,
+   * for collected payments. Null when nothing has been allocated yet.
+   */
+  merchantAmountMinor?: number | null;
   currency: string;
   createdAt: string;
   status: PaymentStatus;
@@ -788,6 +794,115 @@ export type AdminOverview = {
     name: string;
     configured: boolean;
   };
+};
+
+/** Admin session identity returned by the trusted backend. */
+export type AdminSession = {
+  userId: string;
+  email: string;
+  role: string;
+};
+
+/** Owner identity attached to cross-merchant admin records. */
+export type AdminOwnerInfo = {
+  ownerId: string;
+  ownerName: string;
+  ownerEmail: string;
+};
+
+/**
+ * Per-currency collection totals for a merchant or payment link.
+ * Currencies are always reported separately and never added together.
+ */
+export type AdminCurrencyCollection = {
+  currency: string;
+  grossMinor: number;
+  refundedMinor: number;
+  netMinor: number;
+};
+
+/**
+ * Platform financial totals for one operating currency.
+ *
+ * `available` is false when the admin aggregate migration has not been
+ * applied to the database yet; amounts are then zero and must not be
+ * presented as real totals.
+ */
+export type AdminFinancialSummary = {
+  available: boolean;
+  currency: string;
+  merchantsTotal: number;
+  paymentLinksTotal: number;
+  merchantGrossMinor: number;
+  merchantRefundedMinor: number;
+  merchantNetMinor: number;
+  commissionAccruedMinor: number;
+  commissionSettledMinor: number;
+  commissionWaivedMinor: number;
+  settlementsPendingMinor: number;
+  settlementsPendingCount: number;
+  settlementsPaidMinor: number;
+  settlementsPaidCount: number;
+  refundsSucceededMinor: number;
+  disputesOpenMinor: number;
+  disputesOpenCount: number;
+};
+
+export type AdminMerchantTotals = {
+  ownerId: string;
+  linksCount: number;
+  successfulPayments: number;
+  pendingPayments: number;
+  failedPayments: number;
+  refundedPayments: number;
+  disputedPayments: number;
+  collections: AdminCurrencyCollection[];
+  lastPaymentAt: string | null;
+};
+
+export type AdminMerchant = AdminUser & {
+  totals: AdminMerchantTotals | null;
+};
+
+export type AdminMerchantDetail = {
+  merchant: AdminMerchant;
+  recentPaymentLinks: PaymentLink[];
+  recentTransactions: Transaction[];
+  recentPayouts: Payout[];
+  recentActivity: AuditLog[];
+};
+
+export type AdminPaymentLinkStats = {
+  successfulPayments: number;
+  pendingPayments: number;
+  failedPayments: number;
+  refundedPayments: number;
+  collections: AdminCurrencyCollection[];
+  lastPaymentAt: string | null;
+};
+
+export type AdminPaymentLink = PaymentLink &
+  AdminOwnerInfo & {
+    stats: AdminPaymentLinkStats | null;
+  };
+
+export type AdminTransaction = Transaction &
+  AdminOwnerInfo & {
+    /** SHONAX commission accrued for this payment, null when unknown. */
+    commissionMinor: number | null;
+  };
+
+export type AdminPayout = Payout & AdminOwnerInfo;
+
+export type AdminCommission = Commission & AdminOwnerInfo;
+
+export type AdminRefund = Refund & AdminOwnerInfo;
+
+export type AdminDispute = Dispute & AdminOwnerInfo;
+
+export type AdminAuditLog = AuditLog & {
+  actorName: string | null;
+  actorEmail: string | null;
 };
 
 export type PlatformSettings = {

@@ -68,6 +68,8 @@ export function createTestContext(options?: {
   payoutSaveFails?: boolean;
   /** Payment rows returned by the per-link report export. */
   exportPayments?: PaymentLinkExportPayment[];
+  /** Payment rows returned by the merchant-wide transaction list/CSV. */
+  merchantTransactions?: import("../src/contracts/index.js").Transaction[];
 }) {
   const config = loadConfig({
     NODE_ENV: "test",
@@ -570,7 +572,8 @@ export function createTestContext(options?: {
     },
     listTransactions: async (ownerId) => {
       calls.listTransactions = [...(calls.listTransactions ?? []), [ownerId]];
-      return { items: [], total: 0 };
+      const items = options?.merchantTransactions ?? [];
+      return { items, total: items.length };
     },
     getReportSummary: async () => ({
       currency: "USD",
@@ -617,6 +620,32 @@ export function createTestContext(options?: {
       provider: { name: "none", configured: false },
     }),
     adminListUsers: async () => ({ items: [], total: 0 }),
+    adminFinancialSummary: async (currency: string) => ({
+      available: true,
+      currency,
+      merchantsTotal: 1,
+      paymentLinksTotal: 1,
+      merchantGrossMinor: 0,
+      merchantRefundedMinor: 0,
+      merchantNetMinor: 0,
+      commissionAccruedMinor: 0,
+      commissionSettledMinor: 0,
+      commissionWaivedMinor: 0,
+      settlementsPendingMinor: 0,
+      settlementsPendingCount: 0,
+      settlementsPaidMinor: 0,
+      settlementsPaidCount: 0,
+      refundsSucceededMinor: 0,
+      disputesOpenMinor: 0,
+      disputesOpenCount: 0,
+    }),
+    adminGetUser: async () => null,
+    adminListTransactions: async () => ({ items: [], total: 0 }),
+    adminListPaymentLinks: async () => ({ items: [], total: 0 }),
+    adminPaymentLinkStats: async () => ({}),
+    adminMerchantTotals: async () => ({}),
+    profilesByIds: async () => ({}),
+    adminListAuditLogs: async () => ({ items: [], total: 0 }),
     adminGetPlatformSettings: async () => ({
       commissionRateBps: 250,
       defaultCurrency: "USD",

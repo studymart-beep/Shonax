@@ -1,8 +1,20 @@
 import type {
+  AdminAuditLog,
+  AdminCommission,
+  AdminDispute,
+  AdminFinancialSummary,
+  AdminMerchant,
+  AdminMerchantDetail,
   AdminOverview,
+  AdminPaymentLink,
+  AdminPayout,
+  AdminRefund,
+  AdminSession,
+  AdminTransaction,
   ApiErrorBody,
   ApiSuccess,
   Pagination,
+  PlatformSettings,
 } from "@shonax/backend/contracts";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -20,6 +32,21 @@ export type AdminApiResult<T> =
       code: string | null;
       message: string;
     };
+
+/** Filters understood by the admin listing endpoints. */
+export type AdminListQuery = {
+  limit?: number;
+  offset?: number;
+  search?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+  ownerId?: string;
+  action?: string;
+  actorId?: string;
+  actorRole?: string;
+  resourceType?: string;
+};
 
 /**
  * Admin API base URL.
@@ -45,6 +72,18 @@ export function getAdminApiBaseUrl(): string | null {
 
 export function isAdminApiConfigured(): boolean {
   return Boolean(getAdminApiBaseUrl());
+}
+
+function queryString(
+  params: Record<string, string | number | undefined | null>,
+): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    search.set(key, String(value));
+  }
+  const serialized = search.toString();
+  return serialized ? `?${serialized}` : "";
 }
 
 async function getAdminAccessToken(): Promise<string | null> {
@@ -151,6 +190,166 @@ export async function adminApiFetch<T>(
   };
 }
 
+export function isAccessDenied(result: {
+  status: number | null;
+  code: string | null;
+}): boolean {
+  if (result.status === 401 || result.status === 403) return true;
+  const code = (result.code ?? "").toLowerCase();
+  return (
+    code.includes("forbidden") ||
+    code.includes("unauthorized") ||
+    code.includes("not_admin") ||
+    code.includes("admin_required")
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admin endpoints
+// ---------------------------------------------------------------------------
+
+export function getAdminSession(): Promise<AdminApiResult<AdminSession>> {
+  return adminApiFetch<AdminSession>("/api/v1/admin/session");
+}
+
 export function getAdminOverview(): Promise<AdminApiResult<AdminOverview>> {
   return adminApiFetch<AdminOverview>("/api/v1/admin/overview");
+}
+
+export function getAdminFinanceSummary(): Promise<
+  AdminApiResult<AdminFinancialSummary>
+> {
+  return adminApiFetch<AdminFinancialSummary>("/api/v1/admin/finance-summary");
+}
+
+export function getAdminMerchants(
+  options: AdminListQuery = {},
+): Promise<AdminApiResult<AdminMerchant[]>> {
+  return adminApiFetch<AdminMerchant[]>(
+    `/api/v1/admin/users${queryString({
+      limit: options.limit,
+      offset: options.offset,
+      search: options.search,
+    })}`,
+  );
+}
+
+export function getAdminMerchant(
+  id: string,
+): Promise<AdminApiResult<AdminMerchantDetail>> {
+  return adminApiFetch<AdminMerchantDetail>(
+    `/api/v1/admin/users/${encodeURIComponent(id)}`,
+  );
+}
+
+export function getAdminPaymentLinks(
+  options: AdminListQuery = {},
+): Promise<AdminApiResult<AdminPaymentLink[]>> {
+  return adminApiFetch<AdminPaymentLink[]>(
+    `/api/v1/admin/payment-links${queryString({
+      limit: options.limit,
+      offset: options.offset,
+      search: options.search,
+      status: options.status,
+      ownerId: options.ownerId,
+    })}`,
+  );
+}
+
+export function getAdminTransactions(
+  options: AdminListQuery = {},
+): Promise<AdminApiResult<AdminTransaction[]>> {
+  return adminApiFetch<AdminTransaction[]>(
+    `/api/v1/admin/transactions${queryString({
+      limit: options.limit,
+      offset: options.offset,
+      search: options.search,
+      status: options.status,
+      from: options.from,
+      to: options.to,
+    })}`,
+  );
+}
+
+export function getAdminCommissions(
+  options: AdminListQuery = {},
+): Promise<AdminApiResult<AdminCommission[]>> {
+  return adminApiFetch<AdminCommission[]>(
+    `/api/v1/admin/commissions${queryString({
+      limit: options.limit,
+      offset: options.offset,
+    })}`,
+  );
+}
+
+export function getAdminPayouts(
+  options: AdminListQuery = {},
+): Promise<AdminApiResult<AdminPayout[]>> {
+  return adminApiFetch<AdminPayout[]>(
+    `/api/v1/admin/settlements${queryString({
+      limit: options.limit,
+      offset: options.offset,
+      status: options.status,
+    })}`,
+  );
+}
+
+export function getAdminRefunds(
+  options: AdminListQuery = {},
+): Promise<AdminApiResult<AdminRefund[]>> {
+  return adminApiFetch<AdminRefund[]>(
+    `/api/v1/admin/refunds${queryString({
+      limit: options.limit,
+      offset: options.offset,
+    })}`,
+  );
+}
+
+export function getAdminDisputes(
+  options: AdminListQuery = {},
+): Promise<AdminApiResult<AdminDispute[]>> {
+  return adminApiFetch<AdminDispute[]>(
+    `/api/v1/admin/disputes${queryString({
+      limit: options.limit,
+      offset: options.offset,
+    })}`,
+  );
+}
+
+export function getAdminAuditLogs(
+  options: AdminListQuery = {},
+): Promise<AdminApiResult<AdminAuditLog[]>> {
+  return adminApiFetch<AdminAuditLog[]>(
+    `/api/v1/admin/audit-logs${queryString({
+      limit: options.limit,
+      offset: options.offset,
+      action: options.action,
+      actorId: options.actorId,
+      actorRole: options.actorRole,
+      resourceType: options.resourceType,
+      search: options.search,
+    })}`,
+  );
+}
+
+export function getAdminSettings(): Promise<AdminApiResult<PlatformSettings>> {
+  return adminApiFetch<PlatformSettings>("/api/v1/admin/settings");
+}
+
+export type AdminSettlementPreview = {
+  grossMinor: number;
+  commissionMinor: number;
+  netMinor: number;
+  currency: string;
+  from: string;
+  to: string;
+  successfulCount: number;
+};
+
+export function getAdminSettlementBalance(
+  ownerId: string,
+): Promise<AdminApiResult<AdminSettlementPreview>> {
+  return adminApiFetch<AdminSettlementPreview>(
+    `/api/v1/admin/settlements/${encodeURIComponent(ownerId)}/balance`,
+  );
 }

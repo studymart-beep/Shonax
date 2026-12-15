@@ -4,17 +4,25 @@ import type { User } from "@supabase/supabase-js";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { ROUTES } from "@/lib/routes";
+import { getAdminSession } from "@/lib/api/client";
 import { AdminShell } from "@/components/shell/admin-shell";
+import {
+  AdminAccessDenied,
+  AdminConsoleUnavailable,
+} from "@/components/auth/admin-access-state";
 
 /**
- * Protected console: render on demand so the server-side Supabase
- * `getUser()` check runs on every request. It is never a prerendered
- * static page.
+ * Protected console. Session reads happen on every request, so the route
+ * blocks instead of prerendering a static shell.
  *
- * This layout only proves a user is signed in. Admin authorization is
- * enforced by the shared backend APIs (`requireAdmin` + `user_roles`);
- * a signed-in non-admin reaches the console shell but the overview
- * fetch will be rejected server-side and shown as access-denied.
+ * Two independent checks run here:
+ *  1. Supabase `getUser()` proves the visitor is signed in.
+ *  2. `GET /admin/session` proves the SHONAX backend resolved the admin role
+ *     from `public.user_roles` for that access token.
+ *
+ * The second check is the authoritative one. A signed-in merchant is shown an
+ * access-denied screen, and every data request is still re-authorized by the
+ * backend (`requireAdmin`).
  */
 export const instant = false;
 
@@ -70,8 +78,17 @@ export default async function AdminConsoleLayout({
   }
 
   const { name, email } = displayNameFromUser(user);
+  const session = await getAdminSession();
 
-  return (
-    <AdminShell user={{ name, email }}>{children}</AdminShell>
-  );
+  if (!session.ok) {
+    if (session.status === 401) {
+      redirect(ROUTES.adminLogin);
+    }
+    if (session.status === 403) {
+      return <AdminAccessDenied email={email} />;
+    }
+    return <AdminConsoleUnavailable email={email} message={session.message} />;
+  }
+
+  return <AdminShell user={{ name, email }}>{children}</AdminShell>;
 }

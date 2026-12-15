@@ -73,7 +73,8 @@ export function reportsRouter(
         "created_at",
         "customer",
         "description",
-        "amount_minor",
+        // The merchant's actual allocation, not the gross customer payment.
+        "merchant_amount_minor",
         "currency",
         "status",
       ]
@@ -100,7 +101,7 @@ export function reportsRouter(
             transaction.createdAt,
             transaction.customerName,
             transaction.description,
-            transaction.amountMinor,
+            transaction.merchantAmountMinor ?? transaction.amountMinor,
             transaction.currency,
             transaction.status,
           ]

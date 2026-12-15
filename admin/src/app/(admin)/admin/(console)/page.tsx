@@ -1,16 +1,24 @@
 import type { Metadata } from "next";
-import type { AdminOverview } from "@shonax/backend/contracts";
-import { getAdminOverview } from "@/lib/api/client";
+import Link from "next/link";
+import { getAdminAuditLogs, getAdminFinanceSummary, getAdminOverview } from "@/lib/api/client";
+import { formatCount, formatDateTime, formatMetadata, formatMoney } from "@/lib/format";
 import { Badge, Notice } from "@/components/ui/feedback";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
+import { SectionCard } from "@/components/ui/section-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { StatusPill } from "@/components/ui/status-pill";
 import {
   ActivityIcon,
-  BuildingIcon,
+  AlertTriangleIcon,
+  BanknoteIcon,
   CreditCardIcon,
-  KeyRoundIcon,
   LayersIcon,
+  PercentIcon,
+  ReceiptIcon,
   ShieldCheckIcon,
-  UserRoundIcon,
   UsersIcon,
+  WalletIcon,
 } from "@/components/ui/icons";
 
 export const metadata: Metadata = {
@@ -18,286 +26,304 @@ export const metadata: Metadata = {
   description: "SHONAX admin operations overview.",
 };
 
-const accessModel = [
-  {
-    label: "Public sign-up",
-    access: "User role only",
-    note: "Administrator accounts cannot be created from public registration.",
-    icon: UsersIcon,
-  },
-  {
-    label: "User workspace",
-    access: "Requires user role",
-    note: "Protected by a server-side layout guard before rendering.",
-    icon: UserRoundIcon,
-  },
-  {
-    label: "Admin console",
-    access: "Requires admin role",
-    note: "Signed-in users reach this shell, but the backend APIs enforce the admin role server-side for every data request.",
-    icon: KeyRoundIcon,
-  },
-];
-
-function StatusPill({ positive, children }: { positive: boolean; children: React.ReactNode }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ring-1 ring-inset ${
-        positive
-          ? "bg-emerald-400/10 text-emerald-300 ring-emerald-400/20"
-          : "bg-accent/10 text-accent ring-accent/20"
-      }`}
-    >
-      <span
-        className={`h-1 w-1 rounded-full ${positive ? "bg-emerald-300" : "bg-accent"}`}
-      />
-      {children}
-    </span>
-  );
-}
-
-function formatCount(value: number): string {
-  return value.toLocaleString("en-US");
-}
-
-function formatMinorAmount(minor: number, currency: string): string {
-  const code = currency.trim().toUpperCase();
-  try {
-    const formatter = new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: code,
-    });
-    const exponent =
-      formatter.resolvedOptions().maximumFractionDigits ?? 2;
-    return formatter.format(minor / 10 ** exponent);
-  } catch {
-    return `${formatCount(minor)} ${code} (minor units)`;
-  }
-}
-
-function isAccessDenied(
-  result: Extract<Awaited<ReturnType<typeof getAdminOverview>>, { ok: false }>,
-): boolean {
-  if (result.status === 401 || result.status === 403) return true;
-  const code = (result.code ?? "").toLowerCase();
-  return (
-    code.includes("forbidden") ||
-    code.includes("unauthorized") ||
-    code.includes("not_admin") ||
-    code.includes("admin_required")
-  );
-}
-
-function OverviewCards({ overview }: { overview: AdminOverview }) {
-  const cards = [
-    {
-      label: "Users",
-      value: formatCount(overview.users),
-      note: "Total registered user accounts returned by the API.",
-      icon: UsersIcon,
-      positive: overview.users > 0,
-    },
-    {
-      label: "Active payment links",
-      value: formatCount(overview.activePaymentLinks),
-      note: "Payment links currently active on the platform.",
-      icon: CreditCardIcon,
-      positive: overview.activePaymentLinks > 0,
-    },
-    {
-      label: "Successful payments",
-      value: formatCount(overview.successfulPayments),
-      note: "Payments recorded as successful by the backend.",
-      icon: ShieldCheckIcon,
-      positive: overview.successfulPayments > 0,
-    },
-    {
-      label: "Gross volume",
-      value: formatMinorAmount(overview.grossVolumeMinor, overview.currency),
-      note: `Gross processed volume in ${overview.currency.toUpperCase()}.`,
-      icon: BuildingIcon,
-      positive: overview.grossVolumeMinor > 0,
-    },
-    {
-      label: "Pending payouts",
-      value: formatCount(overview.pendingPayouts),
-      note: "Payouts still pending settlement.",
-      icon: KeyRoundIcon,
-      positive: overview.pendingPayouts === 0,
-    },
-    {
-      label: "Open disputes",
-      value: formatCount(overview.openDisputes),
-      note: "Disputes currently open for review.",
-      icon: ActivityIcon,
-      positive: overview.openDisputes === 0,
-    },
-    {
-      label: "Payment provider",
-      value: overview.provider.name,
-      note: overview.provider.configured
-        ? "Provider credentials are configured on the backend."
-        : "No provider credentials are configured on the backend.",
-      icon: CreditCardIcon,
-      positive: overview.provider.configured,
-    },
-    {
-      label: "Database",
-      value: overview.databaseConnected ? "Connected" : "Not connected",
-      note: overview.databaseConnected
-        ? "The backend reports a live database connection."
-        : "The backend reports the database is not connected.",
-      icon: LayersIcon,
-      positive: overview.databaseConnected,
-    },
-  ];
-
-  return (
-    <section aria-labelledby="status-heading" className="mt-8">
-      <h2 id="status-heading" className="sr-only">
-        Platform status
-      </h2>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div
-              key={card.label}
-              className="rounded-2xl border border-white/10 bg-night-panel p-5"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 text-white/65">
-                  <Icon className="h-4 w-4" />
-                </span>
-                <StatusPill positive={card.positive}>
-                  {card.value}
-                </StatusPill>
-              </div>
-              <p className="mt-4 text-sm font-semibold text-white">
-                {card.label}
-              </p>
-              <p className="mt-1.5 text-xs leading-5 text-white/65">
-                {card.note}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
+export const instant = false;
 
 export default async function AdminDashboardPage() {
-  const result = await getAdminOverview();
+  const [overview, summary, activity] = await Promise.all([
+    getAdminOverview(),
+    getAdminFinanceSummary(),
+    getAdminAuditLogs({ limit: 8 }),
+  ]);
+
+  const currency = summary.ok ? summary.data.currency : overview.ok ? overview.data.currency : "USD";
+  const money = (minor: number, code = currency) => formatMoney(minor, code);
 
   return (
-    <div className="mx-auto w-full max-w-6xl">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
-            Admin overview
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-white sm:text-3xl">
-            Operations overview.
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-7 text-white/60">
-            Administrative visibility across the SHONAX platform. This console is
-            intentionally separate from the user workspace.
-          </p>
-        </div>
-        <Badge tone="dark">Admin role</Badge>
-      </div>
+    <div className="mx-auto w-full max-w-6xl space-y-6">
+      <PageHeader
+        eyebrow="Admin overview"
+        title="Operations overview."
+        description="Platform activity and financial totals from the SHONAX backend. Nothing on this page is mocked."
+        actions={<Badge tone="dark">Admin role</Badge>}
+      />
 
-      {result.ok ? (
-        <OverviewCards overview={result.data} />
-      ) : isAccessDenied(result) ? (
-        <Notice
-          tone="dark"
-          title="Admin access required"
-          className="mt-6"
+      {!overview.ok ? (
+        <Notice tone="dark" title="Overview unavailable">
+          Platform status could not be loaded from the admin API.
+          {overview.code ? ` (${overview.code})` : ""} {overview.message}
+        </Notice>
+      ) : null}
+
+      {!summary.ok ? (
+        <Notice tone="dark" title="Financial totals unavailable">
+          {summary.message} Merchant totals, commission and settlement cards
+          stay hidden instead of showing invented numbers.
+        </Notice>
+      ) : null}
+
+      <section aria-labelledby="platform-heading">
+        <h2
+          id="platform-heading"
+          className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45"
         >
-          Your signed-in account does not have administrator access. The
-          backend enforces the admin role server-side for every admin API
-          request, so this console cannot load platform data for your
-          account. {result.message}
-        </Notice>
-      ) : (
-        <Notice tone="dark" title="Overview unavailable" className="mt-6">
-          Platform totals could not be loaded from the admin API.
-          {result.code ? ` (${result.code})` : ""} {result.message}
-        </Notice>
-      )}
+          Platform
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Registered merchants"
+            value={
+              summary.ok
+                ? formatCount(summary.data.merchantsTotal)
+                : overview.ok
+                  ? formatCount(overview.data.users)
+                  : "Unavailable"
+            }
+            note={
+              summary.ok
+                ? "Profiles without the administrator role."
+                : "Financial summary not available; showing all registered profiles."
+            }
+            icon={UsersIcon}
+          />
+          <StatCard
+            label="Payment links"
+            value={
+              summary.ok
+                ? formatCount(summary.data.paymentLinksTotal)
+                : overview.ok
+                  ? formatCount(overview.data.activePaymentLinks)
+                  : "Unavailable"
+            }
+            note={
+              summary.ok
+                ? `${formatCount(overview.ok ? overview.data.activePaymentLinks : 0)} active right now.`
+                : "Showing active links only."
+            }
+            icon={CreditCardIcon}
+          />
+          <StatCard
+            label="Successful payments"
+            value={overview.ok ? formatCount(overview.data.successfulPayments) : "Unavailable"}
+            note={`Collected payments in ${currency.toUpperCase()}.`}
+            icon={ShieldCheckIcon}
+            tone="positive"
+          />
+          <StatCard
+            label="Open disputes"
+            value={
+              summary.ok
+                ? formatCount(summary.data.disputesOpenCount)
+                : overview.ok
+                  ? formatCount(overview.data.openDisputes)
+                  : "Unavailable"
+            }
+            note={
+              summary.ok
+                ? `${money(summary.data.disputesOpenMinor)} under review or open.`
+                : "Disputed amount requires the financial summary."
+            }
+            icon={AlertTriangleIcon}
+            tone={summary.ok && summary.data.disputesOpenCount > 0 ? "warning" : "neutral"}
+          />
+        </div>
+      </section>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <section className="rounded-2xl border border-white/10 bg-night-panel p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-white">
-                Access model
-              </h2>
-              <p className="mt-1 text-xs text-white/65">
-                How the shared backend separates public, user and admin access.
-              </p>
-            </div>
-            <Badge tone="dark">Server-side</Badge>
-          </div>
+      <section aria-labelledby="money-heading">
+        <h2
+          id="money-heading"
+          className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45"
+        >
+          Money
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Collected by merchants"
+            value={summary.ok ? money(summary.data.merchantNetMinor) : "Unavailable"}
+            note={
+              summary.ok
+                ? `Net after ${money(summary.data.merchantRefundedMinor)} refunded.`
+                : "Requires the admin aggregates migration."
+            }
+            icon={WalletIcon}
+            tone="positive"
+          />
+          <StatCard
+            label="SHONAX commission accrued"
+            value={summary.ok ? money(summary.data.commissionAccruedMinor) : "Unavailable"}
+            note="Accrued and invoiced commission not yet settled."
+            icon={PercentIcon}
+            tone="accent"
+          />
+          <StatCard
+            label="Commission settled"
+            value={summary.ok ? money(summary.data.commissionSettledMinor) : "Unavailable"}
+            note="Commission marked collected in the ledger."
+            icon={ReceiptIcon}
+          />
+          <StatCard
+            label="Refunds succeeded"
+            value={summary.ok ? money(summary.data.refundsSucceededMinor) : "Unavailable"}
+            note="Succeeded refunds recorded in the ledger."
+            icon={LayersIcon}
+          />
+          <StatCard
+            label="Pending settlements"
+            value={summary.ok ? money(summary.data.settlementsPendingMinor) : "Unavailable"}
+            note={
+              summary.ok
+                ? `${formatCount(summary.data.settlementsPendingCount)} payout${summary.data.settlementsPendingCount === 1 ? "" : "s"} pending or processing.`
+                : "Requires the admin aggregates migration."
+            }
+            icon={BanknoteIcon}
+            tone={summary.ok && summary.data.settlementsPendingCount > 0 ? "warning" : "neutral"}
+          />
+          <StatCard
+            label="Completed settlements"
+            value={summary.ok ? money(summary.data.settlementsPaidMinor) : "Unavailable"}
+            note={
+              summary.ok
+                ? `${formatCount(summary.data.settlementsPaidCount)} payout${summary.data.settlementsPaidCount === 1 ? "" : "s"} marked paid.`
+                : "Requires the admin aggregates migration."
+            }
+            icon={BanknoteIcon}
+            tone="positive"
+          />
+          <StatCard
+            label="Merchant gross collected"
+            value={summary.ok ? money(summary.data.merchantGrossMinor) : "Unavailable"}
+            note="Before refunds, per the platform ledger."
+            icon={WalletIcon}
+          />
+          <StatCard
+            label="Commission waived"
+            value={summary.ok ? money(summary.data.commissionWaivedMinor) : "Unavailable"}
+            note="Commission explicitly waived, never counted as earned."
+            icon={PercentIcon}
+          />
+        </div>
+      </section>
 
-          <ul className="mt-5 space-y-3">
-            {accessModel.map((item) => {
-              const Icon = item.icon;
-              return (
-                <li
-                  key={item.label}
-                  className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3.5"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/5 text-accent">
-                    <Icon className="h-4 w-4" />
+      <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
+        <SectionCard
+          title="Recent platform activity"
+          description="Audit events recorded by the backend, newest first."
+          actions={
+            <Link
+              href="/admin/activity"
+              className="text-xs font-medium text-accent hover:text-accent-strong"
+            >
+              View all
+            </Link>
+          }
+        >
+          {!activity.ok ? (
+            <Notice tone="dark" title="Activity unavailable">
+              {activity.message}
+            </Notice>
+          ) : activity.data.length === 0 ? (
+            <EmptyState
+              title="No activity recorded yet"
+              description="Audit events appear here as merchants and administrators act on the platform."
+              icon={<ActivityIcon className="h-5 w-5" />}
+            />
+          ) : (
+            <ul className="divide-y divide-white/[0.06]">
+              {activity.data.map((event) => (
+                <li key={event.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-accent">
+                    <ActivityIcon className="h-4 w-4" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium text-white/85">
-                        {item.label}
+                      <p className="truncate text-sm font-medium text-white/85">
+                        {event.action}
                       </p>
-                      <Badge tone="dark">{item.access}</Badge>
+                      <span className="text-[11px] text-white/40">
+                        {formatDateTime(event.createdAt)}
+                      </span>
                     </div>
-                    <p className="mt-1 text-xs leading-5 text-white/65">
-                      {item.note}
+                    <p className="mt-0.5 truncate text-xs text-white/55">
+                      {event.actorName || event.actorEmail || event.actorRole}
+                      {" · "}
+                      {event.resourceType}
+                      {event.resourceId ? ` · ${event.resourceId}` : ""}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-white/35">
+                      {formatMetadata(event.metadata)}
                     </p>
                   </div>
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
 
-          <p className="mt-5 border-t border-white/10 pt-4 text-xs leading-5 text-white/55">
-            Hiding navigation is treated as a design choice, never as an access
-            control.
+        <SectionCard
+          title="Platform status"
+          description="Reported directly by the backend health checks."
+        >
+          <div className="space-y-3">
+            <StatusRow
+              label="SHONAX API"
+              value={overview.ok ? "Reachable" : "Unavailable"}
+              positive={overview.ok}
+            />
+            <StatusRow
+              label="Database"
+              value={
+                overview.ok
+                  ? overview.data.databaseConnected
+                    ? "Connected"
+                    : "Not connected"
+                  : "Unknown"
+              }
+              positive={overview.ok && overview.data.databaseConnected}
+            />
+            <StatusRow
+              label="Payment provider"
+              value={
+                overview.ok
+                  ? overview.data.provider.configured
+                    ? "Configured"
+                    : "Not configured"
+                  : "Unknown"
+              }
+              positive={overview.ok && overview.data.provider.configured}
+            />
+            <StatusRow
+              label="Admin authorization"
+              value="Server enforced"
+              positive
+            />
+          </div>
+          <p className="mt-4 border-t border-white/10 pt-4 text-xs leading-5 text-white/45">
+            Totals are labelled in {currency.toUpperCase()}, the platform
+            operating currency. Merchant collections are always grouped per
+            currency and never added together.
           </p>
-        </section>
-
-        <section className="rounded-2xl border border-white/10 bg-night-panel p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-white">
-              Admin activity
-            </h2>
-            <Badge tone="dark">API only</Badge>
-          </div>
-
-          <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-6 py-12 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5 text-white/55 ring-1 ring-white/10">
-              <ActivityIcon className="h-5 w-5" />
-            </span>
-            <p className="mt-4 text-sm font-semibold text-white">
-              No admin activity shown in this console yet
-            </p>
-            <p className="mt-2 text-xs leading-6 text-white/55">
-              Audit logs are available from the shared admin API
-              (GET /api/v1/admin/audit-logs) but are not wired into this
-              console yet, so no sample or recent events are shown here.
-            </p>
-          </div>
-        </section>
+        </SectionCard>
       </div>
+    </div>
+  );
+}
+
+function StatusRow({
+  label,
+  value,
+  positive,
+}: {
+  label: string;
+  value: string;
+  positive: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5">
+      <span className="text-xs text-white/60">{label}</span>
+      <StatusPill
+        status={value}
+        tone={positive ? "positive" : "warning"}
+        label={value}
+      />
     </div>
   );
 }

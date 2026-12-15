@@ -3,7 +3,11 @@ import type { Role } from "../../auth/roles.js";
 import type {
   AccountProfile,
   AccountSettings,
+  AdminCurrencyCollection,
+  AdminFinancialSummary,
+  AdminMerchantTotals,
   AdminOverview,
+  AdminPaymentLinkStats,
   AdminUser,
   AuditLog,
   CheckoutSubmission,
@@ -57,6 +61,7 @@ import {
 } from "./payment-link-stats.js";
 import type {
   AuditInput,
+  AdminListOptions,
   CheckoutSubmissionInput,
   CheckoutSubmissionSnapshot,
   CheckoutUploadRecord,
@@ -1660,6 +1665,121 @@ export class SupabaseDataStore implements DataStore {
     return data ? mapExchangeRateSnapshot(data) : null;
   }
 
+  /**
+   * Amount allocated to the merchant for each payment.
+   *
+   * The settlement ledger (`payout_items`) is authoritative; the accrued
+   * platform commission is the fallback; the payment's split-rate snapshot is
+   * the last resort for a successful payment whose ledger row is missing.
+   * Only collected statuses can have an allocation.
+   */
+  private async merchantAllocationByPayment(
+    rows: Row[],
+  ): Promise<Map<string, number>> {
+    const allocations = new Map<string, number>();
+    const ids = rows.map((row) => text(row.id)).filter(Boolean);
+    if (ids.length === 0) return allocations;
+
+    const [settlementQuery, commissionQuery, adjustmentQuery] =
+      await Promise.all([
+        this.client
+          .from("payout_items")
+          .select("payment_id, amount_minor")
+          .in("payment_id", ids),
+        this.client
+          .from("platform_commissions")
+          .select("payment_id, amount_minor, status")
+          .in("payment_id", ids),
+        this.client
+          .from("financial_adjustments")
+          .select("payment_id, amount_minor")
+          .in("payment_id", ids)
+          .eq("party", "merchant")
+          .eq("status", "applied"),
+      ]);
+
+    if (settlementQuery.error) {
+      this.logger.warn(
+        { err: settlementQuery.error },
+        "Settlement allocations could not be loaded",
+      );
+    }
+
+    const commissions = new Map<string, number>();
+    if (commissionQuery.error) {
+      this.logger.warn(
+        { err: commissionQuery.error },
+        "Commission allocations could not be loaded",
+      );
+    } else {
+      for (const row of (commissionQuery.data ?? []) as Row[]) {
+        if (text(row.status) === "waived") continue;
+        const paymentId = text(row.payment_id);
+        commissions.set(
+          paymentId,
+          (commissions.get(paymentId) ?? 0) + number(row.amount_minor),
+        );
+      }
+    }
+
+    const settled = new Map<string, number>();
+    for (const row of (settlementQuery.data ?? []) as Row[]) {
+      settled.set(text(row.payment_id), number(row.amount_minor));
+    }
+
+    const adjustmentTotals = new Map<string, number>();
+    if (adjustmentQuery.error) {
+      this.logger.warn(
+        { err: adjustmentQuery.error },
+        "Merchant ledger adjustments could not be loaded",
+      );
+    } else {
+      for (const row of (adjustmentQuery.data ?? []) as Row[]) {
+        const paymentId = text(row.payment_id);
+        adjustmentTotals.set(
+          paymentId,
+          (adjustmentTotals.get(paymentId) ?? 0) + number(row.amount_minor),
+        );
+      }
+    }
+
+    for (const row of rows) {
+      const id = text(row.id);
+      const status = mapPaymentStatus(row.status);
+
+      let allocation: number | null = null;
+      if (settled.has(id)) {
+        allocation = settled.get(id)!;
+      } else if (commissions.has(id)) {
+        allocation = number(row.amount_minor) - commissions.get(id)!;
+      } else if (
+        ["successful", "partially_refunded", "refunded", "disputed"].includes(
+          status,
+        )
+      ) {
+        const amountMinor = number(row.amount_minor);
+        const rateBps =
+          row.commission_rate_bps === null ||
+          row.commission_rate_bps === undefined
+            ? 100
+            : number(row.commission_rate_bps);
+        allocation =
+          amountMinor - Math.floor((amountMinor * rateBps) / 10_000);
+      }
+
+      if (allocation !== null) {
+        // Applied refund/dispute reversals are already negative; show the
+        // merchant's current balance, never below zero.
+        allocations.set(
+          id,
+          Math.max(0, allocation + (adjustmentTotals.get(id) ?? 0)),
+        );
+      }
+    }
+
+    return allocations;
+  }
+
   async listTransactions(
     ownerId: string,
     options: ListOptions,
@@ -1667,7 +1787,7 @@ export class SupabaseDataStore implements DataStore {
     let query = this.client
       .from("payments")
       .select(
-        "id, reference, customer_name, description, amount_minor, currency, created_at, status",
+        "id, reference, customer_name, description, amount_minor, commission_rate_bps, currency, created_at, status",
         { count: "exact" },
       )
       .eq("owner_id", ownerId)
@@ -1682,8 +1802,13 @@ export class SupabaseDataStore implements DataStore {
     const { data, error, count } = await query;
     if (error) this.fail("listTransactions", error);
 
+    const rows = (data ?? []) as Row[];
+    const allocations = await this.merchantAllocationByPayment(rows);
+
     return {
-      items: ((data ?? []) as Row[]).map(mapTransaction),
+      items: rows.map((row) =>
+        mapTransaction(row, allocations.get(text(row.id)) ?? null),
+      ),
       total: count ?? 0,
     };
   }
@@ -1724,14 +1849,17 @@ export class SupabaseDataStore implements DataStore {
     const { data, error } = await this.client
       .from("payments")
       .select(
-        "id, reference, customer_name, description, amount_minor, currency, created_at, status",
+        "id, reference, customer_name, description, amount_minor, commission_rate_bps, currency, created_at, status",
       )
       .eq("owner_id", ownerId)
       .eq("id", id)
       .maybeSingle<Row>();
 
     if (error) this.fail("getTransaction", error);
-    return data ? mapTransaction(data) : null;
+    if (!data) return null;
+
+    const allocations = await this.merchantAllocationByPayment([data]);
+    return mapTransaction(data, allocations.get(text(data.id)) ?? null);
   }
 
   async listCustomers(
@@ -2749,6 +2877,40 @@ export class SupabaseDataStore implements DataStore {
     };
   }
 
+  async adminFinancialSummary(
+    currency: string,
+  ): Promise<AdminFinancialSummary | null> {
+    const { data, error } = await this.client.rpc("admin_financial_summary", {
+      p_currency: currency,
+    });
+
+    if (error) {
+      if (isMissingRpc(error)) return null;
+      this.fail("adminFinancialSummary", error);
+    }
+
+    const raw = (data ?? {}) as Row;
+    return {
+      available: true,
+      currency: text(raw.currency) || currency.toUpperCase(),
+      merchantsTotal: number(raw.merchantsTotal),
+      paymentLinksTotal: number(raw.paymentLinksTotal),
+      merchantGrossMinor: number(raw.merchantGrossMinor),
+      merchantRefundedMinor: number(raw.merchantRefundedMinor),
+      merchantNetMinor: number(raw.merchantNetMinor),
+      commissionAccruedMinor: number(raw.commissionAccruedMinor),
+      commissionSettledMinor: number(raw.commissionSettledMinor),
+      commissionWaivedMinor: number(raw.commissionWaivedMinor),
+      settlementsPendingMinor: number(raw.settlementsPendingMinor),
+      settlementsPendingCount: number(raw.settlementsPendingCount),
+      settlementsPaidMinor: number(raw.settlementsPaidMinor),
+      settlementsPaidCount: number(raw.settlementsPaidCount),
+      refundsSucceededMinor: number(raw.refundsSucceededMinor),
+      disputesOpenMinor: number(raw.disputesOpenMinor),
+      disputesOpenCount: number(raw.disputesOpenCount),
+    };
+  }
+
   async adminListUsers(options: ListOptions): Promise<ListResult<AdminUser>> {
     let query = this.client
       .from("profiles")
@@ -2801,6 +2963,67 @@ export class SupabaseDataStore implements DataStore {
     };
   }
 
+  async adminGetUser(userId: string): Promise<AdminUser | null> {
+    const { data, error } = await this.client
+      .from("profiles")
+      .select("id, full_name, email, account_type, business_name, created_at")
+      .eq("id", userId)
+      .maybeSingle<Row>();
+
+    if (error) this.fail("adminGetUser", error);
+    if (!data) return null;
+
+    const { data: roleRow, error: roleError } = await this.client
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userId)
+      .maybeSingle<Row>();
+
+    if (roleError) this.fail("adminGetUser.role", roleError);
+
+    return {
+      id: text(data.id),
+      email: text(data.email),
+      fullName: text(data.full_name),
+      accountType: text(data.account_type),
+      businessName: nullableText(data.business_name),
+      role: text(roleRow?.role) || "user",
+      createdAt: iso(data.created_at),
+    };
+  }
+
+  async profilesByIds(
+    ids: string[],
+  ): Promise<
+    Record<
+      string,
+      { fullName: string; email: string; businessName: string | null }
+    >
+  > {
+    const unique = [...new Set(ids.filter(Boolean))];
+    if (unique.length === 0) return {};
+
+    const { data, error } = await this.client
+      .from("profiles")
+      .select("id, full_name, email, business_name")
+      .in("id", unique);
+
+    if (error) this.fail("profilesByIds", error);
+
+    const result: Record<
+      string,
+      { fullName: string; email: string; businessName: string | null }
+    > = {};
+    for (const row of (data ?? []) as Row[]) {
+      result[text(row.id)] = {
+        fullName: text(row.full_name),
+        email: text(row.email),
+        businessName: nullableText(row.business_name),
+      };
+    }
+    return result;
+  }
+
   async adminUpdateUser(
     userId: string,
     patch: {
@@ -2825,7 +3048,9 @@ export class SupabaseDataStore implements DataStore {
 
   async adminListTransactions(
     options: ListOptions,
-  ): Promise<ListResult<Transaction & { ownerId: string }>> {
+  ): Promise<
+    ListResult<Transaction & { ownerId: string; commissionMinor: number | null }>
+  > {
     let query = this.client
       .from("payments")
       .select(
@@ -2843,13 +3068,131 @@ export class SupabaseDataStore implements DataStore {
     const { data, error, count } = await query;
     if (error) this.fail("adminListTransactions", error);
 
+    const rows = (data ?? []) as Row[];
+    const paymentIds = rows.map((row) => text(row.id));
+    const commissions = new Map<string, number>();
+
+    if (paymentIds.length > 0) {
+      const { data: commissionRows, error: commissionError } = await this.client
+        .from("platform_commissions")
+        .select("payment_id, amount_minor")
+        .in("payment_id", paymentIds);
+
+      if (commissionError) this.fail("adminListTransactions.commissions", commissionError);
+      for (const row of (commissionRows ?? []) as Row[]) {
+        commissions.set(text(row.payment_id), number(row.amount_minor));
+      }
+    }
+
+    return {
+      items: rows.map((row) => ({
+        ...mapTransaction(row),
+        ownerId: text(row.owner_id),
+        commissionMinor: commissions.get(text(row.id)) ?? null,
+      })),
+      total: count ?? 0,
+    };
+  }
+
+  async adminListPaymentLinks(
+    options: AdminListOptions,
+  ): Promise<ListResult<PaymentLink & { ownerId: string }>> {
+    let query = this.client
+      .from("payment_links")
+      .select(
+        "id, owner_id, code, slug, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+        { count: "exact" },
+      )
+      .order("created_at", { ascending: false })
+      .range(options.offset, options.offset + options.limit - 1);
+
+    if (options.ownerId) query = query.eq("owner_id", options.ownerId);
+    if (options.status === "expired") {
+      query = query.eq("status", "active").lte("expires_at", new Date().toISOString());
+    } else if (options.status) {
+      query = query.eq("status", options.status);
+    }
+    if (options.search) {
+      const search = sanitizePostgrestSearch(options.search);
+      if (search) {
+        query = query.or(
+          `title.ilike.%${search}%,code.ilike.%${search}%,slug.ilike.%${search}%,description.ilike.%${search}%`,
+        );
+      }
+    }
+    if (options.from) query = query.gte("created_at", options.from);
+    if (options.to) query = query.lte("created_at", options.to);
+
+    const { data, error, count } = await query;
+    if (error) this.fail("adminListPaymentLinks", error);
+
     return {
       items: ((data ?? []) as Row[]).map((row) => ({
-        ...mapTransaction(row),
+        ...mapPaymentLink(row),
         ownerId: text(row.owner_id),
       })),
       total: count ?? 0,
     };
+  }
+
+  async adminPaymentLinkStats(
+    linkIds: string[],
+  ): Promise<Record<string, AdminPaymentLinkStats>> {
+    if (linkIds.length === 0) return {};
+
+    const { data, error } = await this.client.rpc("admin_payment_link_stats", {
+      p_link_ids: linkIds,
+    });
+
+    if (error) {
+      if (isMissingRpc(error)) return {};
+      this.fail("adminPaymentLinkStats", error);
+    }
+
+    const result: Record<string, AdminPaymentLinkStats> = {};
+    for (const row of (data ?? []) as Row[]) {
+      result[text(row.payment_link_id)] = {
+        successfulPayments: number(row.successful_payments),
+        pendingPayments: number(row.pending_payments),
+        failedPayments: number(row.failed_payments),
+        refundedPayments: number(row.refunded_payments),
+        collections: mapAdminCollections(row.collected),
+        lastPaymentAt: nullableText(row.last_payment_at),
+      };
+    }
+    return result;
+  }
+
+  async adminMerchantTotals(
+    ownerIds: string[],
+  ): Promise<Record<string, AdminMerchantTotals>> {
+    const unique = [...new Set(ownerIds.filter(Boolean))];
+    if (unique.length === 0) return {};
+
+    const { data, error } = await this.client.rpc("admin_merchant_totals", {
+      p_owner_ids: unique,
+    });
+
+    if (error) {
+      if (isMissingRpc(error)) return {};
+      this.fail("adminMerchantTotals", error);
+    }
+
+    const result: Record<string, AdminMerchantTotals> = {};
+    for (const row of (data ?? []) as Row[]) {
+      result[text(row.owner_id)] = {
+        ownerId: text(row.owner_id),
+        linksCount: number(row.links_count),
+        successfulPayments: number(row.successful_payments),
+        pendingPayments: number(row.pending_payments),
+        failedPayments: number(row.failed_payments),
+        refundedPayments: number(row.refunded_payments),
+        disputedPayments: number(row.disputed_payments),
+        collections: mapAdminCollections(row.collected),
+        lastPaymentAt: nullableText(row.last_payment_at),
+      };
+    }
+    return result;
   }
 
   async adminListProviderEvents(
@@ -3048,8 +3391,10 @@ export class SupabaseDataStore implements DataStore {
     };
   }
 
-  async adminListAuditLogs(options: ListOptions): Promise<ListResult<AuditLog>> {
-    const { data, error, count } = await this.client
+  async adminListAuditLogs(
+    options: AdminListOptions,
+  ): Promise<ListResult<AuditLog>> {
+    let query = this.client
       .from("audit_logs")
       .select(
         "id, actor_id, actor_role, action, resource_type, resource_id, metadata, created_at",
@@ -3057,6 +3402,17 @@ export class SupabaseDataStore implements DataStore {
       )
       .order("created_at", { ascending: false })
       .range(options.offset, options.offset + options.limit - 1);
+
+    if (options.action) query = query.eq("action", options.action);
+    if (options.actorId) query = query.eq("actor_id", options.actorId);
+    if (options.actorRole) query = query.eq("actor_role", options.actorRole);
+    if (options.resourceType) query = query.eq("resource_type", options.resourceType);
+    if (options.search) {
+      const search = sanitizePostgrestSearch(options.search);
+      if (search) query = query.ilike("action", `%${search}%`);
+    }
+
+    const { data, error, count } = await query;
 
     if (error) this.fail("adminListAuditLogs", error);
 
@@ -3242,6 +3598,20 @@ function mapProfile(row: Row): AccountProfile {
   };
 }
 
+function mapAdminCollections(value: unknown): AdminCurrencyCollection[] {
+  if (!Array.isArray(value)) return [];
+
+  return value
+    .filter((entry): entry is Row => Boolean(entry) && typeof entry === "object")
+    .map((entry) => ({
+      currency: text(entry.currency).toUpperCase(),
+      grossMinor: number(entry.grossMinor),
+      refundedMinor: number(entry.refundedMinor),
+      netMinor: number(entry.netMinor),
+    }))
+    .filter((entry) => entry.currency.length > 0);
+}
+
 function mapPaymentLink(row: Row): PaymentLink {
   const expiresAt = nullableText(row.expires_at);
   return {
@@ -3264,13 +3634,17 @@ function mapPaymentLink(row: Row): PaymentLink {
   };
 }
 
-function mapTransaction(row: Row): Transaction {
+function mapTransaction(
+  row: Row,
+  merchantAmountMinor: number | null = null,
+): Transaction {
   return {
     id: text(row.id),
     reference: text(row.reference),
     customerName: text(row.customer_name) || "Guest customer",
     description: text(row.description),
     amountMinor: number(row.amount_minor),
+    merchantAmountMinor,
     currency: text(row.currency),
     createdAt: iso(row.created_at),
     status: mapPaymentStatus(row.status),

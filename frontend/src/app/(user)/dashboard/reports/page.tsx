@@ -132,7 +132,7 @@ export default async function ReportsPage({
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Stat
               label="Amount collected"
-              value={formatMinorCurrency(data.grossMinor, data.currency, format)}
+              value={formatMinorCurrency(data.netMinor, data.currency, format)}
               note={`In ${data.currency.toUpperCase()} for this period`}
             />
           </section>
