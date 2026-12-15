@@ -180,7 +180,7 @@ export function renderPaymentReportPdf(report: PaymentReport): Buffer {
     add(textAt(`Selected statuses: ${statusLabels(report.statuses)}`, MARGIN, y - 66, 8));
     add(
       textAt(
-        `Generated: ${formatReportDate(report.generatedAt.toISOString())} · Amounts are net after refunds · Currencies are never combined`,
+        `Generated: ${formatReportDate(report.generatedAt.toISOString())} · Currencies are never combined`,
         MARGIN,
         y - 78,
         8,

@@ -453,14 +453,10 @@ export function GuestCheckoutForm({
   const enabledCurrencies =
     catalog?.currencies.filter((item) => item.checkoutEnabled) ?? [];
   const submitting = state.status === "submitting";
-  // The amount SHONAX charges is the merchant's requested amount. Paystack
-  // adds its processing fee on top at checkout when the account passes fees to
-  // customers, so the estimate below is informative only and never added here.
+  // The amount SHONAX charges is the merchant's requested amount.
   const amountLabel = quote
     ? formatMinorCurrency(quote.convertedAmountMinor, quote.currency)
     : null;
-  const estimatedFeeMinor = quote?.estimatedProcessingFeeMinor ?? 0;
-  const estimatedTotalMinor = quote?.estimatedTotalMinor ?? null;
 
   const fieldError = (key: string) =>
     fieldErrors[key] ? (
@@ -564,17 +560,6 @@ export function GuestCheckoutForm({
             <p className="break-words text-[36px] font-extrabold leading-none tracking-tight text-[#0a4a2d] sm:text-[60px]">
               {amountLabel ?? formatMinorCurrency(baseAmountMinor, baseCurrency)}
             </p>
-            {quote && estimatedFeeMinor > 0 ? (
-              <p className="mt-2 text-xs leading-5 text-[#55606f] sm:text-sm">
-                Paystack adds an estimated{" "}
-                {formatMinorCurrency(estimatedFeeMinor, quote.currency)}{" "}
-                processing fee at checkout
-                {estimatedTotalMinor !== null
-                  ? ` (estimated total ${formatMinorCurrency(estimatedTotalMinor, quote.currency)})`
-                  : ""}
-                . The final fee is shown on the payment page.
-              </p>
-            ) : null}
           </div>
           <div className="relative mt-1 shrink-0">
             <label htmlFor="pay-currency" className="sr-only">
@@ -758,7 +743,7 @@ export function GuestCheckoutForm({
         {submitting
           ? "Processing payment…"
           : amountLabel
-            ? `Pay ${amountLabel}${estimatedFeeMinor > 0 ? " + fee" : ""}`
+            ? `Pay ${amountLabel}`
             : "Pay"}
         {submitting ? null : (
           <ArrowRightIcon className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />

@@ -121,7 +121,7 @@ function sheetXml(report: PaymentReport): string {
     renderRow(rowNumber++, [
       {
         type: "string",
-        value: `Generated: ${formatReportDate(report.generatedAt.toISOString())} · Amounts are net after refunds · Currencies are never combined`,
+        value: `Generated: ${formatReportDate(report.generatedAt.toISOString())} · Currencies are never combined`,
         style: STYLE.subtitle,
       },
     ]),

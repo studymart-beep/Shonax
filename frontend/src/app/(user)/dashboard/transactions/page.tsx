@@ -44,7 +44,7 @@ export default async function TransactionsPage({
     <div className="space-y-5">
       <DashboardPageHeader
         title="Transactions"
-        description="Review every verified payment. Amounts are the merchant amount the customer paid for; your settlement share is on Payouts."
+        description="Review every verified payment collected through your workspace."
         breadcrumbs={[{ label: "Transactions" }]}
         badge={
           result.ok ? (

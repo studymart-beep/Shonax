@@ -364,11 +364,9 @@ export default async function PaymentLinkDetailPage({
           Collected by currency
         </h2>
         <p className="mt-1 text-sm text-ink/60">
-          Amounts collected from customers for payments currently marked
-          successful, grouped per charge currency and never added together.
-          This is not your earnings: your 99% settlement share is shown on
-          Payouts. Refunded payments are excluded here; their status remains
-          visible in the payments list.
+          Amounts collected for payments currently marked successful, grouped
+          per charge currency and never added together. Refunded payments are
+          excluded here; their status remains visible in the payments list.
         </p>
         {stats && stats.collected.length > 0 ? (
           <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

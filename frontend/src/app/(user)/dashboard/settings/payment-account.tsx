@@ -43,10 +43,8 @@ export function PaymentAccountPage({
       <div>
         <h2 className="text-base font-semibold text-ink">Payment Account</h2>
         <p className="mt-1 text-xs leading-5 text-ink/60">
-          Connect your bank account to receive settlements from payment
-          links. SHONAX charges 1% of the merchant amount per successful
-          transaction, so you receive 99%. The Paystack processing fee is paid
-          by the customer on top of the amount and is not taken from your 99%.
+          Connect your bank account to receive settlements from payment links.
+          Your bank verifies the account before settlements are set up.
         </p>
       </div>
 

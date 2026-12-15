@@ -323,9 +323,9 @@ export default async function PaymentLinksPage({
           label="Total Amount"
           hint={
             summary && summary.collected.length > 1
-              ? "Your share after refunds, per currency; never added together"
+              ? "Collected after refunds, per currency; never added together"
               : summary
-                ? "Your share after refunds"
+                ? "Collected after refunds"
                 : "Live totals are unavailable right now."
           }
         >

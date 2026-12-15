@@ -113,7 +113,6 @@ export function renderPaymentDocument(input: PaymentDocumentInput): Buffer {
     throw new Error("Payment documents require a terminal verified status.");
   }
 
-  const amount = formatAmount(input.amountMinor, input.currency);
   const verifiedLine =
     input.verifiedAt ?? input.createdAt;
 
@@ -142,15 +141,16 @@ export function renderPaymentDocument(input: PaymentDocumentInput): Buffer {
   if (input.description?.trim()) {
     push(`Payment for: ${input.description.trim()}`, 12, 4);
   }
-  push(`Merchant amount: ${amount}`, 14, 14);
-  const charged = input.chargedAmountMinor ?? null;
-  const fee = input.processingFeeMinor ?? null;
-  if (charged !== null && charged !== input.amountMinor) {
-    if (fee !== null && fee > 0) {
-      push(`Processing fee: ${formatAmount(fee, input.currency)}`, 12, 4);
-    }
-    push(`Total paid by customer: ${formatAmount(charged, input.currency)}`, 12, 4);
-  }
+  // One amount only: what the customer actually paid when the provider
+  // reported it, otherwise the merchant amount.
+  push(
+    `Amount paid: ${formatAmount(
+      input.chargedAmountMinor ?? input.amountMinor,
+      input.currency,
+    )}`,
+    14,
+    14,
+  );
   push(`Transaction reference: ${input.reference}`, 12, 8);
   push(`Date: ${verifiedLine}`, 12, 4);
   push(`Payment method: ${input.paymentMethod?.trim() || "Not provided"}`, 12, 4);

@@ -300,15 +300,6 @@ export function PaymentResult({
                 )
               : "—"}
           </dd>
-          {data?.chargedAmountMinor &&
-          data.chargedAmountMinor !== data.amountMinor ? (
-            <p className="text-xs text-ink/50">
-              {formatMinorCurrency(data.amountMinor, data.currency)} merchant amount
-              {data.processingFeeMinor
-                ? ` + ${formatMinorCurrency(data.processingFeeMinor, data.currency)} processing fee`
-                : ""}
-            </p>
-          ) : null}
           {data?.baseCurrency &&
           data.baseAmountMinor !== null &&
           data.baseCurrency !== data.currency ? (

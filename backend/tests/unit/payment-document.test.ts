@@ -30,7 +30,7 @@ test("successful payment renders a paid receipt PDF with verified details", () =
   // Naira text is rendered with the embedded Unicode font (hex glyph ids),
   // because Helvetica cannot draw ₦.
   assert.ok(
-    text.includes(encodeUnicodePdfText("Merchant amount: ₦100.00")),
+    text.includes(encodeUnicodePdfText("Amount paid: ₦100.00")),
     "naira amount is encoded with the Unicode font",
   );
   assert.match(text, /\/Subtype \/CIDFontType2/);

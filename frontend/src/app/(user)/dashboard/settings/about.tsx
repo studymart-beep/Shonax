@@ -5,7 +5,6 @@ import { ShonaxLogo } from "@/components/brand/logo";
 import { Badge } from "@/components/ui/feedback";
 import {
   CheckIcon,
-  InfoIcon,
   LifeBuoyIcon,
   ShieldCheckIcon,
   WalletIcon,
@@ -64,17 +63,6 @@ export function AboutPage() {
           <dd className="mt-2 text-xs leading-6 text-ink/60">
             Dashboard amounts and reports are based on verified payment records.
             Empty states are shown instead of sample transactions.
-          </dd>
-        </div>
-        <div className="rounded-2xl border border-line bg-white p-4">
-          <dt className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <InfoIcon className="h-4 w-4 text-brand-text" />
-            Your settlement share
-          </dt>
-          <dd className="mt-2 text-xs leading-6 text-ink/60">
-            You receive 99% of each successful payment amount. The Paystack
-            processing fee is paid by the customer on top of that amount and is
-            never deducted from your share.
           </dd>
         </div>
       </dl>
