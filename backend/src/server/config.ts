@@ -32,6 +32,21 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(120),
   PUBLIC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(30),
+  // Registration attempts are limited per normalized email first, with a
+  // generous shared-IP guard second so one person's retries (or a whole
+  // Wi-Fi network) cannot block unrelated users.
+  REGISTRATION_EMAIL_LIMIT: z.coerce.number().int().min(1).default(5),
+  REGISTRATION_EMAIL_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .default(15 * 60_000),
+  REGISTRATION_IP_LIMIT: z.coerce.number().int().min(1).default(60),
+  REGISTRATION_IP_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .default(15 * 60_000),
   ENABLE_API_DOCS: booleanish.default(true),
 
   SUPABASE_URL: optionalUrl,
@@ -147,6 +162,12 @@ export type AppConfig = {
   rateLimitWindowMs: number;
   rateLimitMax: number;
   publicRateLimitMax: number;
+  registration: {
+    emailLimit: number;
+    emailWindowMs: number;
+    ipLimit: number;
+    ipWindowMs: number;
+  };
   apiDocsEnabled: boolean;
   supabase: {
     url: string | null;
@@ -467,6 +488,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     rateLimitWindowMs: value.RATE_LIMIT_WINDOW_MS,
     rateLimitMax: value.RATE_LIMIT_MAX,
     publicRateLimitMax: value.PUBLIC_RATE_LIMIT_MAX,
+    registration: {
+      emailLimit: value.REGISTRATION_EMAIL_LIMIT,
+      emailWindowMs: value.REGISTRATION_EMAIL_WINDOW_MS,
+      ipLimit: value.REGISTRATION_IP_LIMIT,
+      ipWindowMs: value.REGISTRATION_IP_WINDOW_MS,
+    },
     apiDocsEnabled: value.ENABLE_API_DOCS,
     supabase: {
       url: value.SUPABASE_URL ?? null,

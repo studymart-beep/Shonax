@@ -221,6 +221,10 @@ export const paymentLinkUpdateSchema = z
   })
   .refine((value) => Object.keys(value).length > 0, "at least one field is required");
 
+export const registrationAttemptSchema = z.object({
+  email: z.string().trim().email().max(254),
+});
+
 export const checkoutSchema = z.object({
   name: z.string().trim().max(120).optional(),
   email: z.string().trim().email().max(254),

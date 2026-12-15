@@ -37,6 +37,7 @@ The API is exposed under `/api/v1`. Success responses use
 - `/dashboard`, `/dashboard/summary`, `/dashboard/analytics`
 - `/payment-links`, `/payment-links/:id`, plus `/:id/stats`, `/:id/payments`, `/:id/audit`
 - `/public/currencies`, `/public/fx/quotes`
+- `/public/registration/attempts` (per-email registration attempt gate; generic allow/deny only)
 - `/public/payment-links/:code/uploads`, `/public/payment-links/:code/uploads/:uploadId/complete` (signed guest uploads, verified by content)
 - `/payment-links/:id/submissions`, `/payment-links/:id/files/:fileId/download`, `/payment-links/:id/reopen`
 - `/public/payment-links/:code`, `/public/payment-links/:code/checkout`
@@ -205,6 +206,10 @@ Set these environment variables in Render (never commit them):
 | `DEFAULT_CURRENCY` | No | Default `USD` |
 | `DEFAULT_TIMEZONE` | No | Default `UTC` |
 | `TRUST_PROXY` | No | Default `1` for Render |
+| `REGISTRATION_EMAIL_LIMIT` | No | Allowed registration attempts per normalized email, default `5` |
+| `REGISTRATION_EMAIL_WINDOW_MS` | No | Per-email cooldown window, default `900000` (15 min) |
+| `REGISTRATION_IP_LIMIT` | No | Secondary per-IP registration guard, default `60` per window (generous for shared networks) |
+| `REGISTRATION_IP_WINDOW_MS` | No | Per-IP registration window, default `900000` (15 min) |
 | `ENABLE_API_DOCS` | No | Default `true` |
 | `LOG_LEVEL` | No | Default `info` |
 | `SUPABASE_CHECKOUT_BUCKET` | No | Private storage bucket for checkout files (default `checkout-uploads`, created by migration) |

@@ -27,7 +27,7 @@ export function getAuthErrorMessage(error: AuthError | null): string {
   }
 
   if (code.includes("rate_limit") || message.includes("rate limit")) {
-    return "Too many attempts. Please wait a moment and try again.";
+    return "Too many attempts right now. Please wait a few minutes and try again.";
   }
 
   if (code.includes("same_password")) {

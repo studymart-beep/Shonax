@@ -22,11 +22,13 @@ import {
 } from "../uploads/file-validation.js";
 import { parseBody, parseParams, parseQuery } from "../middleware/validate.js";
 import { normalizeSettlementCode } from "../payments/subaccount.js";
-import { sendData } from "../response.js";
+import { RegistrationLimiter } from "../registration/registration-limiter.js";
+import { sendData, sendError } from "../response.js";
 import {
   checkoutSchema,
   fxQuoteSchema,
   paymentReferenceParamsSchema,
+  registrationAttemptSchema,
   uploadAuthorizationSchema,
   uploadCompleteParamsSchema,
 } from "./schemas.js";
@@ -81,6 +83,41 @@ function isExpired(expiresAt: string | null): boolean {
 export function publicRouter(services: AppServices, _authenticate: RequestHandler) {
   const router = Router();
   router.use(publicRateLimiter(services.config));
+
+  // One limiter per app instance. Registration itself is completed by
+  // Supabase Auth in the browser; this endpoint is the app-level gate that
+  // stops one person's repeated attempts from exhausting the shared
+  // Supabase sign-up/email quota for everyone else.
+  const registrationLimiter = new RegistrationLimiter({
+    emailLimit: services.config.registration.emailLimit,
+    emailWindowMs: services.config.registration.emailWindowMs,
+    ipLimit: services.config.registration.ipLimit,
+    ipWindowMs: services.config.registration.ipWindowMs,
+  });
+
+  /**
+   * POST /public/registration/attempts
+   *
+   * Preflight check for the sign-up form. The response never contains
+   * counters, other emails or internal keys: only an allow decision, or a
+   * generic 429 with a Retry-After header.
+   */
+  router.post("/registration/attempts", async (req, res) => {
+    const body = parseBody(req, registrationAttemptSchema);
+    const decision = registrationLimiter.check(body.email, req.ip ?? null);
+
+    if (!decision.allowed) {
+      res.setHeader("Retry-After", String(decision.retryAfterSeconds));
+      return sendError(
+        res,
+        429,
+        "registration_rate_limited",
+        "Too many registration attempts. Please wait and try again.",
+      );
+    }
+
+    sendData(res, { allowed: true });
+  });
 
   router.get("/currencies", async (req, res) => {
     const currencyService = requireCurrencyService(services);

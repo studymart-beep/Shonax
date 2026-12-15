@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ROUTES } from "@/lib/routes";
+import { publicApiFetch } from "@/lib/api/public-client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getAuthErrorMessage } from "@/lib/supabase/messages";
 import {
@@ -78,8 +79,21 @@ export function SignupForm() {
 
     setPending(true);
     try {
-      const supabase = getSupabaseBrowserClient();
       const email = form.email.trim();
+
+      // App-level per-email attempt gate. Supabase Auth still enforces its
+      // own project limits; if this preflight is unreachable, registration
+      // continues rather than blocking a legitimate user.
+      const preflight = await publicApiFetch<{ allowed: boolean }>(
+        "/api/v1/public/registration/attempts",
+        { body: { email } },
+      );
+      if (!preflight.ok && preflight.code === "registration_rate_limited") {
+        setError(preflight.message);
+        return;
+      }
+
+      const supabase = getSupabaseBrowserClient();
       const { data, error: signUpError } = await supabase.auth.signUp({
         email,
         password: form.password,
