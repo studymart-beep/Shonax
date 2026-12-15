@@ -94,6 +94,18 @@ export default async function PayoutsPage({
                   <p className="mt-2 text-sm font-semibold text-brand-text">
                     {formatMinorCurrency(payout.amountMinor, payout.currency, format)}
                   </p>
+                  {payout.adjustmentsMinor ? (
+                    <p className="mt-1 text-xs text-ink/60">
+                      Ledger adjustment{" "}
+                      {formatMinorCurrency(payout.adjustmentsMinor, payout.currency, format)} ·
+                      effective{" "}
+                      {formatMinorCurrency(
+                        payout.amountMinor + payout.adjustmentsMinor,
+                        payout.currency,
+                        format,
+                      )}
+                    </p>
+                  ) : null}
                   <p className="mt-1 text-xs text-ink/55">
                     {payout.periodStart && payout.periodEnd
                       ? `${formatDashboardDate(payout.periodStart, format)} – ${formatDashboardDate(payout.periodEnd, format)}`

@@ -12,6 +12,7 @@ import type {
   VerifiedProviderPayment,
   VerifiedWebhookEvent,
 } from "./provider.js";
+import { normalizeRefundStatus } from "./refund-status.js";
 
 const PAYSTACK_API = "https://api.paystack.co";
 const SIGNATURE_TOLERANCE_SECONDS = 300;
@@ -132,21 +133,16 @@ export function verifyPaystackWebhookSignature(
   return verifyLegacyPaystackSignature(rawBody, legacy, input.secretKey);
 }
 
-/** Map Paystack refund statuses onto the SHONAX refunds schema values. */
+/**
+ * Map Paystack refund statuses onto the SHONAX refunds schema values.
+ *
+ * Paystack's documented refund lifecycle is pending -> processing ->
+ * needs-attention | failed | processed. `processed` means the refund
+ * succeeded and the transaction becomes `reversed`; treating it as pending
+ * (the old default) left refunded payments marked successful forever.
+ */
 export function mapPaystackRefundStatus(status: string): string {
-  switch (status.toLowerCase()) {
-    case "success":
-    case "succeeded":
-      return "succeeded";
-    case "failed":
-    case "error":
-      return "failed";
-    case "cancelled":
-    case "canceled":
-      return "cancelled";
-    default:
-      return "pending";
-  }
+  return normalizeRefundStatus(status);
 }
 
 export function mapPaystackStatus(status: string): PaymentStatus {
@@ -290,8 +286,12 @@ export class PaystackPaymentProvider implements PaymentProvider {
           description: input.description.slice(0, 500),
         },
         // Split: the merchant subaccount receives its share and the main
-        // account bears Paystack fees. percentage_charge is configured on
-        // the subaccount at creation time and is NOT sent here.
+        // account receives the platform percentage configured on the
+        // subaccount at creation time. `bearer` only chooses between the main
+        // account and the subaccount -- there is no "customer" bearer. When
+        // the Paystack account is configured (dashboard) to pass transaction
+        // fees to customers, Paystack adds its fee on top of this amount at
+        // checkout, so SHONAX must NOT add another fee here.
         ...(input.subaccountCode && {
           subaccount: input.subaccountCode,
           bearer: "account",
@@ -329,14 +329,28 @@ export class PaystackPaymentProvider implements PaymentProvider {
     const status = mapPaystackStatus(String(data.status ?? "unknown"));
     const channel = typeof data.channel === "string" ? data.channel : null;
 
+    const fee = Number(data.fees);
+    const charged = Number(data.amount ?? 0);
+    // Paystack returns `requested_amount` separately from the fee-inclusive
+    // `amount` when fees are passed to the customer. It is the amount SHONAX
+    // initialized and therefore the one that must be matched to our record.
+    const requested = Number(data.requested_amount);
+
     return {
       providerPaymentId: reference,
       status,
       providerStatus: String(data.status ?? "unknown"),
-      amountMinor: Number(data.amount ?? 0),
+      amountMinor: charged,
       currency: String(data.currency ?? "").toUpperCase(),
       paymentMethod: channel,
       providerReference: reference,
+      requestedAmountMinor:
+        Number.isFinite(requested) && requested > 0
+          ? Math.round(requested)
+          : null,
+      chargedAmountMinor:
+        Number.isFinite(charged) && charged >= 0 ? Math.round(charged) : null,
+      feeMinor: Number.isFinite(fee) && fee >= 0 ? Math.round(fee) : null,
     };
   }
 
@@ -371,20 +385,71 @@ export class PaystackPaymentProvider implements PaymentProvider {
     }
 
     const eventType = typeof event.event === "string" ? event.event : "";
-    const data = parseMetadata(event.data);
-    const reference = typeof data.reference === "string" ? data.reference : null;
-    const transactionId =
-      typeof data.id === "number" || typeof data.id === "string" ? String(data.id) : null;
-    const providerStatus = typeof data.status === "string" ? data.status : "";
 
     if (!eventType) {
       throw ApiError.badRequest("The webhook payload is missing an event type.");
     }
 
-    // Paystack retries the same event. Its payload has no separate event id for
-    // every delivery, so use a deterministic composite of stable fields.
-    const providerEventId = transactionId
-      ? `${eventType}:${transactionId}:${providerStatus}`
+    const data = parseMetadata(event.data);
+    const transaction = parseMetadata(data.transaction);
+    const providerStatus = typeof data.status === "string" ? data.status : "";
+
+    const eventKind: VerifiedWebhookEvent["eventKind"] = eventType.startsWith(
+      "charge.dispute.",
+    )
+      ? "dispute"
+      : eventType.startsWith("refund.")
+        ? "refund"
+        : eventType === "charge.success" || eventType.startsWith("charge.")
+          ? "charge"
+          : "other";
+
+    const reference =
+      typeof data.reference === "string"
+        ? data.reference
+        : typeof data.transaction_reference === "string"
+          ? data.transaction_reference
+          : typeof transaction.reference === "string"
+            ? transaction.reference
+            : null;
+
+    const transactionId =
+      typeof data.id === "number" || typeof data.id === "string"
+        ? String(data.id)
+        : typeof transaction.id === "number" || typeof transaction.id === "string"
+          ? String(transaction.id)
+          : null;
+
+    const refundId =
+      typeof data.id === "number" || typeof data.id === "string"
+        ? String(data.id)
+        : null;
+    const refundReference =
+      typeof data.refund_reference === "string" ? data.refund_reference : null;
+    const disputeId =
+      eventKind === "dispute" && refundId ? refundId : null;
+    const amount = Number(data.amount ?? data.refund_amount ?? transaction.amount);
+    const currencyRaw = data.currency ?? transaction.currency;
+
+    // Paystack retries the same event and its payload has no separate event id
+    // for every delivery, so use a deterministic composite of stable fields.
+    // Refund and dispute events must include their own identifiers: several
+    // distinct events can share one transaction and status.
+    const eventIdentity =
+      eventKind === "refund"
+        ? refundReference ??
+          refundId ??
+          `${reference ?? "unknown"}:${amount}:${providerStatus}`
+        : eventKind === "dispute"
+          ? `${disputeId ?? transactionId}:${providerStatus}:${
+              typeof data.resolution === "string" ? data.resolution : ""
+            }`
+          : transactionId
+            ? `${transactionId}:${providerStatus}`
+            : null;
+
+    const providerEventId = eventIdentity
+      ? `${eventType}:${eventIdentity}`
       : `${eventType}:${createHash("sha256").update(rawBody).digest("hex").slice(0, 32)}`;
 
     return {
@@ -393,6 +458,18 @@ export class PaystackPaymentProvider implements PaymentProvider {
       paymentReference: reference,
       providerPaymentId: reference ?? transactionId,
       payload: event,
+      eventKind,
+      refundReference,
+      refundId: eventKind === "refund" ? refundId : null,
+      disputeId,
+      amountMinor: Number.isFinite(amount) && amount > 0 ? Math.round(amount) : null,
+      currency:
+        typeof currencyRaw === "string" && currencyRaw
+          ? currencyRaw.toUpperCase()
+          : null,
+      providerStatus: providerStatus || null,
+      resolution:
+        typeof data.resolution === "string" ? data.resolution : null,
     };
   }
 
@@ -402,6 +479,10 @@ export class PaystackPaymentProvider implements PaymentProvider {
       body: JSON.stringify({
         transaction: request.providerPaymentId,
         amount: request.amountMinor,
+        // Deterministic reference: Paystack rejects a retry of the same
+        // reference instead of creating a second refund, and refund webhooks
+        // carry it back so the local record can be matched exactly.
+        ...(request.reference ? { reference: request.reference } : {}),
         ...(request.reason ? { merchant_note: request.reason.slice(0, 200) } : {}),
       }),
     });
@@ -410,6 +491,10 @@ export class PaystackPaymentProvider implements PaymentProvider {
     return {
       providerRefundId: String(data.id ?? ""),
       status: mapPaystackRefundStatus(String(data.status ?? "pending")),
+      reference:
+        typeof data.reference === "string"
+          ? data.reference
+          : request.reference ?? null,
     };
   }
 
@@ -422,6 +507,8 @@ export class PaystackPaymentProvider implements PaymentProvider {
     return {
       providerRefundId: String(data.id ?? providerRefundId),
       status: mapPaystackRefundStatus(String(data.status ?? "pending")),
+      reference:
+        typeof data.reference === "string" ? data.reference : null,
     };
   }
 
@@ -510,6 +597,118 @@ export class PaystackPaymentProvider implements PaymentProvider {
       return {
         success: false,
         error: error.message || "Subaccount creation failed.",
+      };
+    }
+  }
+
+  /**
+   * Update an existing settlement subaccount.
+   *
+   * Paystack's Update Subaccount endpoint takes `bank_code` (the create
+   * endpoint uses `settlement_bank`). A 200 response is not proof that the
+   * bank change was applied, so the subaccount is fetched again and the
+   * stored account number and bank name are compared before success is
+   * reported. A failed verification returns an error and callers must keep
+   * the previous details.
+   */
+  async updatePaystackSubaccount(input: {
+    subaccountCode: string;
+    bankName: string;
+    accountName: string;
+    accountNumber: string;
+    percentageCharge?: number;
+  }): Promise<{
+    success: boolean;
+    subaccountCode?: string;
+    verifiedAccountNumber?: string;
+    verifiedBankName?: string;
+    error?: string;
+  }> {
+    try {
+      const bankCode = await this.resolveBankCode(input.bankName);
+      if (!bankCode) {
+        return {
+          success: false,
+          error: `Bank "${input.bankName}" is not supported for settlement accounts yet.`,
+        };
+      }
+
+      const updateBody: PaystackObject = {
+        business_name: input.accountName,
+        bank_code: bankCode,
+        account_number: input.accountNumber,
+      };
+      if (
+        typeof input.percentageCharge === "number" &&
+        Number.isFinite(input.percentageCharge) &&
+        input.percentageCharge >= 0 &&
+        input.percentageCharge <= 100
+      ) {
+        updateBody.percentage_charge = input.percentageCharge;
+      }
+
+      await this.request(
+        `/subaccount/${encodeURIComponent(input.subaccountCode)}`,
+        { method: "PUT", body: JSON.stringify(updateBody) },
+      );
+
+      // Read back from the provider: only the provider's stored state counts.
+      const fetched = await this.request(
+        `/subaccount/${encodeURIComponent(input.subaccountCode)}`,
+      );
+      const data = parseMetadata(fetched.data);
+
+      const verifiedAccountNumber =
+        typeof data.account_number === "string" ? data.account_number : "";
+      const verifiedBankName =
+        typeof data.settlement_bank === "string" ? data.settlement_bank : "";
+      const verifiedCode =
+        typeof data.subaccount_code === "string" ? data.subaccount_code : "";
+
+      const normalize = (value: string) =>
+        value.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+      if (
+        verifiedAccountNumber.replace(/\s+/g, "") !==
+        input.accountNumber.replace(/\s+/g, "")
+      ) {
+        return {
+          success: false,
+          error:
+            "The provider did not confirm the new account number. The previous settlement details are unchanged.",
+        };
+      }
+
+      if (
+        verifiedBankName &&
+        normalize(verifiedBankName) !== normalize(input.bankName)
+      ) {
+        return {
+          success: false,
+          error:
+            "The provider did not confirm the new bank. The previous settlement details are unchanged.",
+        };
+      }
+
+      if (verifiedCode && verifiedCode !== input.subaccountCode) {
+        return {
+          success: false,
+          error:
+            "The provider returned a different settlement account. The previous details are unchanged.",
+        };
+      }
+
+      return {
+        success: true,
+        subaccountCode: verifiedCode || input.subaccountCode,
+        verifiedAccountNumber,
+        verifiedBankName: verifiedBankName || input.bankName,
+      };
+    } catch (error: any) {
+      this.logger.error({ err: error }, "Paystack subaccount update failed");
+      return {
+        success: false,
+        error: error.message || "Settlement account update failed.",
       };
     }
   }

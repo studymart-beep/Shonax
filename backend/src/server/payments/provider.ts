@@ -11,8 +11,8 @@ export type InitializePaymentInput = {
   /**
    * Merchant subaccount code for split payments. The platform commission
    * percentage is configured on the subaccount itself (Paystack
-   * `percentage_charge` at subaccount creation/update) and must never be
-   * sent in transaction initialization.
+   * `percentage_charge` at subaccount creation/update) and is never sent in
+   * transaction initialization.
    */
   subaccountCode?: string;
 };
@@ -32,6 +32,17 @@ export type VerifiedProviderPayment = {
   paymentMethod?: string | null;
   /** Provider-side transaction reference when it differs from the lookup key. */
   providerReference?: string | null;
+  /**
+   * Amount the merchant requested (Paystack `requested_amount`). When the
+   * Paystack account is configured to pass fees to the customer this equals
+   * the amount SHONAX initialized, while `amountMinor` is the fee-inclusive
+   * total the customer actually paid.
+   */
+  requestedAmountMinor?: number | null;
+  /** Fee-inclusive total the customer actually paid, when reported. */
+  chargedAmountMinor?: number | null;
+  /** Actual fee charged by the provider, when it reports one. */
+  feeMinor?: number | null;
 };
 
 export type VerifiedWebhookEvent = {
@@ -40,6 +51,18 @@ export type VerifiedWebhookEvent = {
   paymentReference: string | null;
   providerPaymentId: string | null;
   payload: Record<string, unknown>;
+  /** Normalized event family, so callers do not parse event name strings. */
+  eventKind?: "charge" | "refund" | "dispute" | "other";
+  /** Refund reference/id carried by refund events. */
+  refundReference?: string | null;
+  refundId?: string | null;
+  /** Dispute id carried by dispute events. */
+  disputeId?: string | null;
+  /** Amount/currency carried by refund or dispute events. */
+  amountMinor?: number | null;
+  currency?: string | null;
+  providerStatus?: string | null;
+  resolution?: string | null;
 };
 
 export type RefundRequest = {
@@ -47,11 +70,14 @@ export type RefundRequest = {
   amountMinor: number;
   currency: string;
   reason: string | null;
+  /** Deterministic SHONAX refund reference, echoed back by the provider. */
+  reference?: string;
 };
 
 export type ProviderRefundResult = {
   providerRefundId: string;
   status: string;
+  reference?: string | null;
 };
 
 /**
@@ -75,4 +101,22 @@ export interface PaymentProvider {
   getRefundStatus?(providerRefundId: string): Promise<ProviderRefundResult>;
   resolveBankAccount?(ownerId: string, bankName: string, accountNumber: string): Promise<{ success: boolean; verifiedAccountName?: string; error?: string }>;
   createPaystackSubaccount?(ownerId: string, bankName: string, accountName: string, accountNumber: string, percentageCharge?: number): Promise<{ success: boolean; subaccountCode?: string; error?: string }>;
+  /**
+   * Update an existing settlement subaccount and re-fetch it from the
+   * provider. Success is only reported when the provider confirms the new
+   * bank details; the caller persists nothing otherwise.
+   */
+  updatePaystackSubaccount?(input: {
+    subaccountCode: string;
+    bankName: string;
+    accountName: string;
+    accountNumber: string;
+    percentageCharge?: number;
+  }): Promise<{
+    success: boolean;
+    subaccountCode?: string;
+    verifiedAccountNumber?: string;
+    verifiedBankName?: string;
+    error?: string;
+  }>;
 }

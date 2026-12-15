@@ -20,8 +20,21 @@ import {
   reopenPaymentLink,
   updatePaymentLink,
 } from "@/lib/api/resources";
-import { dateTimeLocalToIso } from "@/lib/payments/links";
+import {
+  dateInputToExpiryIso,
+  resolveExpiryIso,
+} from "@/lib/payments/links";
+import { getAccountSettingsCached } from "@/lib/dashboard/preferences";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
+
+/**
+ * Expiry dates are calendar dates in the merchant's saved time zone. A missing
+ * or unreadable setting falls back to UTC, the same default as the backend.
+ */
+async function merchantTimeZone(): Promise<string> {
+  const settings = await getAccountSettingsCached();
+  return settings.ok ? settings.data.timezone : "UTC";
+}
 
 /** Expire cached payment-link reads after a successful mutation. */
 function expireLinkCaches(id?: string) {
@@ -167,7 +180,7 @@ function parseCustomFields(raw: string): PaymentLinkField[] | string {
   return fields;
 }
 
-function readLinkFields(
+async function readLinkFields(
   formData: FormData,
   options: { allowPastExpiry?: boolean } = {},
 ) {
@@ -176,6 +189,9 @@ function readLinkFields(
   const currency = value(formData, "currency").toUpperCase();
   const amount = value(formData, "amount");
   const expiresAtRaw = value(formData, "expiresAt");
+  // Hidden field from edit forms: keeps an existing expiry timestamp (time
+  // included) when the merchant only edits unrelated fields.
+  const expiresAtOriginal = value(formData, "expiresAtOriginal") || null;
   const fieldErrors: PaymentLinkFormState["fieldErrors"] = {};
 
   if (!title) {
@@ -201,9 +217,11 @@ function readLinkFields(
   }
 
   const neverExpires = checked(formData, "neverExpires");
-  const expiresAt = neverExpires ? null : dateTimeLocalToIso(expiresAtRaw);
+  const expiresAt = neverExpires
+    ? null
+    : resolveExpiryIso(expiresAtRaw, expiresAtOriginal, await merchantTimeZone());
   if (!neverExpires && expiresAtRaw && !expiresAt) {
-    fieldErrors.expiresAt = "Enter a valid expiry date and time.";
+    fieldErrors.expiresAt = "Enter a valid expiry date.";
   } else if (
     expiresAt &&
     new Date(expiresAt).getTime() <= Date.now() &&
@@ -245,7 +263,7 @@ export async function createPaymentLinkAction(
 ): Promise<PaymentLinkFormState> {
   await requireVerifiedUser();
 
-  const { values, fieldErrors } = readLinkFields(formData);
+  const { values, fieldErrors } = await readLinkFields(formData);
 
   if (values.collectEmail === false) {
     fieldErrors.collectEmail =
@@ -297,7 +315,7 @@ export async function updatePaymentLinkAction(
   const wantsActive = checked(formData, "active");
   // The backend allows keeping a past expiry while the link stays disabled,
   // so editing an expired link must not require changing its expiry first.
-  const { values, fieldErrors } = readLinkFields(formData, {
+  const { values, fieldErrors } = await readLinkFields(formData, {
     allowPastExpiry: !wantsActive,
   });
 
@@ -365,7 +383,9 @@ export async function reopenPaymentLinkAction(formData: FormData): Promise<void>
   const returnTo = String(formData.get("returnTo") ?? "").trim();
   const neverExpires = checked(formData, "neverExpires");
   const expiresAtRaw = String(formData.get("expiresAt") ?? "").trim();
-  const expiresAt = neverExpires ? null : dateTimeLocalToIso(expiresAtRaw);
+  const expiresAt = neverExpires
+    ? null
+    : dateInputToExpiryIso(expiresAtRaw, await merchantTimeZone());
 
   if (!id) {
     redirect(`${ROUTES.dashboardPaymentLinks}?error=missing-link`);

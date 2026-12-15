@@ -62,6 +62,10 @@ export function createTestContext(options?: {
   noSuccessUrl?: boolean;
   /** Make the fake private storage refuse removals. */
   storageRemoveFails?: boolean;
+  /** Make the fake provider's settlement account update fail verification. */
+  subaccountUpdateFails?: boolean;
+  /** Make the fake store fail when saving payout account details. */
+  payoutSaveFails?: boolean;
   /** Payment rows returned by the per-link report export. */
   exportPayments?: PaymentLinkExportPayment[];
 }) {
@@ -161,6 +165,10 @@ export function createTestContext(options?: {
     fxRateAt: new Date().toISOString(),
     paymentMethod: null,
     status: (options?.paymentStatus ?? "pending") as StoredPayment["status"],
+    netAmountMinor: null,
+    providerChargedMinor: null,
+    providerFeeMinor: null,
+    commissionRateBps: null,
     customerName: "Guest Buyer",
     customerEmail: "buyer@example.com",
     customerPhone: null,
@@ -319,6 +327,10 @@ export function createTestContext(options?: {
       _userId: string,
       patch: { bankName: string; accountNumber: string; verifiedAccountName: string; subaccountCode?: string | null },
     ) => {
+      if (options?.payoutSaveFails) {
+        calls.upsertPayoutAccount = [...(calls.upsertPayoutAccount ?? []), [patch]];
+        throw new Error("database write failed");
+      }
       calls.upsertPayoutAccount = [...(calls.upsertPayoutAccount ?? []), [patch]];
       fakePayoutAccount = {
         id: "payout-test-id",
@@ -479,6 +491,8 @@ export function createTestContext(options?: {
         lastError: record.lastError,
         nextAttemptAt: record.nextAttemptAt,
         providerMessageId: null,
+        actionUrl: (record as { actionUrl?: string | null }).actionUrl ?? null,
+        actionLabel: (record as { actionLabel?: string | null }).actionLabel ?? null,
         createdAt: new Date(clock).toISOString(),
         updatedAt: new Date(clock).toISOString(),
       };
@@ -558,6 +572,16 @@ export function createTestContext(options?: {
       calls.listTransactions = [...(calls.listTransactions ?? []), [ownerId]];
       return { items: [], total: 0 };
     },
+    getReportSummary: async () => ({
+      currency: "USD",
+      from: nowIso,
+      to: nowIso,
+      grossMinor: 5_000,
+      commissionMinor: 50,
+      netMinor: 4_950,
+      successfulCount: 1,
+      refundedMinor: 0,
+    }),
     getDashboardSummary: async () => ({
       currency: "USD",
       revenueMinor: 0,
@@ -817,6 +841,10 @@ export function createTestContext(options?: {
         paymentLinkId: (input as { paymentLinkId: string | null }).paymentLinkId,
         reference: (input as { reference: string }).reference,
         amountMinor: (input as { amountMinor: number }).amountMinor,
+        netAmountMinor:
+          (input as { netAmountMinor?: number }).netAmountMinor ?? null,
+        commissionRateBps:
+          (input as { commissionRateBps?: number }).commissionRateBps ?? null,
         currency: (input as { currency: string }).currency,
         baseAmountMinor: (input as { baseAmountMinor: number | null }).baseAmountMinor,
         baseCurrency: (input as { baseCurrency: string | null }).baseCurrency,
@@ -925,7 +953,11 @@ export function createTestContext(options?: {
     }),
     adminUpdateRefund: async (
       id: string,
-      patch: { providerRefundId?: string | null; status?: string },
+      patch: {
+        providerRefundId?: string | null;
+        providerRefundReference?: string | null;
+        status?: string;
+      },
     ) => {
       calls.adminUpdateRefund = [...(calls.adminUpdateRefund ?? []), [id, patch]];
       const refund = fakeRefunds.find((entry) => entry.id === id);
@@ -946,6 +978,86 @@ export function createTestContext(options?: {
             entry.paymentId === paymentId && statuses.includes(entry.status),
         )
         .reduce((sum, entry) => sum + entry.amountMinor, 0),
+    listRefundsForPayment: async (
+      paymentId: string,
+      statuses: string[] = ["pending", "succeeded"],
+    ) =>
+      fakeRefunds
+        .filter(
+          (entry) =>
+            entry.paymentId === paymentId && statuses.includes(entry.status),
+        )
+        .map((entry) => ({
+          ...entry,
+          providerRefundReference: null,
+        })),
+    findRefundByProviderReference: async (providerReference: string) =>
+      fakeRefunds
+        .map((entry) => ({ ...entry, providerRefundReference: null }))
+        .find(
+          (entry) =>
+            entry.providerRefundId === providerReference ||
+            entry.id === providerReference,
+        ) ?? null,
+    findPendingRefundForPayment: async (
+      paymentId: string,
+      amountMinor: number,
+    ) =>
+      fakeRefunds
+        .map((entry) => ({ ...entry, providerRefundReference: null }))
+        .find(
+          (entry) =>
+            entry.paymentId === paymentId &&
+            entry.amountMinor === amountMinor &&
+            entry.status === "pending",
+        ) ?? null,
+    getCommissionForPayment: async () => null,
+    recordProviderFee: async (input: unknown) => {
+      calls.recordProviderFee = [...(calls.recordProviderFee ?? []), [input]];
+    },
+    insertFinancialAdjustments: async (entries: Array<{ adjustmentKey: string }>) => {
+      const applied = (calls.insertFinancialAdjustments ?? []) as unknown[][];
+      const seen = new Set(
+        applied.flat().map((entry) => (entry as { adjustmentKey: string }).adjustmentKey),
+      );
+      const fresh = entries.filter((entry) => !seen.has(entry.adjustmentKey));
+      if (fresh.length > 0) {
+        calls.insertFinancialAdjustments = [...applied, [fresh]];
+      }
+    },
+    setFinancialAdjustmentStatus: async (keys: string[], status: string) => {
+      calls.setFinancialAdjustmentStatus = [
+        ...(calls.setFinancialAdjustmentStatus ?? []),
+        [keys, status],
+      ];
+    },
+    listFinancialAdjustmentsForPayment: async () => [],
+    upsertDispute: async (input: {
+      paymentId: string;
+      ownerId: string;
+      providerDisputeId: string | null;
+      amountMinor: number;
+      currency: string;
+      status: string;
+      reason: string | null;
+      resolution?: string | null;
+    }) => {
+      calls.upsertDispute = [...(calls.upsertDispute ?? []), [input]];
+      return {
+        id: "dispute-test-id",
+        paymentId: input.paymentId,
+        ownerId: input.ownerId,
+        providerDisputeId: input.providerDisputeId,
+        status: input.status,
+        resolution: input.resolution ?? null,
+        amountMinor: input.amountMinor,
+        currency: input.currency,
+        reason: input.reason,
+      };
+    },
+    updateDispute: async (id: string, patch: unknown) => {
+      calls.updateDispute = [...(calls.updateDispute ?? []), [id, patch]];
+    },
     getPaymentByReference: async (reference) =>
       reference === payment.reference ? payment : null,
     getPaymentByProviderReference: async (provider, providerPaymentId) =>
@@ -960,7 +1072,7 @@ export function createTestContext(options?: {
       // Compare-and-set guard, matching SupabaseDataStore semantics: a
       // stale writer must not overwrite a status someone else verified.
       if (input.expectedStatus && payment.status !== input.expectedStatus) {
-        return;
+        return false;
       }
       // Emulate the DB update so subsequent reads see the new status,
       // matching SupabaseDataStore.markPaymentVerified semantics.
@@ -972,6 +1084,7 @@ export function createTestContext(options?: {
       if (input.status === "successful") {
         payment.verifiedAt = nowIso;
       }
+      return true;
     },
     setPaymentCheckout: async (input) => {
       calls.setPaymentCheckout = [...(calls.setPaymentCheckout ?? []), [input]];
@@ -1093,6 +1206,31 @@ export function createTestContext(options?: {
         [ownerId, bankName, accountName, accountNumber, percentageCharge],
       ];
       return { success: true, subaccountCode: "ACCT_test_1" };
+    },
+    async updatePaystackSubaccount(input: {
+      subaccountCode: string;
+      bankName: string;
+      accountName: string;
+      accountNumber: string;
+      percentageCharge?: number;
+    }) {
+      calls.updatePaystackSubaccount = [
+        ...(calls.updatePaystackSubaccount ?? []),
+        [input],
+      ];
+      if (options?.subaccountUpdateFails) {
+        return {
+          success: false,
+          error:
+            "The provider did not confirm the new account number. The previous settlement details are unchanged.",
+        };
+      }
+      return {
+        success: true,
+        subaccountCode: input.subaccountCode,
+        verifiedAccountNumber: input.accountNumber,
+        verifiedBankName: input.bankName,
+      };
     },
   };
 

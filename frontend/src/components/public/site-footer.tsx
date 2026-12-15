@@ -87,8 +87,22 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-on-brand/55 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-on-brand/55 sm:flex-row sm:items-center sm:justify-between">
           <p>&copy; 2026 SHONAX. All rights reserved.</p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link
+              href={ROUTES.terms}
+              className="transition-colors hover:text-on-brand"
+            >
+              Terms and Conditions
+            </Link>
+            <Link
+              href={ROUTES.privacy}
+              className="transition-colors hover:text-on-brand"
+            >
+              Privacy Policy
+            </Link>
+          </div>
           <p>Secure. Reliable. Built for Growth.</p>
         </div>
       </div>

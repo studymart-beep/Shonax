@@ -118,7 +118,7 @@ export default async function DashboardPage({
             pending={totalLinks === null}
           />
           <StatCard
-            label="Total Revenue"
+            label="Your Revenue"
             value={
               summary
                 ? formatMinorCurrency(summary.revenueMinor, summary.currency, format)
@@ -126,7 +126,7 @@ export default async function DashboardPage({
             }
             note={
               summary
-                ? `Successful payments · ${summary.currency.toUpperCase()}`
+                ? `Your share of successful payments · ${summary.currency.toUpperCase()}`
                 : "Temporarily unavailable"
             }
             icon={BarChartIcon}

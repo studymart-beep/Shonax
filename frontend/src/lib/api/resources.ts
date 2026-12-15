@@ -22,7 +22,7 @@ import type {
   PayoutAccountResponse,
   PublicPaymentLink,
   PublicPaymentStatus,
-  ReportSummary,
+  MerchantReportSummary,
   Transaction,
 } from "@shonax/backend/contracts";
 import { cacheLife, cacheTag } from "next/cache";
@@ -326,7 +326,7 @@ export async function getReportSummary(input: {
   from: string;
   to: string;
   currency?: string;
-}): Promise<ApiResult<ReportSummary>> {
+}): Promise<ApiResult<MerchantReportSummary>> {
   "use cache: private";
   cacheLife({ stale: 60, revalidate: 60, expire: 300 });
   cacheTag(CACHE_TAGS.payments);
@@ -460,6 +460,7 @@ export async function getPayoutAccount(): Promise<
 export function savePayoutAccount(body: {
   bankName: string;
   accountNumber: string;
+  confirmChange?: boolean;
 }): Promise<ApiResult<PayoutAccountResponse>> {
   return serverApiFetch("/api/v1/account/payout-account", {
     method: "POST",

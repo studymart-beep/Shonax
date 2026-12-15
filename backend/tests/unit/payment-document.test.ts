@@ -49,3 +49,18 @@ test("non-terminal statuses have no document kind and cannot render", () => {
     renderPaymentDocument({ ...base, status: "pending" }),
   );
 });
+
+test("disputed payments produce a receipt that explains the dispute, not a failure document", () => {
+  assert.equal(documentKindForStatus("disputed"), "paid_receipt");
+  const pdf = renderPaymentDocument({ ...base, status: "disputed" }).toString("latin1");
+  assert.match(pdf, /PAYMENT RECEIPT/);
+  assert.match(pdf, /subject to a customer dispute/);
+});
+
+test("refunded payments keep a receipt and state the refund", () => {
+  for (const status of ["refunded", "partially_refunded"] as const) {
+    const pdf = renderPaymentDocument({ ...base, status }).toString("latin1");
+    assert.match(pdf, /PAYMENT RECEIPT/);
+    assert.match(pdf, /refunded/);
+  }
+});

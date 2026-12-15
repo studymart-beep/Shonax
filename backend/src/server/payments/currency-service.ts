@@ -10,6 +10,7 @@ import type { DataStore, FxQuoteRecord } from "../data/types.js";
 import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import type { FxProviderSnapshot, FxRateProvider } from "./currency-provider.js";
+import { grossUpForProcessingFee } from "./processing-fee.js";
 
 export const SUPPORTED_CURRENCIES: ReadonlyArray<Omit<SupportedCurrency, "checkoutEnabled" | "minimumMinor">> = [
   { code: "USD", name: "United States Dollar", symbol: "$", minorUnit: 2 },
@@ -251,8 +252,38 @@ export class CurrencyService {
     }
   }
 
+  /**
+   * Estimated customer-paid fee for a quote, for display only. Paystack adds
+   * the real fee at checkout when the account's pass-fee setting is enabled;
+   * SHONAX never adds it to the amount it initializes. Null when the setting
+   * is off or the charge currency has no documented schedule.
+   */
+  private processingFeeFor(
+    amountMinor: number,
+    currency: string,
+  ): { feeMinor: number; totalMinor: number } | null {
+    if (
+      !this.config.payments.paystack.feePassThrough ||
+      this.config.payments.provider !== "paystack"
+    ) {
+      return null;
+    }
+    const schedule =
+      this.config.payments.paystack.feeSchedule[currency.toUpperCase()];
+    if (!schedule) return null;
+    const gross = grossUpForProcessingFee(amountMinor, schedule);
+    return { feeMinor: gross.feeMinor, totalMinor: gross.chargedMinor };
+  }
+
   private toPublicQuote(record: FxQuoteRecord): FxQuote {
+    const processing = this.processingFeeFor(
+      record.convertedAmountMinor,
+      record.currency,
+    );
+
     return {
+      estimatedProcessingFeeMinor: processing?.feeMinor ?? null,
+      estimatedTotalMinor: processing?.totalMinor ?? null,
       id: record.id,
       paymentLinkId: record.paymentLinkId,
       baseCurrency: record.baseCurrency,

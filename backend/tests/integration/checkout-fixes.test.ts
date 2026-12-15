@@ -134,20 +134,102 @@ test("payout-account creation is automatic, uses the ledger commission rate, and
   );
 });
 
-test("an existing subaccount is returned without creating a new one", async () => {
+test("an existing subaccount is updated, never duplicated, and only after confirmation", async () => {
+  const context = createTestContext({ payoutSubaccountCode: "ACCT_existing" });
+
+  const unconfirmed = await request(context.app)
+    .post("/api/v1/account/payout-account")
+    .set(customerHeaders)
+    .send({ bankName: "Other Bank", accountNumber: "9999999999" });
+
+  assert.equal(unconfirmed.status, 409);
+  assert.equal(unconfirmed.body.error.code, "confirmation_required");
+  assert.equal(context.calls.createPaystackSubaccount, undefined);
+  assert.equal(context.calls.updatePaystackSubaccount, undefined);
+
+  const response = await request(context.app)
+    .post("/api/v1/account/payout-account")
+    .set(customerHeaders)
+    .send({
+      bankName: "Other Bank",
+      accountNumber: "9999999999",
+      confirmChange: true,
+    });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.data.hasAccount, true);
+  // A real update is reported as one, not as "already connected".
+  assert.equal(response.body.data.updated, true);
+  assert.equal(context.calls.createPaystackSubaccount, undefined);
+  assert.equal((context.calls.updatePaystackSubaccount as unknown[][])?.length, 1);
+});
+
+test("submitting the already saved bank details reports no change and calls no provider", async () => {
   const context = createTestContext({ payoutSubaccountCode: "ACCT_existing" });
 
   const response = await request(context.app)
     .post("/api/v1/account/payout-account")
     .set(customerHeaders)
-    .send({ bankName: "Other Bank", accountNumber: "9999999999" });
+    .send({
+      bankName: "Test Bank",
+      accountNumber: "12340000",
+      confirmChange: true,
+    });
 
   assert.equal(response.status, 200);
-  assert.equal(response.body.data.hasAccount, true);
-  // The caller must be able to tell that nothing was updated; the UI says so
-  // instead of claiming the submitted bank details were saved.
-  assert.equal(response.body.data.alreadyConnected, true);
+  assert.equal(response.body.data.unchanged, true);
+  assert.equal(context.calls.updatePaystackSubaccount, undefined);
   assert.equal(context.calls.createPaystackSubaccount, undefined);
+  assert.equal(context.calls.upsertPayoutAccount, undefined);
+});
+
+test("a settlement update that the provider cannot verify leaves the saved account unchanged", async () => {
+  const context = createTestContext({
+    payoutSubaccountCode: "ACCT_existing",
+    subaccountUpdateFails: true,
+  });
+
+  const response = await request(context.app)
+    .post("/api/v1/account/payout-account")
+    .set(customerHeaders)
+    .send({
+      bankName: "Other Bank",
+      accountNumber: "9999999999",
+      confirmChange: true,
+    });
+
+  assert.equal(response.status, 400);
+  assert.equal(response.body.error.code, "settlement_update_failed");
+  assert.equal(context.calls.upsertPayoutAccount, undefined);
+  assert.equal(context.calls.createPaystackSubaccount, undefined);
+});
+
+test("a local save failure after Paystack confirmed the change is reported, not hidden", async () => {
+  const context = createTestContext({
+    payoutSubaccountCode: "ACCT_existing",
+    payoutSaveFails: true,
+  });
+
+  const response = await request(context.app)
+    .post("/api/v1/account/payout-account")
+    .set(customerHeaders)
+    .send({
+      bankName: "Other Bank",
+      accountNumber: "9999999999",
+      confirmChange: true,
+    });
+
+  assert.equal(response.status, 500);
+  assert.equal(response.body.error.code, "settlement_update_partial");
+  // The provider was updated once, and the operator can see both attempts.
+  assert.equal((context.calls.updatePaystackSubaccount as unknown[][])?.length, 1);
+  const auditActions = (context.calls.audit as unknown[][]).map(
+    (call) => (call[0] as { action: string }).action,
+  );
+  assert.ok(auditActions.includes("account.payout-account.update_requested"));
+  assert.ok(
+    auditActions.includes("account.payout-account.update_failed_after_provider"),
+  );
 });
 
 test("admin refunds enforce the cumulative cap and update payment status", async () => {
@@ -181,11 +263,12 @@ test("admin refunds enforce the cumulative cap and update payment status", async
   );
   assert.deepEqual(statuses, ["partially_refunded", "refunded"]);
 
-  // Refund records were created pending-first and then completed.
+  // Refund records were created pending-first and then completed. The row is
+  // also stamped with the deterministic provider reference before the API call.
   const updates = context.calls.adminUpdateRefund as unknown[][];
   assert.ok(updates?.length >= 2);
-  assert.equal(
-    (updates![0]![1] as { status: string }).status,
-    "succeeded",
+  const statusUpdate = updates.find(
+    (call) => (call[1] as { status?: string }).status === "succeeded",
   );
+  assert.ok(statusUpdate);
 });

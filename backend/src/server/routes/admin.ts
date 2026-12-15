@@ -4,6 +4,7 @@ import type { AppServices } from "../app.js";
 import { auditActor, requireAuthUser, requireStore } from "../app.js";
 import { ApiError } from "../errors.js";
 import { parseBody, parseParams, parseQuery } from "../middleware/validate.js";
+import { normalizeRefundStatus } from "../payments/refund-status.js";
 import { sendData } from "../response.js";
 import {
   adminUserUpdateSchema,
@@ -17,46 +18,6 @@ import {
 
 const idParamsSchema = z.object({ id: uuidSchema });
 const ownerParamsSchema = z.object({ ownerId: uuidSchema });
-
-/** Normalize provider refund statuses onto the refunds schema values. */
-function normalizeRefundStatus(status: string): string {
-  switch (status.toLowerCase()) {
-    case "success":
-    case "succeeded":
-      return "succeeded";
-    case "failed":
-    case "error":
-      return "failed";
-    case "cancelled":
-    case "canceled":
-      return "cancelled";
-    default:
-      return "pending";
-  }
-}
-
-/**
- * Reflect a succeeded refund on the payment: fully refunded when the
- * cumulative succeeded refunds cover the payment, otherwise partially.
- */
-async function applyRefundToPayment(services: AppServices, paymentId: string) {
-  const store = requireStore(services);
-  const payment = await store.getPaymentById(paymentId);
-  if (!payment) return;
-
-  const refundedTotal = await store.sumRefundsForPayment(payment.id, ["succeeded"]);
-  const status =
-    refundedTotal >= payment.amountMinor ? "refunded" : "partially_refunded";
-
-  await store.markPaymentVerified({
-    paymentId: payment.id,
-    status,
-    providerPaymentId: payment.providerPaymentId,
-    providerStatus: `refund:${status}`,
-    paymentMethod: payment.paymentMethod ?? undefined,
-    expectedStatus: payment.status,
-  });
-}
 
 export function adminRouter(services: AppServices, requireAdmin: RequestHandler) {
   const router = Router();
@@ -208,15 +169,38 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
             await store.adminUpdateRefund(refund.id, {
               status: normalized,
               providerRefundId: current.providerRefundId || refund.providerRefundId,
+              ...(current.reference
+                ? { providerRefundReference: current.reference }
+                : {}),
             });
             refund.status = normalized;
             if (normalized === "succeeded") {
-              await applyRefundToPayment(services, refund.paymentId);
+              await services.paymentService?.applySucceededRefunds(
+                refund.paymentId,
+              );
             }
           }
         } catch {
           // Leave the stored status untouched; next list refresh retries.
         }
+      }
+    }
+
+    // Backfill/repair the append-only ledger for already-succeeded refunds.
+    // Deterministic keys make this a no-op when everything is recorded.
+    const succeededPayments = new Set(
+      result.items
+        .filter((refund) => refund.status === "succeeded")
+        .map((refund) => refund.paymentId),
+    );
+    for (const paymentId of succeededPayments) {
+      try {
+        await services.paymentService?.applySucceededRefunds(paymentId);
+      } catch (error) {
+        services.logger.warn(
+          { err: error, paymentId },
+          "Refund ledger reconciliation failed; next refresh retries",
+        );
       }
     }
 
@@ -248,9 +232,12 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     }
 
     // Cumulative cap: prior pending/succeeded refunds count against the
-    // payment amount, not just this single request.
+    // amount the customer actually paid, not just this single request. The
+    // merchant amount is the fallback when the provider total is unknown.
+    const refundableAmountMinor =
+      payment.providerChargedMinor ?? payment.amountMinor;
     const alreadyRefunded = await store.sumRefundsForPayment(payment.id);
-    if (alreadyRefunded + body.amountMinor > payment.amountMinor) {
+    if (alreadyRefunded + body.amountMinor > refundableAmountMinor) {
       throw ApiError.validation(
         "Refund amount exceeds the refundable amount remaining for this payment.",
       );
@@ -270,13 +257,21 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       status: "pending",
     });
 
-    let result: { providerRefundId: string; status: string };
+    // Paystack refund references are 8-64 chars of letters, digits,
+    // underscores and hyphens; the row id makes this retry-safe.
+    const providerRefundReference = `rf_${refundId.replace(/[^A-Za-z0-9]/g, "").slice(0, 40)}`;
+    await store.adminUpdateRefund(refundId, {
+      providerRefundReference,
+    });
+
+    let result: { providerRefundId: string; status: string; reference?: string | null };
     try {
       result = await services.provider.refund({
         providerPaymentId: payment.providerPaymentId,
         amountMinor: body.amountMinor,
         currency: payment.currency,
         reason: body.reason ?? null,
+        reference: providerRefundReference,
       });
     } catch (error) {
       await store.adminUpdateRefund(refundId, { status: "failed" }).catch(() => undefined);
@@ -286,11 +281,12 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     const normalizedStatus = normalizeRefundStatus(result.status);
     await store.adminUpdateRefund(refundId, {
       providerRefundId: result.providerRefundId || null,
+      providerRefundReference: result.reference ?? providerRefundReference,
       status: normalizedStatus,
     });
 
     if (normalizedStatus === "succeeded") {
-      await applyRefundToPayment(services, payment.id);
+      await services.paymentService?.applySucceededRefunds(payment.id);
     }
 
     await store.audit({
@@ -298,7 +294,11 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       action: "admin.refund.created",
       resourceType: "refund",
       resourceId: refundId,
-      metadata: { paymentId: payment.id, amountMinor: body.amountMinor },
+      metadata: {
+        paymentId: payment.id,
+        amountMinor: body.amountMinor,
+        providerRefundReference,
+      },
     });
 
     sendData(res, { id: refundId, providerStatus: normalizedStatus }, 201);

@@ -44,8 +44,9 @@ export function PaymentAccountPage({
         <h2 className="text-base font-semibold text-ink">Payment Account</h2>
         <p className="mt-1 text-xs leading-5 text-ink/60">
           Connect your bank account to receive settlements from payment
-          links. SHONAX charges 1% per successful transaction, so you receive
-          99% before payment processing fees.
+          links. SHONAX charges 1% of the merchant amount per successful
+          transaction, so you receive 99%. The Paystack processing fee is paid
+          by the customer on top of the amount and is not taken from your 99%.
         </p>
       </div>
 
@@ -143,14 +144,14 @@ export function PaymentAccountPage({
           <div>
             <h3 className="text-sm font-semibold text-ink">
               {account?.settlementReady
-                ? "Bank account"
+                ? "Update bank account"
                 : account
                   ? "Finish settlement setup"
                   : "Add bank account"}
             </h3>
             <p className="mt-0.5 text-xs leading-5 text-ink/55">
               {account?.settlementReady
-                ? "Your connected settlement account."
+                ? "Changing this account changes where your settlements are paid. The new details are verified with your bank first, and the update only succeeds if Paystack confirms them."
                 : "SHONAX verifies the account name with your bank before setting up settlements."}
             </p>
           </div>
@@ -171,12 +172,6 @@ export function PaymentAccountPage({
           </div>
         ) : null}
 
-        {account?.settlementReady ? (
-          <p className="mt-4 rounded-xl border border-line bg-white px-4 py-3 text-xs leading-5 text-ink/60">
-            Your settlement account is connected. Changing its bank details is
-            not available from the dashboard yet, so no update form is shown.
-          </p>
-        ) : (
         <form action={formAction} className="mt-5 space-y-4" noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -210,6 +205,25 @@ export function PaymentAccountPage({
             </div>
           </div>
 
+          {account?.settlementReady ? (
+            <div className="rounded-xl border border-line bg-ivory/60 px-4 py-3">
+              <label className="flex items-start gap-2.5 text-xs leading-5 text-ink/70">
+                <input
+                  type="checkbox"
+                  name="confirmChange"
+                  disabled={pending}
+                  aria-invalid={Boolean(state.fieldErrors.confirmChange)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-line"
+                />
+                <span>
+                  I understand that changing this account changes where my
+                  settlements are paid.
+                </span>
+              </label>
+              <FieldError message={state.fieldErrors.confirmChange} />
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
@@ -228,7 +242,6 @@ export function PaymentAccountPage({
             </p>
           </div>
         </form>
-        )}
       </div>
     </div>
   );

@@ -12,8 +12,8 @@ const NAV_LINKS = [
 ];
 
 const FOOTER_LINKS = [
-  { label: "Privacy Policy", href: `${ROUTES.home}#faq` },
-  { label: "Terms of Service", href: `${ROUTES.home}#faq` },
+  { label: "Privacy Policy", href: ROUTES.privacy },
+  { label: "Terms of Service", href: ROUTES.terms },
   { label: "Help & Support", href: ROUTES.dashboardHelp },
 ];
 
@@ -51,7 +51,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
       <div className="relative z-10 flex min-h-full flex-1 flex-col">
         <header className="border-b border-black/5">
-          <div className="mx-auto flex h-20 w-full max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
+          <div className="mx-auto flex min-h-20 w-full max-w-7xl items-center justify-between gap-4 px-5 pt-[env(safe-area-inset-top)] sm:px-8">
             <Link href={ROUTES.home} className="rounded-md" aria-label="SHONAX home">
               <ShonaxLogo />
             </Link>

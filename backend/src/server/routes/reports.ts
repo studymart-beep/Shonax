@@ -50,7 +50,11 @@ export function reportsRouter(
     const store = requireStore(services);
     const auth = requireAuthUser(req);
     const range = await resolveRange(req);
-    sendData(res, await store.getReportSummary(auth.userId, range));
+    const summary = await store.getReportSummary(auth.userId, range);
+    // Merchant-facing response: SHONAX's private commission is stripped.
+    // The settlement preview (admin) reads the full summary from the store.
+    const { commissionMinor: _internalCommission, ...merchantSummary } = summary;
+    sendData(res, merchantSummary);
   });
 
   router.get("/export.csv", async (req, res) => {

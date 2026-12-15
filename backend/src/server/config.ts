@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  DEFAULT_PROCESSING_FEE_SCHEDULES,
+  type ProcessingFeeSchedule,
+} from "./payments/processing-fee.js";
 
 const booleanish = z
   .union([z.boolean(), z.string()])
@@ -47,6 +51,12 @@ const envSchema = z.object({
   PAYSTACK_CALLBACK_URL: optionalUrl,
   PAYSTACK_CANCEL_URL: optionalUrl,
   PAYSTACK_ENABLED_CURRENCIES: z.string().trim().default("NGN"),
+  // The customer pays the Paystack processing fee: it is added on top of the
+  // merchant amount. Set to false only for a deliberate exception.
+  PAYSTACK_FEE_PASSTHROUGH: booleanish.default(true),
+  // JSON object keyed by currency. Missing currencies fail closed at checkout
+  // instead of silently making SHONAX or the merchant absorb the fee.
+  PAYSTACK_FEE_SCHEDULE: z.string().trim().optional(),
 
   FX_PROVIDER: z.enum(["open-er-api"]).default("open-er-api"),
   FX_BASE_URL: optionalUrl,
@@ -158,6 +168,10 @@ export type AppConfig = {
       callbackUrl: string | null;
       cancelUrl: string | null;
       enabledCurrencies: string[];
+      /** Whether the customer's charge includes the provider fee. */
+      feePassThrough: boolean;
+      /** Fee schedules keyed by uppercase charge currency. */
+      feeSchedule: Record<string, ProcessingFeeSchedule>;
     };
     configured: boolean;
   };
@@ -266,6 +280,58 @@ function parseCurrencyList(value: string, label: string): string[] {
   }
 
   return [...new Set(currencies)];
+}
+
+const feeScheduleEntrySchema = z.object({
+  percentBps: z.number().int().min(0).max(10_000),
+  fixedMinor: z.number().int().min(0),
+  capMinor: z.number().int().min(0).nullable().optional(),
+  waiverBelowMinor: z.number().int().min(0).optional(),
+});
+
+/**
+ * Parse PAYSTACK_FEE_SCHEDULE. The documented NGN schedule stays in place
+ * unless the operator overrides it; other currencies must be configured
+ * explicitly rather than guessed.
+ */
+function parseFeeSchedule(
+  value: string | undefined,
+): Record<string, ProcessingFeeSchedule> {
+  const merged: Record<string, ProcessingFeeSchedule> = {
+    ...DEFAULT_PROCESSING_FEE_SCHEDULES,
+  };
+  if (!value) return merged;
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(value);
+  } catch {
+    throw new ConfigurationError(
+      "PAYSTACK_FEE_SCHEDULE must be a JSON object keyed by currency code.",
+    );
+  }
+
+  const parsed = z
+    .record(z.string().regex(/^[A-Za-z]{3}$/), feeScheduleEntrySchema)
+    .safeParse(raw);
+
+  if (!parsed.success) {
+    throw new ConfigurationError(
+      "PAYSTACK_FEE_SCHEDULE is invalid.",
+      parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`),
+    );
+  }
+
+  for (const [currency, entry] of Object.entries(parsed.data)) {
+    merged[currency.toUpperCase()] = {
+      percentBps: entry.percentBps,
+      fixedMinor: entry.fixedMinor,
+      capMinor: entry.capMinor ?? null,
+      waiverBelowMinor: entry.waiverBelowMinor ?? 0,
+    };
+  }
+
+  return merged;
 }
 
 function parseMimeList(value: string): string[] {
@@ -428,6 +494,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         callbackUrl: value.PAYSTACK_CALLBACK_URL ?? null,
         cancelUrl: value.PAYSTACK_CANCEL_URL ?? null,
         enabledCurrencies: paystackEnabledCurrencies,
+        feePassThrough: value.PAYSTACK_FEE_PASSTHROUGH,
+        feeSchedule: parseFeeSchedule(value.PAYSTACK_FEE_SCHEDULE),
       },
       configured: paymentProviderConfigured,
     },

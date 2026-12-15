@@ -44,7 +44,7 @@ export default async function TransactionsPage({
     <div className="space-y-5">
       <DashboardPageHeader
         title="Transactions"
-        description="Review every verified payment collected through your workspace."
+        description="Review every verified payment. Amounts are the merchant amount the customer paid for; your settlement share is on Payouts."
         breadcrumbs={[{ label: "Transactions" }]}
         badge={
           result.ok ? (
@@ -118,7 +118,7 @@ export default async function TransactionsPage({
                 <th scope="col" className="px-4 py-3 font-semibold">Reference</th>
                 <th scope="col" className="px-4 py-3 font-semibold">Customer</th>
                 <th scope="col" className="px-4 py-3 font-semibold">Description</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Amount</th>
+                <th scope="col" className="px-4 py-3 font-semibold">Payment amount</th>
                 <th scope="col" className="px-4 py-3 font-semibold">Date</th>
                 <th scope="col" className="px-4 py-3 text-right font-semibold">Status</th>
               </tr>

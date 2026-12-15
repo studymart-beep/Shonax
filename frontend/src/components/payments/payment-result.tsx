@@ -39,12 +39,21 @@ function statusLabel(status: string): string {
   return status.replace(/_/g, " ");
 }
 
-type OutcomeTone = "success" | "failed" | "cancelled" | "pending" | "neutral";
+type OutcomeTone =
+  | "success"
+  | "failed"
+  | "cancelled"
+  | "refunded"
+  | "disputed"
+  | "pending"
+  | "neutral";
 
 function outcomeFor(status: string | undefined): OutcomeTone {
   if (status === "successful") return "success";
   if (status === "failed") return "failed";
   if (status === "cancelled") return "cancelled";
+  if (status === "refunded" || status === "partially_refunded") return "refunded";
+  if (status === "disputed") return "disputed";
   if (!status) return "neutral";
   return TERMINAL.has(status) ? "neutral" : "pending";
 }
@@ -71,6 +80,18 @@ const outcomeStyles: Record<
     title: "Payment cancelled",
     body: "This payment was cancelled or abandoned and was not completed. No charge was recorded by SHONAX. You can return to the payment link and try again.",
   },
+  refunded: {
+    shell: "border-line bg-ivory/70",
+    icon: "bg-brand-soft text-brand-text",
+    title: "Payment refunded",
+    body: "This payment was collected and has since been refunded in full or in part. The original payment record and receipt are kept. Your bank decides when the refund reaches you.",
+  },
+  disputed: {
+    shell: "border-accent/35 bg-accent/[0.07]",
+    icon: "bg-accent-soft text-accent-strong",
+    title: "Payment disputed",
+    body: "This payment was collected and is now subject to a dispute or chargeback with the customer's bank. The outcome is decided by the banks and card networks, not by SHONAX.",
+  },
   pending: {
     shell: "border-brand/15 bg-brand/[0.04]",
     icon: "bg-brand-soft text-brand-text",
@@ -88,8 +109,10 @@ const outcomeStyles: Record<
 function OutcomeIcon({ tone }: { tone: OutcomeTone }) {
   if (tone === "success") return <CheckIcon className="h-6 w-6" aria-hidden="true" />;
   if (tone === "failed") return <XIcon className="h-6 w-6" aria-hidden="true" />;
-  if (tone === "cancelled")
+  if (tone === "cancelled" || tone === "disputed")
     return <AlertTriangleIcon className="h-6 w-6" aria-hidden="true" />;
+  if (tone === "refunded")
+    return <RefreshIcon className="h-6 w-6" aria-hidden="true" />;
   return <ClockIcon className="h-6 w-6" aria-hidden="true" />;
 }
 
@@ -196,9 +219,14 @@ export function PaymentResult({
   const apiBase = getPublicApiBaseUrl();
   const documentable =
     status !== undefined &&
-    ["successful", "failed", "cancelled", "refunded", "partially_refunded"].includes(
-      status,
-    );
+    [
+      "successful",
+      "failed",
+      "cancelled",
+      "refunded",
+      "partially_refunded",
+      "disputed",
+    ].includes(status);
   const documentUrl =
     documentable && apiBase
       ? `${apiBase}/api/v1/public/payments/${encodeURIComponent(reference)}/receipt.pdf`
@@ -262,11 +290,25 @@ export function PaymentResult({
         </div>
         <div>
           <dt className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink/55">
-            Amount
+            {data?.chargedAmountMinor ? "Total paid" : "Amount"}
           </dt>
           <dd className="mt-1 text-lg font-extrabold text-brand-text">
-            {data ? formatMinorCurrency(data.amountMinor, data.currency) : "—"}
+            {data
+              ? formatMinorCurrency(
+                  data.chargedAmountMinor ?? data.amountMinor,
+                  data.currency,
+                )
+              : "—"}
           </dd>
+          {data?.chargedAmountMinor &&
+          data.chargedAmountMinor !== data.amountMinor ? (
+            <p className="text-xs text-ink/50">
+              {formatMinorCurrency(data.amountMinor, data.currency)} merchant amount
+              {data.processingFeeMinor
+                ? ` + ${formatMinorCurrency(data.processingFeeMinor, data.currency)} processing fee`
+                : ""}
+            </p>
+          ) : null}
           {data?.baseCurrency &&
           data.baseAmountMinor !== null &&
           data.baseCurrency !== data.currency ? (

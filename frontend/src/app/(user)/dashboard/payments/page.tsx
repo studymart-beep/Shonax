@@ -162,8 +162,9 @@ export default async function PaymentsPage() {
 
         {summary ? (
           <p className="mt-1.5 text-xs text-ink/55">
-            Counts and amount collected cover successful, pending and failed
-            payments in your payout currency ({summary.currency.toUpperCase()}).
+            Counts cover successful, pending and failed payments. The amount is
+            your 99% share of successful payments in your payout currency (
+            {summary.currency.toUpperCase()}).
           </p>
         ) : null}
 
@@ -187,7 +188,7 @@ export default async function PaymentsPage() {
             iconClassName="bg-[#E5484D] text-on-brand"
           />
           <SummaryCard
-            label="Amount Collected"
+            label="Your Earnings"
             value={
               summary
                 ? formatMinorCurrency(summary.revenueMinor, summary.currency, format)

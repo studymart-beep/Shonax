@@ -301,22 +301,32 @@ test("the merchant subaccount is passed to the provider at initialization", asyn
   const context = createTestContext({
     providerName: "paystack",
     payoutSubaccountCode: "ACCT_test_split_1",
+    // NGN has the documented Paystack fee schedule, so this exercises the
+    // real gross-up + flat split path rather than a placeholder currency.
+    link: { currency: "NGN" },
   });
   const quoteId = [...context.quotes.keys()][0]!;
 
   const checkout = await request(context.app)
     .post("/api/v1/public/payment-links/lnk_test/checkout")
     .set("Idempotency-Key", "checkout-split-1")
-    .send(checkoutBody(quoteId));
+    .send(checkoutBody(quoteId, "NGN"));
 
-  assert.equal(checkout.status, 201);
+  assert.equal(checkout.status, 201, JSON.stringify(checkout.body));
   const initInput = context.calls.initializePayment?.[0]?.[0] as {
     subaccountCode?: string;
     percentageCharge?: number;
+    amountMinor?: number;
+    transactionChargeMinor?: number;
   };
   assert.equal(initInput.subaccountCode, "ACCT_test_split_1");
   // The split percentage lives on the subaccount, never in initialization.
   assert.equal(initInput.percentageCharge, undefined);
+  // SHONAX sends the merchant amount only. Paystack adds the customer-paid
+  // processing fee at checkout from the account's dashboard setting, so there
+  // is no second fee and no flat split override here.
+  assert.equal(initInput.amountMinor, context.link.amountMinor);
+  assert.equal(initInput.transactionChargeMinor, undefined);
 });
 
 test("paystack checkout fails closed when the merchant has no subaccount", async () => {

@@ -39,6 +39,12 @@ export const viewport: Viewport = {
     { media: "(prefers-color-scheme: dark)", color: "#0B1512" },
   ],
   colorScheme: "light dark",
+  // Make env(safe-area-inset-*) report real values on notched devices, so
+  // the fixed bottom navigation clears the home indicator.
+  viewportFit: "cover",
+  // The on-screen keyboard resizes the layout instead of covering inputs and
+  // leaving a fixed bottom bar floating over the keyboard.
+  interactiveWidget: "resizes-content",
 };
 
 /**

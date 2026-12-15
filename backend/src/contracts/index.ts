@@ -213,6 +213,9 @@ export type NotificationDeliveryRecord = {
   lastError: string | null;
   nextAttemptAt: string;
   providerMessageId: string | null;
+  /** Where the email's call to action points, when not the notification centre. */
+  actionUrl: string | null;
+  actionLabel: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -265,12 +268,12 @@ export type CustomerPayoutAccount = Omit<PayoutAccount, "subaccountCode">;
 export type PayoutAccountResponse = {
   hasAccount: boolean;
   payout: CustomerPayoutAccount | null;
-  /**
-   * True when a settlement subaccount already existed and the request did not
-   * change it. The bank details of a connected account cannot be replaced from
-   * the dashboard yet, so callers must not report an update.
-   */
+  /** True when the settlement account already existed and was not changed. */
   alreadyConnected?: boolean;
+  /** True when the submitted details matched the stored account exactly. */
+  unchanged?: boolean;
+  /** True only when the provider confirmed and stored a bank change. */
+  updated?: boolean;
 };
 
 export type PaymentLinkStatus = "active" | "disabled" | "expired";
@@ -567,6 +570,14 @@ export type CurrencyCatalog = ExchangeRateSnapshot & {
 };
 
 export type FxQuote = {
+  /**
+   * Estimated Paystack processing fee the customer will pay on top at
+   * checkout, when the account passes fees to customers. Display only: the
+   * amount SHONAX initializes is always convertedAmountMinor.
+   */
+  estimatedProcessingFeeMinor?: number | null;
+  /** convertedAmountMinor + estimatedProcessingFeeMinor (display only). */
+  estimatedTotalMinor?: number | null;
   id: string;
   paymentLinkId: string;
   baseCurrency: string;
@@ -585,9 +596,14 @@ export type FxQuote = {
 export type PublicPaymentStatus = {
   reference: string;
   status: PaymentStatus;
+  /** Fee-inclusive total the customer actually paid, when known. */
+  chargedAmountMinor?: number | null;
+  /** Actual provider processing fee, when known. */
+  processingFeeMinor?: number | null;
   paymentLinkCode: string | null;
   paymentLinkTitle: string | null;
   businessName?: string | null;
+  /** Merchant requested amount; excludes any provider processing fee. */
   amountMinor: number;
   currency: string;
   baseAmountMinor: number | null;
@@ -625,6 +641,12 @@ export type Payout = {
   periodEnd: string | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Sum of applied merchant ledger adjustments for the payment behind this
+   * settlement (negative after a refund/chargeback). The stored payout amount
+   * is never rewritten; the effective balance is amountMinor + this.
+   */
+  adjustmentsMinor?: number;
 };
 
 export type ReportSummary = {
@@ -632,11 +654,19 @@ export type ReportSummary = {
   from: string;
   to: string;
   grossMinor: number;
+  /** Internal reconciliation figure; never returned to merchants. */
   commissionMinor: number;
   netMinor: number;
   successfulCount: number;
   refundedMinor: number;
 };
+
+/**
+ * Merchant-facing report summary. SHONAX's private commission is removed at
+ * the API boundary while the internal ReportSummary keeps it for settlement
+ * and reconciliation.
+ */
+export type MerchantReportSummary = Omit<ReportSummary, "commissionMinor">;
 
 export type CheckoutInitialization = {
   paymentId: string;

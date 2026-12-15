@@ -50,7 +50,7 @@ function unavailableMessage(
 
 function CheckoutShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="fixed-light relative isolate flex min-h-svh flex-col overflow-hidden bg-[#fdf7ec] text-ink">
+    <div className="fixed-light relative isolate flex min-h-viewport flex-col overflow-hidden bg-[#fdf7ec] text-ink">
       {/* Decorative brand shapes, matching the reference composition. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 hidden lg:block">
         <div className="absolute -right-28 -top-40 h-[30rem] w-[30rem] rounded-full bg-[#e8c27c]" />
@@ -59,7 +59,7 @@ function CheckoutShell({ children }: { children: React.ReactNode }) {
         <div className="absolute -left-20 top-[31rem] h-64 w-64 rounded-full bg-[#103d2a]" />
       </div>
 
-      <header className="relative mx-auto flex w-full max-w-[1276px] items-center justify-between gap-4 px-5 pt-6 sm:px-8 sm:pt-8">
+      <header className="relative mx-auto flex w-full max-w-[1276px] items-center justify-between gap-4 px-5 pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-8 sm:pt-8">
         <ShonaxLogo priority size="lg" />
         <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#0a3d26] sm:gap-2 sm:text-[19px]">
           <LockIcon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
@@ -67,7 +67,7 @@ function CheckoutShell({ children }: { children: React.ReactNode }) {
         </span>
       </header>
 
-      <main className="relative mx-auto w-full max-w-[1276px] flex-1 px-5 pb-10 pt-6 sm:px-8 sm:pt-7">
+      <main className="relative mx-auto w-full max-w-[1276px] flex-1 pb-10 pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-6 sm:px-8 sm:pt-7">
         {children}
       </main>
     </div>

@@ -77,8 +77,12 @@ import type {
   PublicPaymentLinkRecord,
   RecoveryCodeRecord,
   ReportRange,
+  DisputeRecord,
+  FinancialAdjustment,
+  FinancialAdjustmentInput,
   StoredExchangeRateSnapshot,
   StoredPayment,
+  StoredRefund,
 } from "./types.js";
 
 type Row = Record<string, unknown>;
@@ -253,6 +257,8 @@ function mapNotificationDelivery(row: Row): NotificationDeliveryRecord {
     lastError: nullableText(row.last_error),
     nextAttemptAt: iso(row.next_attempt_at),
     providerMessageId: nullableText(row.provider_message_id),
+    actionUrl: nullableText(row.action_url),
+    actionLabel: nullableText(row.action_label),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -1599,6 +1605,50 @@ export class SupabaseDataStore implements DataStore {
     };
   }
 
+  /**
+   * Merchant ledger adjustments keyed by payment id. The settlement row keeps
+   * its original amount; callers show the adjustment separately instead of
+   * rewriting financial history.
+   */
+  private async settlementAdjustmentsByPayment(
+    rows: Row[],
+  ): Promise<Map<string, number>> {
+    const paymentIds = rows
+      .map((row) => {
+        const metadata =
+          row.metadata && typeof row.metadata === "object"
+            ? (row.metadata as Row)
+            : {};
+        return text(metadata.paymentId);
+      })
+      .filter(Boolean);
+
+    const totals = new Map<string, number>();
+    if (paymentIds.length === 0) return totals;
+
+    const { data, error } = await this.client
+      .from("financial_adjustments")
+      .select("payment_id, amount_minor")
+      .in("payment_id", paymentIds)
+      .eq("status", "applied");
+
+    if (error) {
+      // A read failure must not hide the settlement list; the adjustment is
+      // simply unknown and reported as zero.
+      this.logger.warn(
+        { err: error },
+        "Settlement adjustments could not be loaded",
+      );
+      return totals;
+    }
+
+    for (const row of (data ?? []) as Row[]) {
+      const id = text(row.payment_id);
+      totals.set(id, (totals.get(id) ?? 0) + number(row.amount_minor));
+    }
+    return totals;
+  }
+
   async listPayouts(
     ownerId: string,
     options: ListOptions,
@@ -1606,7 +1656,7 @@ export class SupabaseDataStore implements DataStore {
     let query = this.client
       .from("payouts")
       .select(
-        "id, reference, amount_minor, currency, status, period_start, period_end, created_at, updated_at",
+        "id, reference, amount_minor, currency, status, period_start, period_end, metadata, created_at, updated_at",
         { count: "exact" },
       )
       .eq("owner_id", ownerId)
@@ -1618,8 +1668,20 @@ export class SupabaseDataStore implements DataStore {
     const { data, error, count } = await query;
     if (error) this.fail("listPayouts", error);
 
+    const rows = (data ?? []) as Row[];
+    const adjustments = await this.settlementAdjustmentsByPayment(rows);
+
     return {
-      items: ((data ?? []) as Row[]).map(mapPayout),
+      items: rows.map((row) => {
+        const payout = mapPayout(row);
+        const metadata =
+          row.metadata && typeof row.metadata === "object"
+            ? (row.metadata as Row)
+            : {};
+        payout.adjustmentsMinor =
+          adjustments.get(text(metadata.paymentId)) ?? 0;
+        return payout;
+      }),
       total: count ?? 0,
     };
   }
@@ -1708,6 +1770,8 @@ export class SupabaseDataStore implements DataStore {
         fx_rate_source: input.fxRateSource,
         fx_rate_at: input.fxRateAt,
         status: input.status,
+        net_amount_minor: input.netAmountMinor ?? null,
+        commission_rate_bps: input.commissionRateBps ?? null,
         customer_name: input.customerName,
         customer_email: input.customerEmail,
         customer_phone: input.customerPhone,
@@ -1786,7 +1850,7 @@ export class SupabaseDataStore implements DataStore {
     providerStatus: string | null;
     paymentMethod?: string | null;
     expectedStatus?: PaymentStatus;
-  }): Promise<void> {
+  }): Promise<boolean> {
     const nowIso = new Date().toISOString();
     const update: Row = {
       status: input.status,
@@ -1813,9 +1877,12 @@ export class SupabaseDataStore implements DataStore {
       query = query.eq("status", input.expectedStatus);
     }
 
-    const { error } = await query;
+    const { data, error } = await query.select("id");
 
     if (error) this.fail("markPaymentVerified", error);
+    // false means the compare-and-set found a newer status; callers must not
+    // accrue or notify as if their write won.
+    return (data?.length ?? 0) > 0;
   }
 
   async setPaymentCheckout(input: {
@@ -1916,6 +1983,232 @@ export class SupabaseDataStore implements DataStore {
       { onConflict: "payment_id", ignoreDuplicates: true },
     );
     if (itemError) this.fail("recordSettlementForPayment.item", itemError);
+  }
+
+  async getCommissionForPayment(paymentId: string): Promise<number | null> {
+    const { data, error } = await this.client
+      .from("platform_commissions")
+      .select("amount_minor")
+      .eq("payment_id", paymentId)
+      .maybeSingle<{ amount_minor: number | string }>();
+
+    if (error) this.fail("getCommissionForPayment", error);
+    return data ? number(data.amount_minor) : null;
+  }
+
+  async recordProviderFee(input: {
+    paymentId: string;
+    ownerId: string;
+    currency: string;
+    providerFeeMinor: number;
+    providerChargedMinor: number | null;
+  }): Promise<void> {
+    // Evidence only. The Paystack fee is paid by the customer (dashboard
+    // pass-fee setting) or deducted by Paystack; it is never booked as SHONAX
+    // revenue or as a merchant earning.
+    const update: Row = { provider_fee_minor: input.providerFeeMinor };
+    if (input.providerChargedMinor !== null) {
+      update.provider_charged_minor = input.providerChargedMinor;
+    }
+
+    const { error } = await this.client
+      .from("payments")
+      .update(update)
+      .eq("id", input.paymentId);
+
+    if (error) this.fail("recordProviderFee", error);
+  }
+
+  async insertFinancialAdjustments(
+    entries: FinancialAdjustmentInput[],
+  ): Promise<void> {
+    if (entries.length === 0) return;
+
+    const { error } = await this.client.from("financial_adjustments").upsert(
+      entries.map((entry) => ({
+        adjustment_key: entry.adjustmentKey,
+        payment_id: entry.paymentId,
+        owner_id: entry.ownerId,
+        refund_id: entry.refundId ?? null,
+        dispute_id: entry.disputeId ?? null,
+        kind: entry.kind,
+        party: entry.party,
+        amount_minor: entry.amountMinor,
+        currency: entry.currency,
+        status: entry.status ?? "applied",
+        provider_reference: entry.providerReference ?? null,
+        metadata: entry.metadata ?? {},
+      })),
+      { onConflict: "adjustment_key", ignoreDuplicates: true },
+    );
+
+    if (error) this.fail("insertFinancialAdjustments", error);
+  }
+
+  async setFinancialAdjustmentStatus(
+    adjustmentKeys: string[],
+    status: "applied" | "reversed",
+  ): Promise<void> {
+    if (adjustmentKeys.length === 0) return;
+
+    const { error } = await this.client
+      .from("financial_adjustments")
+      .update({ status, updated_at: new Date().toISOString() })
+      .in("adjustment_key", adjustmentKeys);
+
+    if (error) this.fail("setFinancialAdjustmentStatus", error);
+  }
+
+  async listFinancialAdjustmentsForPayment(
+    paymentId: string,
+  ): Promise<FinancialAdjustment[]> {
+    const { data, error } = await this.client
+      .from("financial_adjustments")
+      .select(
+        "id, adjustment_key, payment_id, owner_id, refund_id, dispute_id, kind, party, amount_minor, currency, status, provider_reference, metadata, created_at, updated_at",
+      )
+      .eq("payment_id", paymentId)
+      .order("created_at", { ascending: true });
+
+    if (error) this.fail("listFinancialAdjustmentsForPayment", error);
+
+    return ((data ?? []) as Row[]).map((row) => ({
+      id: text(row.id),
+      adjustmentKey: text(row.adjustment_key),
+      paymentId: text(row.payment_id),
+      ownerId: text(row.owner_id),
+      refundId: nullableText(row.refund_id),
+      disputeId: nullableText(row.dispute_id),
+      kind: text(row.kind) as FinancialAdjustment["kind"],
+      party: text(row.party) as FinancialAdjustment["party"],
+      amountMinor: number(row.amount_minor),
+      currency: text(row.currency),
+      status: text(row.status) as FinancialAdjustment["status"],
+      providerReference: nullableText(row.provider_reference),
+      metadata:
+        row.metadata && typeof row.metadata === "object"
+          ? (row.metadata as Record<string, unknown>)
+          : {},
+      createdAt: iso(row.created_at),
+      updatedAt: iso(row.updated_at),
+    }));
+  }
+
+  async findRefundByProviderReference(
+    providerReference: string,
+  ): Promise<StoredRefund | null> {
+    const { data, error } = await this.client
+      .from("refunds")
+      .select(
+        "id, payment_id, owner_id, amount_minor, currency, status, reason, provider_refund_id, provider_refund_reference, created_at",
+      )
+      .eq("provider_refund_reference", providerReference)
+      .maybeSingle<Row>();
+
+    if (error) this.fail("findRefundByProviderReference", error);
+    return data ? mapStoredRefund(data) : null;
+  }
+
+  async findPendingRefundForPayment(
+    paymentId: string,
+    amountMinor: number,
+  ): Promise<StoredRefund | null> {
+    const { data, error } = await this.client
+      .from("refunds")
+      .select(
+        "id, payment_id, owner_id, amount_minor, currency, status, reason, provider_refund_id, provider_refund_reference, created_at",
+      )
+      .eq("payment_id", paymentId)
+      .eq("amount_minor", amountMinor)
+      .eq("status", "pending")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle<Row>();
+
+    if (error) this.fail("findPendingRefundForPayment", error);
+    return data ? mapStoredRefund(data) : null;
+  }
+
+  async upsertDispute(input: {
+    paymentId: string;
+    ownerId: string;
+    providerDisputeId: string | null;
+    amountMinor: number;
+    currency: string;
+    status: string;
+    reason: string | null;
+    resolution?: string | null;
+  }): Promise<DisputeRecord> {
+    const existing = input.providerDisputeId
+      ? await this.client
+          .from("disputes")
+          .select("id")
+          .eq("provider_dispute_id", input.providerDisputeId)
+          .maybeSingle<{ id: string }>()
+      : null;
+
+    if (existing?.error) this.fail("upsertDispute.find", existing.error);
+
+    const resolved = ["won", "lost", "closed"].includes(input.status);
+    const payload: Row = {
+      payment_id: input.paymentId,
+      owner_id: input.ownerId,
+      provider_dispute_id: input.providerDisputeId,
+      amount_minor: input.amountMinor,
+      currency: input.currency,
+      status: input.status,
+      reason: input.reason,
+      resolution: input.resolution ?? null,
+      resolved_at: resolved ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    };
+
+    const query = existing?.data?.id
+      ? this.client.from("disputes").update(payload).eq("id", existing.data.id)
+      : this.client
+          .from("disputes")
+          .upsert(payload, { onConflict: "payment_id" });
+
+    const { data, error } = await query
+      .select(
+        "id, payment_id, owner_id, provider_dispute_id, status, resolution, amount_minor, currency, reason",
+      )
+      .single<Row>();
+
+    if (error) this.fail("upsertDispute", error);
+
+    return {
+      id: text(data.id),
+      paymentId: text(data.payment_id),
+      ownerId: text(data.owner_id),
+      providerDisputeId: nullableText(data.provider_dispute_id),
+      status: text(data.status),
+      resolution: nullableText(data.resolution),
+      amountMinor: number(data.amount_minor),
+      currency: text(data.currency),
+      reason: nullableText(data.reason),
+    };
+  }
+
+  async updateDispute(
+    id: string,
+    patch: { status?: string; resolution?: string | null },
+  ): Promise<void> {
+    const update: Row = { updated_at: new Date().toISOString() };
+    if (patch.status !== undefined) {
+      update.status = patch.status;
+      if (["won", "lost", "closed"].includes(patch.status)) {
+        update.resolved_at = new Date().toISOString();
+      }
+    }
+    if (patch.resolution !== undefined) update.resolution = patch.resolution;
+
+    const { error } = await this.client
+      .from("disputes")
+      .update(update)
+      .eq("id", id);
+
+    if (error) this.fail("updateDispute", error);
   }
 
   async getPaymentById(paymentId: string): Promise<StoredPayment | null> {
@@ -2134,6 +2427,8 @@ export class SupabaseDataStore implements DataStore {
         status: input.status,
         last_error: input.lastError,
         next_attempt_at: input.nextAttemptAt,
+        action_url: input.actionUrl ?? null,
+        action_label: input.actionLabel ?? null,
       })
       .select("id")
       .maybeSingle<{ id: string }>();
@@ -2178,7 +2473,7 @@ export class SupabaseDataStore implements DataStore {
     const { data, error } = await this.client
       .from("notification_deliveries")
       .select(
-        "id, notification_id, owner_id, channel, recipient, subject, body, status, attempts, max_attempts, last_error, next_attempt_at, provider_message_id, created_at, updated_at",
+        "id, notification_id, owner_id, channel, recipient, subject, body, status, attempts, max_attempts, last_error, next_attempt_at, provider_message_id, action_url, action_label, created_at, updated_at",
       )
       .eq("status", "queued")
       .lte("next_attempt_at", nowIso)
@@ -2456,7 +2751,7 @@ export class SupabaseDataStore implements DataStore {
     let query = this.client
       .from("payouts")
       .select(
-        "id, owner_id, reference, amount_minor, currency, status, period_start, period_end, created_at, updated_at",
+        "id, owner_id, reference, amount_minor, currency, status, period_start, period_end, metadata, created_at, updated_at",
         { count: "exact" },
       )
       .order("created_at", { ascending: false })
@@ -2467,11 +2762,20 @@ export class SupabaseDataStore implements DataStore {
     const { data, error, count } = await query;
     if (error) this.fail("adminListPayouts", error);
 
+    const rows = (data ?? []) as Row[];
+    const adjustments = await this.settlementAdjustmentsByPayment(rows);
+
     return {
-      items: ((data ?? []) as Row[]).map((row) => ({
-        ...mapPayout(row),
-        ownerId: text(row.owner_id),
-      })),
+      items: rows.map((row) => {
+        const payout = mapPayout(row);
+        const metadata =
+          row.metadata && typeof row.metadata === "object"
+            ? (row.metadata as Row)
+            : {};
+        payout.adjustmentsMinor =
+          adjustments.get(text(metadata.paymentId)) ?? 0;
+        return { ...payout, ownerId: text(row.owner_id) };
+      }),
       total: count ?? 0,
     };
   }
@@ -2663,8 +2967,9 @@ export class SupabaseDataStore implements DataStore {
     amountMinor: number;
     currency: string;
     reason: string | null;
-    actorId: string;
+    actorId: string | null;
     providerRefundId?: string | null;
+    providerRefundReference?: string | null;
     status?: string;
   }): Promise<string> {
     const { data, error } = await this.client
@@ -2677,6 +2982,7 @@ export class SupabaseDataStore implements DataStore {
         status: input.status ?? "pending",
         reason: input.reason,
         provider_refund_id: input.providerRefundId ?? null,
+        provider_refund_reference: input.providerRefundReference ?? null,
         created_by: input.actorId,
       })
       .select("id")
@@ -2694,12 +3000,19 @@ export class SupabaseDataStore implements DataStore {
 
   async adminUpdateRefund(
     id: string,
-    patch: { providerRefundId?: string | null; status?: string },
+    patch: {
+      providerRefundId?: string | null;
+      providerRefundReference?: string | null;
+      status?: string;
+    },
   ): Promise<void> {
     const update: Row = { updated_at: new Date().toISOString() };
     if (patch.status !== undefined) update.status = patch.status;
     if (patch.providerRefundId !== undefined) {
       update.provider_refund_id = patch.providerRefundId;
+    }
+    if (patch.providerRefundReference !== undefined) {
+      update.provider_refund_reference = patch.providerRefundReference;
     }
 
     const { error } = await this.client
@@ -2726,6 +3039,23 @@ export class SupabaseDataStore implements DataStore {
       (sum, row) => sum + number(row.amount_minor),
       0,
     );
+  }
+
+  async listRefundsForPayment(
+    paymentId: string,
+    statuses: string[] = ["pending", "succeeded"],
+  ): Promise<StoredRefund[]> {
+    const { data, error } = await this.client
+      .from("refunds")
+      .select(
+        "id, payment_id, owner_id, amount_minor, currency, status, reason, provider_refund_id, provider_refund_reference, created_at",
+      )
+      .eq("payment_id", paymentId)
+      .in("status", statuses)
+      .order("created_at", { ascending: true });
+
+    if (error) this.fail("listRefundsForPayment", error);
+    return ((data ?? []) as Row[]).map(mapStoredRefund);
   }
 }
 
@@ -2912,6 +3242,23 @@ function mapStoredPayment(row: Row): StoredPayment {
     fxRateAt: nullableText(row.fx_rate_at),
     paymentMethod: nullableText(row.payment_method),
     status: mapPaymentStatus(row.status),
+    netAmountMinor:
+      row.net_amount_minor === null || row.net_amount_minor === undefined
+        ? null
+        : number(row.net_amount_minor),
+    providerChargedMinor:
+      row.provider_charged_minor === null ||
+      row.provider_charged_minor === undefined
+        ? null
+        : number(row.provider_charged_minor),
+    providerFeeMinor:
+      row.provider_fee_minor === null || row.provider_fee_minor === undefined
+        ? null
+        : number(row.provider_fee_minor),
+    commissionRateBps:
+      row.commission_rate_bps === null || row.commission_rate_bps === undefined
+        ? null
+        : number(row.commission_rate_bps),
     customerName: nullableText(row.customer_name),
     customerEmail: nullableText(row.customer_email),
     customerPhone: nullableText(row.customer_phone),
@@ -2920,6 +3267,21 @@ function mapStoredPayment(row: Row): StoredPayment {
     verifiedAt: nullableText(row.verified_at),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
+  };
+}
+
+function mapStoredRefund(row: Row): StoredRefund {
+  return {
+    id: text(row.id),
+    paymentId: text(row.payment_id),
+    ownerId: text(row.owner_id),
+    amountMinor: number(row.amount_minor),
+    currency: text(row.currency),
+    status: text(row.status),
+    reason: nullableText(row.reason),
+    providerRefundId: nullableText(row.provider_refund_id),
+    providerRefundReference: nullableText(row.provider_refund_reference),
+    createdAt: iso(row.created_at),
   };
 }
 

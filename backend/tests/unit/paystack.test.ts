@@ -274,7 +274,7 @@ function mockPaystackFetch(
   return captured;
 }
 
-test("transaction initialization sends subaccount and bearer account, never percentage_charge", async (t) => {
+test("transaction initialization sends the merchant amount and subaccount, never a fee or percentage_charge", async (t) => {
   const captured = mockPaystackFetch(t, () => ({
     status: true,
     data: {
@@ -300,8 +300,12 @@ test("transaction initialization sends subaccount and bearer account, never perc
   assert.match(captured[0]!.url, /\/transaction\/initialize$/);
   const body = captured[0]!.body!;
   assert.equal(body.subaccount, "ACCT_test_split_1");
+  // `bearer` only selects main account vs subaccount; the customer-paid fee
+  // comes from the Paystack account's dashboard setting, so SHONAX sends the
+  // merchant amount and no fee of its own.
   assert.equal(body.bearer, "account");
   assert.equal(body.amount, 5000);
+  assert.ok(!("transaction_charge" in body));
   assert.equal(body.currency, "NGN");
   assert.equal(body.reference, "shx_test_reference");
   assert.ok(!("percentage_charge" in body));
@@ -404,4 +408,105 @@ test("bank resolution uses GET /bank/resolve with the resolved bank code", async
   assert.ok(resolve);
   assert.match(resolve!.url, /account_number=0123456789/);
   assert.match(resolve!.url, /bank_code=999/);
+});
+
+test("subaccount update uses PUT with bank_code, then re-fetches and verifies", async (t) => {
+  const captured = mockPaystackFetch(t, (request) => {
+    if (request.url.includes("/bank?")) {
+      return { status: true, data: [{ name: "Test Bank", code: "999" }] };
+    }
+    if (request.method === "PUT") {
+      return { status: true, data: { subaccount_code: "ACCT_test_split_1" } };
+    }
+    return {
+      status: true,
+      data: {
+        subaccount_code: "ACCT_test_split_1",
+        account_number: "0123456789",
+        settlement_bank: "Test Bank",
+      },
+    };
+  });
+
+  const provider = testProvider();
+  const result = await provider.updatePaystackSubaccount({
+    subaccountCode: "ACCT_test_split_1",
+    bankName: "Test Bank",
+    accountName: "Test Merchant",
+    accountNumber: "0123456789",
+    percentageCharge: 1,
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.verifiedAccountNumber, "0123456789");
+  const put = captured.find((entry) => entry.method === "PUT");
+  assert.ok(put);
+  assert.match(put!.url, /\/subaccount\/ACCT_test_split_1$/);
+  assert.equal(put!.body!.bank_code, "999");
+  assert.equal(put!.body!.account_number, "0123456789");
+  assert.equal(put!.body!.percentage_charge, 1);
+  // A read-back is required before success is reported.
+  assert.ok(captured.some((entry) => entry.method === "GET" && entry.url.includes("/subaccount/ACCT_test_split_1")));
+});
+
+test("subaccount update reports failure when the provider read-back still has the old account", async (t) => {
+  mockPaystackFetch(t, (request) => {
+    if (request.url.includes("/bank?")) {
+      return { status: true, data: [{ name: "Test Bank", code: "999" }] };
+    }
+    if (request.method === "PUT") {
+      return { status: true, data: { subaccount_code: "ACCT_test_split_1" } };
+    }
+    return {
+      status: true,
+      data: {
+        subaccount_code: "ACCT_test_split_1",
+        account_number: "0000000000",
+        settlement_bank: "Test Bank",
+      },
+    };
+  });
+
+  const provider = testProvider();
+  const result = await provider.updatePaystackSubaccount({
+    subaccountCode: "ACCT_test_split_1",
+    bankName: "Test Bank",
+    accountName: "Test Merchant",
+    accountNumber: "0123456789",
+  });
+
+  assert.equal(result.success, false);
+  assert.match(String(result.error), /did not confirm/i);
+});
+
+test("refund requests carry the deterministic SHONAX reference", async (t) => {
+  const captured = mockPaystackFetch(t, () => ({
+    status: true,
+    data: { id: 3018284, status: "pending", reference: "rf_test_1" },
+  }));
+
+  const provider = testProvider();
+  const result = await provider.refund({
+    providerPaymentId: "shx_ref_1",
+    amountMinor: 5000,
+    currency: "NGN",
+    reason: "Customer request",
+    reference: "rf_test_1",
+  });
+
+  assert.equal(result.providerRefundId, "3018284");
+  assert.equal(result.reference, "rf_test_1");
+  assert.equal(captured[0]!.body!.reference, "rf_test_1");
+});
+
+test("refund statuses map processed to success and keep in-flight states pending", async () => {
+  const { mapPaystackRefundStatus } = await import(
+    "../../src/server/payments/paystack-provider.js"
+  );
+  assert.equal(mapPaystackRefundStatus("processed"), "succeeded");
+  assert.equal(mapPaystackRefundStatus("pending"), "pending");
+  assert.equal(mapPaystackRefundStatus("processing"), "pending");
+  assert.equal(mapPaystackRefundStatus("needs-attention"), "pending");
+  assert.equal(mapPaystackRefundStatus("failed"), "failed");
+  assert.equal(mapPaystackRefundStatus("reversed"), "cancelled");
 });

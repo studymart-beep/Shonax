@@ -6,9 +6,11 @@ import type {
 import type { AppConfig } from "../config.js";
 import type {
   DataStore,
+  FinancialAdjustmentInput,
   FxQuoteRecord,
   PublicPaymentLinkRecord,
   StoredPayment,
+  StoredRefund,
 } from "../data/types.js";
 import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
@@ -18,8 +20,9 @@ import {
   documentKindForStatus,
   renderPaymentDocument,
 } from "../receipts/payment-document.js";
-import type { PaymentProvider } from "./provider.js";
+import type { PaymentProvider, VerifiedWebhookEvent } from "./provider.js";
 import { generatePaymentReference } from "./references.js";
+import { normalizeRefundStatus } from "./refund-status.js";
 
 export type CheckoutAnswerValue = string | string[];
 
@@ -303,9 +306,14 @@ export class PaymentService {
     const referenceMismatch =
       Boolean(verified.providerReference) &&
       verified.providerReference !== payment.reference;
+    // When Paystack passes the fee to the customer, `amount` is the
+    // fee-inclusive total while `requested_amount` is what we initialized.
+    // Compare the merchant amount, never the fee-inclusive total.
+    const verifiedMerchantAmount =
+      verified.requestedAmountMinor ?? verified.amountMinor;
 
     if (
-      verified.amountMinor !== payment.amountMinor ||
+      verifiedMerchantAmount !== payment.amountMinor ||
       verified.currency.toUpperCase() !== payment.currency.toUpperCase() ||
       referenceMismatch
     ) {
@@ -314,6 +322,7 @@ export class PaymentService {
           paymentId: payment.id,
           expectedAmountMinor: payment.amountMinor,
           verifiedAmountMinor: verified.amountMinor,
+          verifiedRequestedAmountMinor: verified.requestedAmountMinor ?? null,
           expectedCurrency: payment.currency,
           verifiedCurrency: verified.currency,
           referenceMismatch,
@@ -337,6 +346,7 @@ export class PaymentService {
         metadata: {
           expectedAmountMinor: payment.amountMinor,
           verifiedAmountMinor: verified.amountMinor,
+          verifiedRequestedAmountMinor: verified.requestedAmountMinor ?? null,
           expectedCurrency: payment.currency,
           verifiedCurrency: verified.currency,
           referenceMismatch,
@@ -348,7 +358,7 @@ export class PaymentService {
       return { status: "failed", mismatch: true };
     }
 
-    await this.store.markPaymentVerified({
+    const applied = await this.store.markPaymentVerified({
       paymentId: payment.id,
       status: verified.status,
       providerPaymentId: verified.providerPaymentId,
@@ -356,6 +366,93 @@ export class PaymentService {
       paymentMethod: verified.paymentMethod ?? null,
       expectedStatus: previousStatus,
     });
+
+    if (!applied) {
+      // A concurrent webhook/callback/sweep wrote a newer status first. Never
+      // accrue or notify from this stale snapshot; report the stored status.
+      const current = await this.store.getPaymentById(payment.id);
+      return { status: current?.status ?? previousStatus, mismatch: false };
+    }
+
+    // Reconciliation evidence only. The actual fee and the fee-inclusive
+    // customer charge are stored separately from the merchant amount and from
+    // SHONAX commission; they are never added to either.
+    if (
+      verified.status === "successful" &&
+      (verified.feeMinor != null || verified.chargedAmountMinor != null)
+    ) {
+      try {
+        await this.store.recordProviderFee({
+          paymentId: payment.id,
+          ownerId: payment.ownerId,
+          currency: payment.currency,
+          providerFeeMinor: verified.feeMinor ?? 0,
+          providerChargedMinor: verified.chargedAmountMinor ?? null,
+        });
+      } catch (error) {
+        this.logger.warn(
+          { err: error, paymentId: payment.id },
+          "Provider fee could not be reconciled",
+        );
+      }
+    }
+
+    // Detect whether Paystack actually added its fee to the customer's total.
+    // If it did not, the fee was deducted from the main account's share, so it
+    // is recorded as a platform debit instead of being silently treated as
+    // revenue. The merchant's 99% is never reduced by this entry.
+    const feeMinor = verified.feeMinor ?? 0;
+    const feeWasPassedToCustomer =
+      verified.chargedAmountMinor != null &&
+      verified.requestedAmountMinor != null &&
+      verified.chargedAmountMinor > verified.requestedAmountMinor;
+
+    if (
+      verified.status === "successful" &&
+      feeMinor > 0 &&
+      !feeWasPassedToCustomer &&
+      verified.requestedAmountMinor != null
+    ) {
+      try {
+        await this.store.insertFinancialAdjustments([
+          {
+            adjustmentKey: `fee-not-passed:${payment.id}`,
+            paymentId: payment.id,
+            ownerId: payment.ownerId,
+            kind: "processing_fee_variance",
+            party: "platform",
+            amountMinor: -feeMinor,
+            currency: payment.currency,
+            status: "applied",
+            providerReference: verified.providerPaymentId,
+            metadata: {
+              requestedAmountMinor: verified.requestedAmountMinor,
+              chargedAmountMinor: verified.chargedAmountMinor,
+              providerFeeMinor: feeMinor,
+            },
+          },
+        ]);
+        await this.store.audit({
+          actorId: null,
+          actorRole: "system",
+          action: "payment.processing_fee.not_passed_to_customer",
+          resourceType: "payment",
+          resourceId: payment.id,
+          metadata: {
+            requestedAmountMinor: verified.requestedAmountMinor,
+            chargedAmountMinor: verified.chargedAmountMinor,
+            providerFeeMinor: feeMinor,
+          },
+          ipAddress: null,
+          userAgent: null,
+        });
+      } catch (error) {
+        this.logger.warn(
+          { err: error, paymentId: payment.id },
+          "Processing-fee treatment could not be recorded",
+        );
+      }
+    }
 
     if (verified.status === "successful" && previousStatus !== "successful") {
       await this.accrueCommission(payment);
@@ -383,6 +480,7 @@ export class PaymentService {
       payment.status === "successful" ||
       payment.status === "refunded" ||
       payment.status === "partially_refunded" ||
+      payment.status === "disputed" ||
       payment.status === "failed" ||
       payment.status === "cancelled"
     ) {
@@ -481,6 +579,13 @@ export class PaymentService {
         "The payment link changed after this quote was created. Refresh the amount and confirm again.",
       );
     }
+
+    // amount_minor is the merchant's requested amount: exactly what SHONAX
+    // sends to Paystack. When the Paystack account is configured to pass
+    // transaction fees to customers (dashboard setting), Paystack adds its fee
+    // on top at checkout. SHONAX must not add a second fee.
+    const netAmountMinor = quote.convertedAmountMinor;
+    const commissionRateBps = await this.resolveCommissionRateBps();
 
     for (const [field, enabled, value] of [
       ["name", link.collectName, input.name],
@@ -596,7 +701,7 @@ export class PaymentService {
       customerId,
       reference,
       provider: this.provider.name,
-      amountMinor: quote.convertedAmountMinor,
+      amountMinor: netAmountMinor,
       currency: quote.currency,
       baseAmountMinor: quote.baseAmountMinor,
       baseCurrency: quote.baseCurrency,
@@ -605,6 +710,8 @@ export class PaymentService {
       fxRateSource: quote.source,
       fxRateAt: quote.sourceTimestamp,
       status: "pending",
+      netAmountMinor,
+      commissionRateBps,
       customerName: input.name || null,
       customerEmail: input.email,
       customerPhone: input.phone,
@@ -634,7 +741,7 @@ export class PaymentService {
 
     if (
       payment.currency !== quote.currency ||
-      payment.amountMinor !== quote.convertedAmountMinor
+      payment.amountMinor !== netAmountMinor
     ) {
       throw ApiError.conflict(
         "This idempotency key was already used for a different amount or currency. Refresh and try again.",
@@ -674,8 +781,9 @@ export class PaymentService {
         customerEmail: payment.customerEmail,
         successUrl: this.config.payments.successUrl,
         cancelUrl: this.config.payments.cancelUrl ?? this.config.payments.successUrl,
-        // The 1% split lives on the merchant's Paystack subaccount
-        // (percentage_charge at subaccount creation). It is never sent here.
+        // The 1% split lives on the merchant's subaccount (percentage_charge).
+        // Paystack adds its own processing fee on top at checkout when the
+        // account's pass-fee setting is enabled; nothing fee-related is sent.
         ...(subaccountCode ? { subaccountCode } : {}),
       });
 
@@ -755,6 +863,22 @@ export class PaymentService {
     const recordId = recorded.id;
 
     try {
+      // Unknown event families (transfers, customers, …) are acknowledged so
+      // Paystack stops retrying them; they never touch payment state.
+      if (event.eventKind === "other") {
+        await this.store.finishProviderEvent(
+          recordId,
+          "processed",
+          "Unsupported provider event type.",
+        );
+        return {
+          received: true,
+          duplicate: false,
+          ignored: true,
+          paymentStatus: null,
+        };
+      }
+
       const payment = event.paymentReference
         ? await this.store.getPaymentByReference(event.paymentReference)
         : event.providerPaymentId
@@ -778,6 +902,60 @@ export class PaymentService {
         };
       }
 
+      // Refund and dispute events are independent of the charge status: a
+      // payment that is already successful can still be refunded or
+      // chargeback-disputed later. The old blanket "successful -> ignore"
+      // check silently dropped those events.
+      if (event.eventKind === "refund") {
+        const status = await this.reconcileRefundEvent(payment, event);
+        await this.store.finishProviderEvent(recordId, "processed");
+        await this.store.audit({
+          actorId: null,
+          actorRole: "system",
+          action: "payment.refund.webhook.processed",
+          resourceType: "payment",
+          resourceId: payment.id,
+          metadata: {
+            provider: this.provider.name,
+            eventType: event.eventType,
+            status,
+          },
+          ipAddress: null,
+          userAgent: null,
+        });
+        return {
+          received: true,
+          duplicate: false,
+          ignored: false,
+          paymentStatus: status,
+        };
+      }
+
+      if (event.eventKind === "dispute") {
+        const status = await this.reconcileDisputeEvent(payment, event);
+        await this.store.finishProviderEvent(recordId, "processed");
+        await this.store.audit({
+          actorId: null,
+          actorRole: "system",
+          action: "payment.dispute.webhook.processed",
+          resourceType: "payment",
+          resourceId: payment.id,
+          metadata: {
+            provider: this.provider.name,
+            eventType: event.eventType,
+            status,
+          },
+          ipAddress: null,
+          userAgent: null,
+        });
+        return {
+          received: true,
+          duplicate: false,
+          ignored: false,
+          paymentStatus: status,
+        };
+      }
+
       const providerPaymentId =
         event.providerPaymentId ?? payment.providerPaymentId;
 
@@ -795,19 +973,24 @@ export class PaymentService {
         };
       }
 
-      // Never downgrade (or re-accrue) a payment already verified as
-      // successful because of an out-of-order or late webhook.
-      if (payment.status === "successful") {
+      // Never downgrade (or re-accrue) a payment that already reached a
+      // post-payment state because of an out-of-order or late charge webhook.
+      // Refund and dispute events were handled above.
+      if (
+        ["successful", "partially_refunded", "refunded", "disputed"].includes(
+          payment.status,
+        )
+      ) {
         await this.store.finishProviderEvent(
           recordId,
           "processed",
-          "Payment was already verified as successful.",
+          `Payment was already in a final state: ${payment.status}.`,
         );
         return {
           received: true,
           duplicate: false,
           ignored: true,
-          paymentStatus: "successful",
+          paymentStatus: payment.status,
         };
       }
 
@@ -860,6 +1043,446 @@ export class PaymentService {
     }
   }
 
+  /**
+   * Apply a signature-verified refund event to the local refund record.
+   * Provider evidence is the only input; a missing local row is created
+   * rather than dropping the event.
+   */
+  private async reconcileRefundEvent(
+    payment: StoredPayment,
+    event: VerifiedWebhookEvent,
+  ): Promise<PaymentStatus> {
+    const status = normalizeRefundStatus(event.providerStatus ?? "");
+    const reference = event.refundReference ?? null;
+
+    let refund: StoredRefund | null = reference
+      ? await this.store.findRefundByProviderReference(reference)
+      : null;
+    if (!refund && event.amountMinor) {
+      refund = await this.store.findPendingRefundForPayment(
+        payment.id,
+        event.amountMinor,
+      );
+    }
+
+    const amountMinor = event.amountMinor ?? refund?.amountMinor ?? 0;
+    const currency = event.currency ?? refund?.currency ?? payment.currency;
+
+    if (!refund) {
+      if (amountMinor <= 0) {
+        this.logger.warn(
+          { paymentId: payment.id, eventType: event.eventType },
+          "Refund webhook had no matching refund and no amount; leaving a retry record",
+        );
+        throw new Error("Refund webhook could not be matched to a refund.");
+      }
+
+      try {
+        const id = await this.store.adminCreateRefund({
+          paymentId: payment.id,
+          ownerId: payment.ownerId,
+          amountMinor,
+          currency,
+          reason: "Provider refund notification",
+          actorId: null,
+          providerRefundId: event.refundId ?? null,
+          providerRefundReference: reference,
+          status,
+        });
+        refund = {
+          id,
+          paymentId: payment.id,
+          ownerId: payment.ownerId,
+          amountMinor,
+          currency,
+          status,
+          reason: "Provider refund notification",
+          providerRefundId: event.refundId ?? null,
+          providerRefundReference: reference,
+          createdAt: new Date().toISOString(),
+        };
+      } catch (error) {
+        // A concurrent delivery may have inserted it first.
+        refund = reference
+          ? await this.store.findRefundByProviderReference(reference)
+          : await this.store.findPendingRefundForPayment(payment.id, amountMinor);
+        if (!refund) throw error;
+      }
+    } else {
+      await this.store.adminUpdateRefund(refund.id, {
+        status,
+        providerRefundId: event.refundId ?? refund.providerRefundId,
+        providerRefundReference: reference ?? refund.providerRefundReference,
+      });
+    }
+
+    if (status === "succeeded") {
+      await this.applySucceededRefunds(payment.id);
+    }
+
+    const updated = await this.store.getPaymentById(payment.id);
+    return updated?.status ?? payment.status;
+  }
+
+  /**
+   * Rebuild the append-only refund ledger for a payment from all succeeded
+   * refunds. Deterministic per-refund keys make it safe to replay.
+   *
+   * The merchant settlement and platform commission are reversed in the
+   * same proportions they were accrued. A refund beyond the merchant amount
+   * (the customer-paid fee) is recorded as a platform fee loss, never
+   * silently deducted from the merchant.
+   */
+  async applySucceededRefunds(paymentId: string): Promise<void> {
+    const payment = await this.store.getPaymentById(paymentId);
+    if (!payment) return;
+
+    const refunds = await this.store.listRefundsForPayment(paymentId, [
+      "succeeded",
+    ]);
+    if (refunds.length === 0) return;
+
+    const netAmountMinor =
+      payment.netAmountMinor ??
+      payment.amountMinor;
+    const accruedCommission = await this.store.getCommissionForPayment(paymentId);
+    // Fallback for a missing ledger row (e.g. a race with accrual): use the
+    // same rate the payment was charged with, never an arbitrary 0%.
+    const commissionMinor =
+      accruedCommission ??
+      calculateCommissionMinor(
+        netAmountMinor,
+        payment.commissionRateBps ?? (await this.resolveCommissionRateBps()),
+      );
+
+    const entries: FinancialAdjustmentInput[] = [];
+    let running = 0;
+
+    for (const refund of refunds) {
+      const prior = running;
+      running += refund.amountMinor;
+
+      const priorCovered = Math.min(prior, netAmountMinor);
+      const covered = Math.min(running, netAmountMinor);
+      const priorPlatform =
+        netAmountMinor > 0
+          ? Math.floor((commissionMinor * priorCovered) / netAmountMinor)
+          : 0;
+      const platform =
+        netAmountMinor > 0
+          ? Math.floor((commissionMinor * covered) / netAmountMinor)
+          : 0;
+      const priorMerchant = priorCovered - priorPlatform;
+      const merchant = covered - platform;
+
+      if (platform - priorPlatform !== 0) {
+        entries.push({
+          adjustmentKey: `refund:${refund.id}:platform`,
+          paymentId,
+          ownerId: payment.ownerId,
+          refundId: refund.id,
+          kind: "refund",
+          party: "platform",
+          amountMinor: -(platform - priorPlatform),
+          currency: refund.currency,
+          status: "applied",
+          providerReference: refund.providerRefundReference,
+        });
+      }
+
+      if (merchant - priorMerchant !== 0) {
+        entries.push({
+          adjustmentKey: `refund:${refund.id}:merchant`,
+          paymentId,
+          ownerId: payment.ownerId,
+          refundId: refund.id,
+          kind: "refund",
+          party: "merchant",
+          amountMinor: -(merchant - priorMerchant),
+          currency: refund.currency,
+          status: "applied",
+          providerReference: refund.providerRefundReference,
+        });
+      }
+
+      // Paystack does not return its processing fee on a refund. Once the
+      // refund passes the merchant amount, the extra is money the platform
+      // fronted and cannot recover from the merchant.
+      const priorExcess = Math.max(prior - netAmountMinor, 0);
+      const excess = Math.max(running - netAmountMinor, 0);
+      if (excess > priorExcess) {
+        entries.push({
+          adjustmentKey: `refund:${refund.id}:fee-loss`,
+          paymentId,
+          ownerId: payment.ownerId,
+          refundId: refund.id,
+          kind: "processing_fee_variance",
+          party: "platform",
+          amountMinor: -(excess - priorExcess),
+          currency: refund.currency,
+          status: "applied",
+          providerReference: refund.providerRefundReference,
+        });
+      }
+    }
+
+    await this.store.insertFinancialAdjustments(entries);
+
+    const totalRefunded = refunds.reduce(
+      (sum, refund) => sum + refund.amountMinor,
+      0,
+    );
+    if (
+      !["successful", "partially_refunded", "refunded", "disputed"].includes(
+        payment.status,
+      )
+    ) {
+      return;
+    }
+
+    const nextStatus: PaymentStatus =
+      totalRefunded >= payment.amountMinor
+        ? "refunded"
+        : totalRefunded > 0
+          ? "partially_refunded"
+          : payment.status;
+
+    // An open dispute owns the status until it resolves; the ledger above is
+    // still updated so the money is never lost from the books.
+    if (payment.status === "disputed" || nextStatus === payment.status) return;
+
+    const applied = await this.store.markPaymentVerified({
+      paymentId: payment.id,
+      status: nextStatus,
+      providerPaymentId: payment.providerPaymentId,
+      providerStatus: `refund:${nextStatus}`,
+      paymentMethod: payment.paymentMethod ?? undefined,
+      expectedStatus: payment.status,
+    });
+
+    if (applied && this.notifications) {
+      try {
+        await this.notifications.buyerPaymentEmail(
+          { ...payment, status: nextStatus },
+          nextStatus,
+        );
+      } catch (error) {
+        this.logger.warn(
+          { err: error, paymentId: payment.id },
+          "Buyer refund email could not be queued",
+        );
+      }
+    }
+  }
+
+  /**
+   * Apply a signature-verified dispute event.
+   *
+   * A chargeback is a hold, not a refund: the amount is recorded as a pending
+   * adjustment. Winning reverses the hold; losing applies it. The original
+   * payment row and receipt are never deleted.
+   */
+  private async reconcileDisputeEvent(
+    payment: StoredPayment,
+    event: VerifiedWebhookEvent,
+  ): Promise<PaymentStatus> {
+    const amountMinor = event.amountMinor ?? 0;
+    if (amountMinor <= 0) {
+      this.logger.warn(
+        { paymentId: payment.id, eventType: event.eventType },
+        "Dispute webhook did not include a positive amount",
+      );
+      return payment.status;
+    }
+
+    const rawStatus = (event.providerStatus ?? "").toLowerCase();
+    const resolution = (event.resolution ?? "").toLowerCase();
+
+    let status: string;
+    if (
+      rawStatus === "resolved" ||
+      resolution.length > 0 ||
+      rawStatus === "won" ||
+      rawStatus === "lost"
+    ) {
+      if (
+        rawStatus === "won" ||
+        ["declined", "won"].includes(resolution)
+      ) {
+        status = "won";
+      } else if (
+        rawStatus === "lost" ||
+        ["merchant-accepted", "accepted", "lost"].includes(resolution)
+      ) {
+        status = "lost";
+      } else {
+        status = "closed";
+      }
+    } else if (rawStatus.includes("awaiting") || rawStatus.includes("pending")) {
+      status = "under_review";
+    } else {
+      status = "open";
+    }
+
+    const dispute = await this.store.upsertDispute({
+      paymentId: payment.id,
+      ownerId: payment.ownerId,
+      providerDisputeId: event.disputeId ?? null,
+      amountMinor,
+      currency: event.currency ?? payment.currency,
+      status,
+      reason: typeof event.payload.data === "object" && event.payload.data
+        ? ((event.payload.data as Record<string, unknown>).message as string | undefined) ?? null
+        : null,
+      resolution: event.resolution ?? null,
+    });
+
+    const finalState: "pending" | "applied" | "reversed" =
+      status === "won"
+        ? "reversed"
+        : status === "lost"
+          ? "applied"
+          : "pending";
+
+    await this.applyDisputeAdjustments(dispute, payment, finalState);
+
+    const current = await this.store.getPaymentById(payment.id);
+    if (!current) return payment.status;
+
+    if (status === "won") {
+      const refunded = await this.store.sumRefundsForPayment(payment.id, [
+        "succeeded",
+      ]);
+      // A dispute can only exist for a collected payment, so zero refunds
+      // restores "successful" even when a historical row has no verified_at.
+      const restored: PaymentStatus =
+        refunded >= current.amountMinor
+          ? "refunded"
+          : refunded > 0
+            ? "partially_refunded"
+            : "successful";
+
+      if (restored !== current.status && current.status === "disputed") {
+        await this.store.markPaymentVerified({
+          paymentId: current.id,
+          status: restored,
+          providerPaymentId: current.providerPaymentId,
+          providerStatus: `dispute:won:${restored}`,
+          paymentMethod: current.paymentMethod ?? undefined,
+          expectedStatus: current.status,
+        });
+      }
+      return restored;
+    }
+
+    if (
+      current.status === "successful" ||
+      current.status === "partially_refunded"
+    ) {
+      const applied = await this.store.markPaymentVerified({
+        paymentId: current.id,
+        status: "disputed",
+        providerPaymentId: current.providerPaymentId,
+        providerStatus: `dispute:${status}`,
+        paymentMethod: current.paymentMethod ?? undefined,
+        expectedStatus: current.status,
+      });
+      if (applied && this.notifications) {
+        try {
+          await this.notifications.paymentStatusChanged(current, "disputed");
+        } catch (error) {
+          this.logger.warn(
+            { err: error, paymentId: current.id },
+            "Dispute notification could not be created",
+          );
+        }
+      }
+    }
+
+    return "disputed";
+  }
+
+  private async applyDisputeAdjustments(
+    dispute: {
+      id: string;
+      providerDisputeId: string | null;
+      amountMinor: number;
+      currency: string;
+    },
+    payment: StoredPayment,
+    finalState: "pending" | "applied" | "reversed",
+  ): Promise<void> {
+    const commissionMinor =
+      (await this.store.getCommissionForPayment(payment.id)) ?? 0;
+    const netAmountMinor =
+      payment.netAmountMinor ??
+      payment.amountMinor;
+    const covered = Math.min(dispute.amountMinor, netAmountMinor);
+    const platform =
+      netAmountMinor > 0
+        ? Math.floor((commissionMinor * covered) / netAmountMinor)
+        : 0;
+    const merchant = covered - platform;
+    const identity = dispute.providerDisputeId ?? dispute.id;
+    // A chargeback is for the charged amount, which can exceed the merchant
+    // amount by the customer-paid fee. The platform fronts that difference.
+    const excess = Math.max(dispute.amountMinor - netAmountMinor, 0);
+
+    const keys = [
+      `dispute:${identity}:platform`,
+      `dispute:${identity}:merchant`,
+      ...(excess > 0 ? [`dispute:${identity}:fee`] : []),
+    ];
+
+    const entries: FinancialAdjustmentInput[] = [
+      {
+        adjustmentKey: keys[0]!,
+        paymentId: payment.id,
+        ownerId: payment.ownerId,
+        disputeId: dispute.id,
+        kind: "dispute_hold",
+        party: "platform",
+        amountMinor: -platform,
+        currency: dispute.currency,
+        status: "pending",
+        providerReference: dispute.providerDisputeId,
+      },
+      {
+        adjustmentKey: keys[1]!,
+        paymentId: payment.id,
+        ownerId: payment.ownerId,
+        disputeId: dispute.id,
+        kind: "dispute_hold",
+        party: "merchant",
+        amountMinor: -merchant,
+        currency: dispute.currency,
+        status: "pending",
+        providerReference: dispute.providerDisputeId,
+      },
+    ];
+
+    if (excess > 0) {
+      entries.push({
+        adjustmentKey: keys[2]!,
+        paymentId: payment.id,
+        ownerId: payment.ownerId,
+        disputeId: dispute.id,
+        kind: "dispute_hold",
+        party: "platform",
+        amountMinor: -excess,
+        currency: dispute.currency,
+        status: "pending",
+        providerReference: dispute.providerDisputeId,
+      });
+    }
+
+    await this.store.insertFinancialAdjustments(entries);
+
+    if (finalState !== "pending") {
+      await this.store.setFinancialAdjustmentStatus(keys, finalState);
+    }
+  }
+
   private async publicStatus(payment: StoredPayment): Promise<PublicPaymentStatus> {
     const link = payment.paymentLinkId
       ? await this.store.getPaymentLink(payment.ownerId, payment.paymentLinkId)
@@ -882,6 +1505,11 @@ export class PaymentService {
       paymentLinkTitle: link?.title ?? null,
       businessName,
       amountMinor: payment.amountMinor,
+      chargedAmountMinor: payment.providerChargedMinor,
+      processingFeeMinor:
+        payment.providerChargedMinor !== null && payment.providerFeeMinor !== null
+          ? payment.providerFeeMinor
+          : null,
       currency: payment.currency,
       baseAmountMinor: payment.baseAmountMinor,
       baseCurrency: payment.baseCurrency,
@@ -940,6 +1568,8 @@ export class PaymentService {
       status: payment.status,
       reference: payment.reference,
       amountMinor: payment.amountMinor,
+      chargedAmountMinor: payment.providerChargedMinor,
+      processingFeeMinor: payment.providerFeeMinor,
       currency: payment.currency,
       businessName,
       description,
@@ -965,6 +1595,7 @@ export class PaymentService {
       payment.status === "successful" ||
       payment.status === "refunded" ||
       payment.status === "partially_refunded" ||
+      payment.status === "disputed" ||
       payment.status === "failed" ||
       payment.status === "cancelled"
     ) {
@@ -1005,8 +1636,15 @@ export class PaymentService {
   }
 
   private async accrueCommission(payment: StoredPayment): Promise<void> {
-    const rateBps = await this.resolveCommissionRateBps();
-    const commissionMinor = calculateCommissionMinor(payment.amountMinor, rateBps);
+    // The commission and merchant share apply to the merchant amount, never
+    // to the processing fee the customer paid on top. Historical rows have no
+    // net_amount_minor and no fee, so they fall back to the full amount.
+    const netAmountMinor = payment.netAmountMinor ?? payment.amountMinor;
+    // Paystack already executed the split with the snapshot rate. Using the
+    // current setting here would make the ledger disagree with the money.
+    const rateBps =
+      payment.commissionRateBps ?? (await this.resolveCommissionRateBps());
+    const commissionMinor = calculateCommissionMinor(netAmountMinor, rateBps);
 
     await this.store.createCommission({
       paymentId: payment.id,
@@ -1016,14 +1654,14 @@ export class PaymentService {
       currency: payment.currency,
     });
 
-    // Ledger entry for the merchant's pending settlement share (gross
-    // minus commission). Idempotent per payment; records the split that
-    // the provider executes — it does not initiate a transfer.
+    // Ledger entry for the merchant's pending settlement share (merchant
+    // amount minus commission). Idempotent per payment; records the split
+    // that the provider executes — it does not initiate a transfer.
     await this.store.recordSettlementForPayment({
       paymentId: payment.id,
       ownerId: payment.ownerId,
       reference: payment.reference,
-      amountMinor: payment.amountMinor - commissionMinor,
+      amountMinor: netAmountMinor - commissionMinor,
       currency: payment.currency,
       provider: this.provider.name,
       commissionBps: rateBps,
@@ -1066,6 +1704,41 @@ export class PaymentService {
       );
     }
     return { success: false, error: "Subaccount creation is not supported by this provider." };
+  }
+
+  async updatePaystackSubaccount(input: {
+    subaccountCode: string;
+    bankName: string;
+    accountName: string;
+    accountNumber: string;
+  }): Promise<{
+    success: boolean;
+    verifiedAccountNumber?: string;
+    verifiedBankName?: string;
+    error?: string;
+  }> {
+    if (!this.provider.configured) {
+      return { success: false, error: "Payment provider is not configured." };
+    }
+    if (!this.provider.updatePaystackSubaccount) {
+      return {
+        success: false,
+        error: "Settlement account updates are not supported by this provider.",
+      };
+    }
+
+    const rateBps = await this.resolveCommissionRateBps();
+    const result = await this.provider.updatePaystackSubaccount({
+      ...input,
+      percentageCharge: rateBps / 100,
+    });
+
+    return {
+      success: result.success,
+      verifiedAccountNumber: result.verifiedAccountNumber,
+      verifiedBankName: result.verifiedBankName,
+      error: result.error,
+    };
   }
 
   async reconcile(payment: StoredPayment): Promise<PaymentStatus> {

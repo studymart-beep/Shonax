@@ -45,7 +45,18 @@ export function payoutAccountRouter(
     }
   });
 
-  /** POST /api/v1/account/payout-account */
+  /**
+   * POST /api/v1/account/payout-account
+   *
+   * Creates the settlement subaccount once, or updates the existing one.
+   * A bank change is a sensitive financial operation:
+   *  - the authenticated owner is the only account touched;
+   *  - the new account is resolved with the provider first;
+   *  - an existing account requires an explicit confirmation;
+   *  - the provider update is read back and verified;
+   *  - the database is written only after that verification;
+   *  - before/after values are audited.
+   */
   router.post(
     "/",
     async (req: Request, res: Response) => {
@@ -56,20 +67,14 @@ export function payoutAccountRouter(
         const body = parseBody(req, z.object({
           bankName: z.string().trim().min(1).max(200),
           accountNumber: z.string().trim().min(1).max(30),
+          confirmChange: z.boolean().optional(),
         }));
 
-        const { bankName, accountNumber } = body;
+        const { bankName, confirmChange } = body;
+        const accountNumber = body.accountNumber.replace(/\s+/g, "");
 
-        // Idempotency: a merchant with an existing subaccount keeps it.
-        // Never create a second provider subaccount for the same merchant
-        // (the previous flow orphaned one on every re-save).
-        const existing = await store.getPayoutAccount(auth.userId);
-        if (existing.payout?.subaccountCode?.trim()) {
-          return sendData(res, {
-            hasAccount: true,
-            payout: toCustomerPayout(existing.payout),
-            alreadyConnected: true,
-          });
+        if (!/^\d{6,30}$/.test(accountNumber)) {
+          return sendError(res, 400, "validation_error", "Use a valid bank account number (digits only).");
         }
 
         if (!services.paymentService) {
@@ -77,7 +82,12 @@ export function payoutAccountRouter(
         }
         const paymentService = services.paymentService;
 
-        // Step 1: Resolve the bank account with Paystack
+        // Ownership: always read the authenticated owner's own row.
+        const existing = await store.getPayoutAccount(auth.userId);
+        const existingSubaccount = existing.payout?.subaccountCode?.trim() || null;
+
+        // Step 1: resolve the new bank account with the provider. Nothing is
+        // saved and no subaccount is touched when this fails.
         const resolution = await paymentService.resolveBankAccount(
           auth.userId,
           bankName,
@@ -90,9 +100,158 @@ export function payoutAccountRouter(
 
         const verifiedAccountName =
           resolution.verifiedAccountName?.trim() || bankName;
+        const last4 = accountNumber.slice(-4);
 
-        // Step 2: Create the Paystack subaccount automatically with the
-        // verified bank details (no manual merchant step).
+        if (existingSubaccount && existing.payout) {
+          const sameNumber =
+            existing.payout.accountNumber.replace(/\D/g, "").slice(-4) === last4;
+          const normalize = (value: string) =>
+            value.toLowerCase().replace(/[^a-z0-9]/g, "");
+          const sameBank =
+            normalize(existing.payout.bankName) === normalize(bankName);
+          const sameName =
+            normalize(existing.payout.verifiedAccountName ?? "") ===
+            normalize(verifiedAccountName);
+
+          // Never claim an update happened when the details did not change.
+          if (sameNumber && sameBank && sameName) {
+            return sendData(res, {
+              hasAccount: true,
+              payout: toCustomerPayout(existing.payout),
+              unchanged: true,
+            });
+          }
+
+          if (!confirmChange) {
+            return sendError(
+              res,
+              409,
+              "confirmation_required",
+              "Replacing your settlement bank account changes where your money is paid. Confirm the change before it is applied.",
+            );
+          }
+
+          // Step 2: update the existing subaccount (never create a second).
+          // The requested change is audited first so a failure halfway
+          // through still has a record of the intended target.
+          await store.audit({
+            ...auditActor(req),
+            action: "account.payout-account.update_requested",
+            resourceType: "payout_account",
+            resourceId: auth.userId,
+            metadata: {
+              previousBankName: existing.payout.bankName,
+              previousAccountNumber: existing.payout.accountNumber,
+              targetBankName: bankName,
+              targetAccountNumber: `****${last4}`,
+              targetVerifiedAccountName: verifiedAccountName,
+              subaccountCode: existingSubaccount,
+            },
+          });
+
+          const updated = await paymentService.updatePaystackSubaccount({
+            subaccountCode: existingSubaccount,
+            bankName,
+            accountName: verifiedAccountName,
+            accountNumber,
+          });
+
+          if (!updated.success) {
+            return sendError(
+              res,
+              400,
+              "settlement_update_failed",
+              updated.error || "We couldn't verify the settlement account update. Your previous details are unchanged.",
+            );
+          }
+
+          // Step 3: persist only after the provider confirmed the change.
+          // One retry covers a transient database/network error; if it still
+          // fails the provider and our record would disagree, so that is
+          // reported explicitly instead of pretending success.
+          let saved: Awaited<ReturnType<typeof store.upsertPayoutAccount>>;
+          try {
+            saved = await store.upsertPayoutAccount(auth.userId, {
+              bankName,
+              accountNumber: `****${last4}`,
+              verifiedAccountName,
+              subaccountCode: existingSubaccount,
+            });
+          } catch {
+            try {
+              saved = await store.upsertPayoutAccount(auth.userId, {
+                bankName,
+                accountNumber: `****${last4}`,
+                verifiedAccountName,
+                subaccountCode: existingSubaccount,
+              });
+            } catch (saveError) {
+              services.logger.error(
+                { err: saveError, userId: auth.userId, subaccountCode: existingSubaccount },
+                "Paystack settlement update succeeded but the local payout account could not be saved",
+              );
+              await store
+                .audit({
+                  ...auditActor(req),
+                  action: "account.payout-account.update_failed_after_provider",
+                  resourceType: "payout_account",
+                  resourceId: auth.userId,
+                  metadata: {
+                    targetBankName: bankName,
+                    targetAccountNumber: `****${last4}`,
+                    targetVerifiedAccountName: verifiedAccountName,
+                    subaccountCode: existingSubaccount,
+                  },
+                })
+                .catch(() => undefined);
+              return sendError(
+                res,
+                500,
+                "settlement_update_partial",
+                "Paystack confirmed your new settlement bank details, but SHONAX could not save them locally. Contact support before receiving further settlements so the two records can be reconciled.",
+              );
+            }
+          }
+
+          await store.audit({
+            ...auditActor(req),
+            action: "account.payout-account.updated",
+            resourceType: "payout_account",
+            resourceId: auth.userId,
+            metadata: {
+              previousBankName: existing.payout.bankName,
+              previousAccountNumber: existing.payout.accountNumber,
+              previousVerifiedAccountName: existing.payout.verifiedAccountName,
+              bankName,
+              accountNumber: `****${last4}`,
+              verifiedAccountName,
+              subaccountCode: existingSubaccount,
+            },
+          });
+
+          try {
+            await services.notificationService?.accountEvent(auth.userId, {
+              category: "payout_account",
+              title: "Settlement account updated",
+              body: `Your settlement bank account was changed to ${bankName} ending in ${last4}. If you did not request this, contact SHONAX support immediately.`,
+              dedupeKey: `payout-account-updated:${auth.userId}:${existingSubaccount}:${last4}:${bankName}`,
+              metadata: { bankName, last4 },
+            });
+          } catch (error) {
+            services.logger.warn(
+              { err: error, userId: auth.userId },
+              "Payout account notification could not be created",
+            );
+          }
+
+          return sendData(res, {
+            hasAccount: true,
+            payout: toCustomerPayout(saved.payout),
+            updated: true,
+          });
+        }
+
+        // No subaccount yet: create exactly one.
         const subaccountCreation = await paymentService.createPaystackSubaccount(
           auth.userId,
           bankName,
@@ -104,10 +263,6 @@ export function payoutAccountRouter(
           return sendError(res, 400, "settlement_setup_failed", subaccountCreation.error || "We couldn't finish setting up your settlement account. Please try again.");
         }
 
-        // Step 3: Upsert the payout account with the subaccount code. Only the
-        // masked account number is persisted and returned; the raw value is
-        // used for provider onboarding and then discarded.
-        const last4 = accountNumber.replace(/\s+/g, "").slice(-4);
         const saved = await store.upsertPayoutAccount(auth.userId, {
           bankName,
           accountNumber: `****${last4}`,
@@ -116,7 +271,6 @@ export function payoutAccountRouter(
         });
         const payout: PayoutAccount = saved.payout;
 
-        // Also audit the action
         await store.audit({
           ...auditActor(req),
           action: "account.payout-account.created",

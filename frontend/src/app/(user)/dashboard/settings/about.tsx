@@ -69,11 +69,12 @@ export function AboutPage() {
         <div className="rounded-2xl border border-line bg-white p-4">
           <dt className="flex items-center gap-2 text-sm font-semibold text-ink">
             <InfoIcon className="h-4 w-4 text-brand-text" />
-            Commission
+            Your settlement share
           </dt>
           <dd className="mt-2 text-xs leading-6 text-ink/60">
-            SHONAX charges 1% per successful transaction. Merchants receive
-            99% before payment processing fees.
+            You receive 99% of each successful payment amount. The Paystack
+            processing fee is paid by the customer on top of that amount and is
+            never deducted from your share.
           </dd>
         </div>
       </dl>

@@ -15,7 +15,7 @@ const navigation = [
 export function SiteHeader() {
   return (
     <header className="border-b border-line/70 bg-[#fbf8ee] fixed-light/95">
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
+      <div className="mx-auto flex min-h-16 w-full max-w-7xl items-center justify-between gap-4 px-5 pt-[env(safe-area-inset-top)] sm:px-8">
         <Link
           href={ROUTES.home}
           className="rounded-md"

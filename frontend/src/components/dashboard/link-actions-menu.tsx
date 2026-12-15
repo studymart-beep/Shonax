@@ -136,7 +136,7 @@ export function LinkActionsMenu({
             role="menu"
             aria-label={`Actions for ${title}`}
             style={position ?? undefined}
-            className="fixed z-50 max-h-[min(24rem,80vh)] w-52 overflow-y-auto rounded-2xl border border-line bg-white py-1.5 shadow-[0_24px_50px_-24px_rgba(16,61,50,0.45)]"
+            className="fixed z-[60] max-h-[min(24rem,80vh)] w-52 overflow-y-auto rounded-2xl border border-line bg-white py-1.5 shadow-[0_24px_50px_-24px_rgba(16,61,50,0.45)]"
           >
             {confirmingDelete ? (
               <div className="px-4 py-3">

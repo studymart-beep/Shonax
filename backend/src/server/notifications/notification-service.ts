@@ -21,6 +21,9 @@ export type NotifyInput = {
   /** Stable key that guarantees one notification per business event. */
   dedupeKey: string;
   recipientEmail?: string | null;
+  /** Call-to-action link. Defaults to the merchant notification centre. */
+  actionUrl?: string | null;
+  actionLabel?: string | null;
 };
 
 export type NotificationOutcome =
@@ -90,8 +93,73 @@ function formatAmount(amountMinor: number, currency: string): string {
 
 function paymentCategory(status: PaymentStatus): NotificationCategory {
   if (status === "successful") return "payment_successful";
-  if (["failed", "cancelled", "disputed"].includes(status)) return "payment_failed";
+  if (
+    [
+      "failed",
+      "cancelled",
+      "disputed",
+      "refunded",
+      "partially_refunded",
+    ].includes(status)
+  ) {
+    // Refunds and disputes are post-payment exceptions; there is no separate
+    // notification category for them, so they use the failed-payment setting
+    // rather than being silently labelled "pending".
+    return "payment_failed";
+  }
   return "payment_pending";
+}
+
+/**
+ * Buyer-facing wording per payment status. Refunds and disputes are
+ * deliberately distinct from failures: the buyer was charged first.
+ */
+function buyerOutcome(
+  payment: StoredPayment,
+  status: PaymentStatus,
+): { label: string; message: string } {
+  // The buyer paid the fee-inclusive total when the provider added its fee.
+  const amount = formatAmount(
+    payment.providerChargedMinor ?? payment.amountMinor,
+    payment.currency,
+  );
+  switch (status) {
+    case "successful":
+      return {
+        label: "Payment successful",
+        message: `Your payment of ${amount} (${payment.currency}) was successful.`,
+      };
+    case "refunded":
+      return {
+        label: "Payment refunded",
+        message: `Your payment of ${amount} (${payment.currency}) was refunded.`,
+      };
+    case "partially_refunded":
+      return {
+        label: "Payment partially refunded",
+        message: `Your payment of ${amount} (${payment.currency}) was partially refunded.`,
+      };
+    case "disputed":
+      return {
+        label: "Payment disputed",
+        message: `A dispute was opened for your payment of ${amount} (${payment.currency}). Your bank or SHONAX support can help with the next step.`,
+      };
+    case "failed":
+      return {
+        label: "Payment failed",
+        message: `Your payment attempt of ${amount} (${payment.currency}) failed and was not completed.`,
+      };
+    case "cancelled":
+      return {
+        label: "Payment cancelled",
+        message: `Your payment attempt of ${amount} (${payment.currency}) was cancelled and was not completed.`,
+      };
+    default:
+      return {
+        label: "Payment pending",
+        message: `Your payment of ${amount} (${payment.currency}) is awaiting confirmation.`,
+      };
+  }
 }
 
 /**
@@ -193,6 +261,8 @@ export class NotificationService {
         status: "skipped",
         lastError: "no_recipient_email",
         nextAttemptAt: nowIso,
+        actionUrl: input.actionUrl ?? null,
+        actionLabel: input.actionLabel ?? null,
       });
       return;
     }
@@ -208,6 +278,8 @@ export class NotificationService {
         status: "not_configured",
         lastError: "email_provider_not_configured",
         nextAttemptAt: nowIso,
+        actionUrl: input.actionUrl ?? null,
+        actionLabel: input.actionLabel ?? null,
       });
       this.logger.warn(
         { notificationId, provider: this.email.name },
@@ -226,6 +298,8 @@ export class NotificationService {
       status: "queued",
       lastError: null,
       nextAttemptAt: nowIso,
+      actionUrl: input.actionUrl ?? null,
+      actionLabel: input.actionLabel ?? null,
     });
 
     await this.deliver({
@@ -242,6 +316,8 @@ export class NotificationService {
       lastError: null,
       nextAttemptAt: nowIso,
       providerMessageId: null,
+      actionUrl: input.actionUrl ?? null,
+      actionLabel: input.actionLabel ?? null,
       createdAt: nowIso,
       updatedAt: nowIso,
     });
@@ -249,15 +325,21 @@ export class NotificationService {
 
   private async deliver(delivery: NotificationDeliveryRecord): Promise<void> {
     const attempt = delivery.attempts + 1;
+    // Buyer emails carry their own destination (payment result/receipt).
+    // Merchant notifications fall back to the notification centre.
+    const actionUrl =
+      delivery.actionUrl ?? `${this.options.siteUrl}/dashboard/notifications`;
+    const actionLabel =
+      delivery.actionLabel ?? "Open your SHONAX notification center";
     const message: EmailMessage = {
       to: delivery.recipient,
       subject: delivery.subject,
-      text: `${delivery.body}\n\nOpen SHONAX: ${this.options.siteUrl}/dashboard/notifications`,
+      text: `${delivery.body}\n\n${actionLabel}: ${actionUrl}`,
       html: `<!doctype html><html><body style="font-family:system-ui,sans-serif;color:#202824;line-height:1.6">
 <p style="margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#103d32">SHONAX</p>
 <h1 style="margin:0 0 12px;font-size:20px">${escapeHtml(delivery.subject)}</h1>
 <p style="margin:0 0 20px">${escapeHtml(delivery.body)}</p>
-<p style="margin:0"><a href="${escapeHtml(this.options.siteUrl)}/dashboard/notifications" style="color:#103d32">Open your SHONAX notification center</a></p>
+<p style="margin:0"><a href="${escapeHtml(actionUrl)}" style="color:#103d32">${escapeHtml(actionLabel)}</a></p>
 </body></html>`,
     };
 
@@ -400,13 +482,10 @@ export class NotificationService {
     if (!settings.notificationPreferences.email) return;
 
     const amount = formatAmount(payment.amountMinor, payment.currency);
-    const successful = category === "payment_successful";
-    const title = successful
-      ? `Payment successful — ${amount}`
-      : `Payment ${status} — ${amount}`;
-    const body = successful
-      ? `Your payment of ${amount} (${payment.currency}) was successful. Reference ${payment.reference}.`
-      : `Your payment attempt of ${amount} (${payment.currency}) ended as ${status} and was not completed. Reference ${payment.reference}.`;
+    const outcome = buyerOutcome(payment, status);
+    const title = `${outcome.label} — ${amount}`;
+    const body = `${outcome.message} Reference ${payment.reference}.`;
+    const actionUrl = `${this.options.siteUrl.replace(/\/+$/, "")}/pay/result?reference=${encodeURIComponent(payment.reference)}`;
 
     const dedupeKey = `payment-buyer:${payment.id}:${category}`;
     const record = await this.store.createNotification({
@@ -437,6 +516,8 @@ export class NotificationService {
         dedupeKey,
         recipientEmail: buyerEmail,
         metadata: {},
+        actionUrl,
+        actionLabel: "View your payment result",
       },
       buyerEmail,
     );

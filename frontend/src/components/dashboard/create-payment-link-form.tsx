@@ -481,14 +481,22 @@ export function CreatePaymentLinkForm({
                 <input
                   id="link-expires"
                   name="expiresAt"
-                  type="datetime-local"
+                  type="date"
                   value={expiresAt}
                   onChange={(event) => setExpiresAt(event.target.value)}
                   disabled={pending || neverExpires}
                   className={`mt-1.5 ${inputClass}`}
                   aria-invalid={Boolean(state.fieldErrors.expiresAt)}
-                  aria-describedby={state.fieldErrors.expiresAt ? "link-expires-error" : undefined}
+                  aria-describedby={
+                    state.fieldErrors.expiresAt
+                      ? "link-expires-error"
+                      : "link-expires-hint"
+                  }
                 />
+                <p id="link-expires-hint" className="mt-1 text-xs text-[#5b6478]">
+                  The link expires at the end of the selected day in your
+                  account time zone. The time is set automatically.
+                </p>
                 <FieldError id="link-expires-error" message={state.fieldErrors.expiresAt} />
                 <label className="mt-2 flex items-center gap-2 text-sm text-[#0f172a]">
                   <input

@@ -92,14 +92,54 @@ html[data-theme="dark"] {
     }
   }
 
+  html,
+  body {
+    /* No horizontal rubber-banding / scroll chaining on phones. */
+    overscroll-behavior-x: none;
+  }
+
   body {
     background-color: var(--color-ivory);
     color: var(--color-ink);
     font-family: var(--font-sans);
     /* Guard against page-level horizontal scrolling from decorative
-       absolutely-positioned elements on small screens. `clip` (unlike
-       `hidden`) creates no scroll container, so sticky sidebars still work. */
+       absolutely-positioned elements on small screens. `hidden` is the
+       fallback for older mobile browsers without `clip`; modern browsers use
+       `clip`, which (unlike `hidden`) creates no scroll container so sticky
+       sidebars keep working. */
+    overflow-x: hidden;
     overflow-x: clip;
+  }
+
+  /*
+   * Double-tap zoom on links/buttons is a common source of "the page zoomed
+   * by itself" on phones. `manipulation` keeps panning and pinch-zoom (an
+   * accessibility feature) while removing the double-tap gesture.
+   */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+
+  /*
+   * iOS Safari zooms the page when a form control with font-size < 16px is
+   * focused. That is the real cause of the unexpected zoom on the checkout
+   * and dashboard forms. 16px on small screens removes it without disabling
+   * the user's pinch-zoom.
+   */
+  @media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+        [type="color"]
+      ),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
 
   ::selection {
@@ -146,6 +186,12 @@ html[data-theme="dark"] {
   --color-brand-text-strong: #0b2c24;
   color: var(--color-ink);
   color-scheme: light;
+}
+
+/* Small-viewport height with a plain-vh fallback for older mobile browsers. */
+@utility min-h-viewport {
+  min-height: 100vh;
+  min-height: 100svh;
 }
 
 @utility bg-dot-grid {

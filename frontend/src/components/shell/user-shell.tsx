@@ -180,7 +180,7 @@ export function UserShell({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-svh flex-1 flex-col bg-ivory">
+    <div className="flex min-h-viewport flex-1 flex-col bg-ivory">
       <SkipLink />
 
       <div className="flex flex-1">
@@ -217,7 +217,7 @@ export function UserShell({
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col pb-[var(--shonax-mobile-nav-height)] lg:pb-0">
-          <header className="flex h-16 items-center justify-between gap-4 bg-brand-strong px-4 sm:px-6 lg:hidden">
+          <header className="flex min-h-16 items-center justify-between gap-4 bg-brand-strong px-4 pt-[env(safe-area-inset-top)] sm:px-6 lg:hidden">
             <Link
               href={ROUTES.dashboard}
               className="rounded-md"
@@ -249,7 +249,7 @@ export function UserShell({
 
           <main
             id="main"
-            className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-8 pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-12 lg:pt-10"
+            className="mx-auto w-full min-w-0 max-w-6xl flex-1 pb-8 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-6 sm:px-6 sm:pt-8 lg:px-10 lg:pb-12 lg:pt-10"
           >
             {children}
           </main>

@@ -7,9 +7,10 @@ import type {
 } from "@shonax/backend/contracts";
 import {
   buildPaymentLinkUrl,
-  dateTimeLocalToIso,
-  isoToDateTimeLocal,
+  dateInputToExpiryIso,
+  isoToDateInput,
   paymentLinkStatusLabel,
+  resolveExpiryIso,
   truncateMiddle,
 } from "../src/lib/payments/links";
 import {
@@ -90,13 +91,48 @@ test("status labels are human readable and never invent success", () => {
   assert.equal(paymentLinkStatusLabel("expired"), "Expired");
 });
 
-test("date-time values round-trip between ISO and datetime-local", () => {
-  const local = "2026-12-20T14:30";
-  const iso = dateTimeLocalToIso(local);
-  assert.ok(iso);
-  assert.equal(isoToDateTimeLocal(iso), local);
-  assert.equal(dateTimeLocalToIso(""), null);
-  assert.equal(dateTimeLocalToIso("not-a-date"), null);
+test("expiry is date-only and ends at 23:59:59.999 in the account time zone", () => {
+  assert.equal(dateInputToExpiryIso("2026-12-31"), "2026-12-31T23:59:59.999Z");
+  assert.equal(
+    dateInputToExpiryIso("2026-12-31", "Africa/Lagos"),
+    "2026-12-31T22:59:59.999Z",
+  );
+  // DST is handled by the wall-clock conversion, not a fixed offset.
+  assert.equal(
+    dateInputToExpiryIso("2026-07-01", "America/New_York"),
+    "2026-07-02T03:59:59.999Z",
+  );
+  assert.equal(
+    dateInputToExpiryIso("2026-01-15", "America/New_York"),
+    "2026-01-16T04:59:59.999Z",
+  );
+  assert.equal(dateInputToExpiryIso(""), null);
+  assert.equal(dateInputToExpiryIso("not-a-date"), null);
+  // Impossible calendar dates are rejected instead of rolling over.
+  assert.equal(dateInputToExpiryIso("2026-02-31"), null);
+  assert.equal(isoToDateInput("2026-12-31T10:15:00.000Z"), "2026-12-31");
+  assert.equal(
+    isoToDateInput("2026-12-31T22:59:59.999Z", "Africa/Lagos"),
+    "2026-12-31",
+  );
+  // An unknown zone falls back to UTC instead of throwing.
+  assert.equal(dateInputToExpiryIso("2026-12-31", "Not/AZone"), "2026-12-31T23:59:59.999Z");
+});
+
+test("an unchanged expiry date preserves the stored timestamp exactly", () => {
+  const original = "2026-12-31T10:15:00.000Z";
+  assert.equal(resolveExpiryIso("2026-12-31", original), original);
+  assert.equal(
+    resolveExpiryIso("2027-01-01", original),
+    "2027-01-01T23:59:59.999Z",
+  );
+  assert.equal(resolveExpiryIso("", original), null);
+  // The comparison uses the merchant's calendar date, not the UTC date.
+  const lagosOriginal = "2026-12-31T22:30:00.000Z"; // 23:30 in Lagos
+  assert.equal(
+    resolveExpiryIso("2026-12-31", lagosOriginal, "Africa/Lagos"),
+    lagosOriginal,
+  );
 });
 
 test("only Paystack-enabled currencies can be charged", () => {

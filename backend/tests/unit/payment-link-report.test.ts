@@ -10,6 +10,7 @@ import {
   buildCustomerFieldCatalog,
   buildPaymentReport,
   safeSpreadsheetText,
+  transactionColumnCatalog,
 } from "../../src/server/reports/payment-link-report.js";
 import { renderPaymentReportPdf } from "../../src/server/reports/payment-link-report-pdf.js";
 import { renderPaymentReportXlsx } from "../../src/server/reports/payment-link-report-xlsx.js";
@@ -270,4 +271,23 @@ test("spreadsheet text is escaped for formula-leading values", () => {
   }
   assert.equal(safeSpreadsheetText("Normal text"), "Normal text");
   assert.equal(safeSpreadsheetText("08012345678"), "08012345678");
+});
+
+test("per-link report columns are unchanged and contain no SHONAX commission", () => {
+  // The per-link export has no commission column today; this locks its
+  // column set so a future merchant-wide change cannot leak into it (or
+  // remove something from it) by accident.
+  const ids = transactionColumnCatalog().map((column) => column.id);
+  assert.deepEqual(ids, [
+    "reference",
+    "status",
+    "amount",
+    "currency",
+    "refundedAmount",
+    "netAmount",
+    "createdAt",
+    "verifiedAt",
+    "paymentMethod",
+  ]);
+  assert.equal(ids.some((id) => /commission/i.test(id)), false);
 });

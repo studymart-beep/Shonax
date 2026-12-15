@@ -205,6 +205,7 @@ export async function savePayoutAccountAction(
   const accountNumber = String(formData.get("accountNumber") ?? "")
     .trim()
     .replace(/\s+/g, "");
+  const confirmChange = formData.get("confirmChange") === "on";
 
   const fieldErrors: Record<string, string> = {};
 
@@ -225,29 +226,50 @@ export async function savePayoutAccountAction(
     return failure("Please fix the highlighted fields.", fieldErrors);
   }
 
-  const result = await savePayoutAccount({ bankName, accountNumber });
+  const result = await savePayoutAccount({
+    bankName,
+    accountNumber,
+    confirmChange,
+  });
 
   if (!result.ok) {
     return failure(
       result.reason === "not_configured"
-        ? "Your settlement account can't be connected right now. Please try again later."
+        ? "Your settlement account can't be updated right now. Please try again later."
         : result.message,
       result.code === "validation_error"
         ? { accountNumber: "Check the bank details and try again." }
-        : {},
+        : result.code === "confirmation_required"
+          ? { confirmChange: "Confirm that you want to replace your settlement account." }
+          : {},
     );
   }
 
   revalidatePath(ROUTES.dashboardSettings);
   updateTag(CACHE_TAGS.payoutAccount);
 
+  // Only report what the backend actually did.
+  if (result.data.unchanged) {
+    return success(
+      "These bank details are already saved on your settlement account, so nothing was changed.",
+    );
+  }
+
   if (result.data.alreadyConnected) {
     return success(
-      "Your settlement account is already connected, so no changes were made. Bank details cannot be changed from the dashboard yet.",
+      "Your settlement account is already connected, so no changes were made.",
     );
   }
 
   const verifiedName = result.data.payout?.verifiedAccountName;
+  if (result.data.updated) {
+    return success(
+      verifiedName
+        ? `Settlement bank account updated and verified for ${verifiedName}.`
+        : "Settlement bank account updated and verified.",
+    );
+  }
+
   return success(
     verifiedName
       ? `Settlement account connected for ${verifiedName}. Your account is ready to receive settlements.`

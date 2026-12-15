@@ -47,6 +47,15 @@ test("callback verification records success once, with settlement and buyer noti
   // Owner notification email + buyer confirmation email both queued.
   assert.ok(recipients.includes("customer@example.com"));
   assert.ok(recipients.includes("buyer@example.com"));
+
+  // The buyer's email opens the buyer payment result/receipt page, never the
+  // merchant notification centre.
+  const buyerMail = context.emailProvider.sent.find(
+    (message) => message.to === "buyer@example.com",
+  );
+  assert.ok(buyerMail);
+  assert.match(String(buyerMail!.text), /\/pay\/result\?reference=shx_test_reference/);
+  assert.ok(!String(buyerMail!.text).includes("/dashboard/notifications"));
 });
 
 test("callback before webhook: webhook re-delivery does not duplicate commission or settlement", async () => {
@@ -115,6 +124,100 @@ test("failed, abandoned, reversed and ongoing verified statuses map correctly wi
     assert.equal(response.body.data.status, scenario.expected);
     assert.equal(context.calls.createCommission, undefined, scenario.expected);
   }
+});
+
+test("a fee-inclusive customer charge verifies against requested_amount and records fee evidence separately", async () => {
+  const context = createTestContext({
+    verifiedPayment: verified({
+      // Customer paid the merchant amount plus Paystack's fee.
+      amountMinor: 5_230,
+      requestedAmountMinor: 5_000,
+      chargedAmountMinor: 5_230,
+      feeMinor: 230,
+    }) as never,
+  });
+
+  const response = await request(context.app)
+    .post("/api/v1/public/payments/shx_test_reference/verify")
+    .send({});
+
+  assert.equal(response.status, 200, JSON.stringify(response.body));
+  assert.equal(response.body.data.status, "successful");
+
+  // Commission and settlement use the merchant amount (5000), never the
+  // fee-inclusive 5230. The test settings use 250 bps.
+  const commission = (context.calls.createCommission as unknown[][])[0]![0] as {
+    amountMinor: number;
+  };
+  assert.equal(commission.amountMinor, 125);
+  const settlement = (
+    context.calls.recordSettlementForPayment as unknown[][]
+  )[0]![0] as { amountMinor: number };
+  assert.equal(settlement.amountMinor, 4_875);
+
+  // The actual fee and charged total are stored as evidence, separately.
+  const fee = (context.calls.recordProviderFee as unknown[][])[0]![0] as {
+    providerFeeMinor: number;
+    providerChargedMinor: number;
+  };
+  assert.equal(fee.providerFeeMinor, 230);
+  assert.equal(fee.providerChargedMinor, 5_230);
+
+  // The customer paid the fee, so it is not booked against the platform.
+  const adjustments = (context.calls.insertFinancialAdjustments ?? [])
+    .flat(2) as Array<{ adjustmentKey: string }>;
+  assert.equal(
+    adjustments.some((entry) => entry.adjustmentKey.startsWith("fee-not-passed")),
+    false,
+  );
+});
+
+test("a fee deducted instead of passed to the customer is recorded as a platform debit", async () => {
+  const context = createTestContext({
+    verifiedPayment: verified({
+      amountMinor: 5_000,
+      requestedAmountMinor: 5_000,
+      chargedAmountMinor: 5_000,
+      feeMinor: 75,
+    }) as never,
+  });
+
+  const response = await request(context.app)
+    .post("/api/v1/public/payments/shx_test_reference/verify")
+    .send({});
+
+  assert.equal(response.status, 200);
+  const adjustments = (context.calls.insertFinancialAdjustments ?? [])
+    .flat(2) as Array<{ adjustmentKey: string; party: string; amountMinor: number }>;
+  const entry = adjustments.find((item) =>
+    item.adjustmentKey.startsWith("fee-not-passed"),
+  );
+  assert.ok(entry);
+  assert.equal(entry!.party, "platform");
+  assert.equal(entry!.amountMinor, -75);
+  // Commission is still the full 1% of the merchant amount.
+  const commission = (context.calls.createCommission as unknown[][])[0]![0] as {
+    amountMinor: number;
+  };
+  assert.equal(commission.amountMinor, 125);
+});
+
+test("a requested_amount that differs from the stored merchant amount is still rejected", async () => {
+  const context = createTestContext({
+    verifiedPayment: verified({
+      amountMinor: 5_230,
+      requestedAmountMinor: 4_000,
+      chargedAmountMinor: 5_230,
+      feeMinor: 230,
+    }) as never,
+  });
+
+  const response = await request(context.app)
+    .post("/api/v1/public/payments/shx_test_reference/verify")
+    .send({});
+
+  assert.equal(response.status, 409);
+  assert.equal(context.calls.createCommission, undefined);
 });
 
 test("wrong currency and wrong reference are rejected and never marked successful", async () => {

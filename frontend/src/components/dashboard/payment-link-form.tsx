@@ -12,7 +12,7 @@ import {
 } from "@/app/actions/payment-links";
 import { initialPaymentLinkFormState } from "@/lib/dashboard/payment-link-form-state";
 import { minorToMajorInput } from "@/lib/dashboard/format";
-import { isoToDateTimeLocal } from "@/lib/payments/links";
+import { isoToDateInput } from "@/lib/payments/links";
 import {
   CUSTOM_FIELD_TYPE_OPTIONS,
   FIELD_TYPE_LABELS,
@@ -60,11 +60,14 @@ export function PaymentLinkForm({
   defaultCurrency = "USD",
   currencyOptions = [],
   link,
+  timeZone = "UTC",
 }: {
   defaultCurrency?: string;
   /** Supported pricing currency codes from the public catalog, when available. */
   currencyOptions?: string[];
   link?: PaymentLink;
+  /** Merchant account time zone used to show the expiry calendar date. */
+  timeZone?: string;
 }) {
   const isEdit = Boolean(link);
   const [state, formAction, pending] = useActionState(
@@ -233,16 +236,25 @@ export function PaymentLinkForm({
       </div>
 
       <div>
+        {link?.expiresAt ? (
+          // Keeps the stored time when the date is unchanged; only a real date
+          // change applies the end-of-day rule.
+          <input type="hidden" name="expiresAtOriginal" value={link.expiresAt} />
+        ) : null}
         <TextField
           id="link-expires"
           name="expiresAt"
-          type="datetime-local"
+          type="date"
           label="Expiry Date (Optional)"
-          defaultValue={isoToDateTimeLocal(link?.expiresAt ?? null)}
+          defaultValue={isoToDateInput(link?.expiresAt ?? null, timeZone)}
           disabled={pending || neverExpires}
           aria-invalid={Boolean(state.fieldErrors.expiresAt)}
-          aria-describedby={state.fieldErrors.expiresAt ? "link-expires-error" : undefined}
+          aria-describedby={state.fieldErrors.expiresAt ? "link-expires-error" : "link-expires-hint"}
         />
+        <p id="link-expires-hint" className="mt-1.5 text-xs leading-5 text-ink/55">
+          A new date expires at the end of that day in your account time zone
+          ({timeZone}). The time is set automatically.
+        </p>
         <FieldError id="link-expires-error" message={state.fieldErrors.expiresAt} />
         <label className="mt-2 flex items-center gap-2 text-sm text-ink/75">
           <input

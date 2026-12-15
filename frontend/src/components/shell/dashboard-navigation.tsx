@@ -153,7 +153,7 @@ export function MobileDashboardNav() {
   return createPortal(
     <nav
       aria-label="Customer workspace"
-      className="fixed inset-x-0 bottom-0 z-50 h-[var(--shonax-mobile-nav-height)] transform-gpu border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_30px_-24px_rgba(16,61,50,0.6)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-50 h-[var(--shonax-mobile-nav-height)] border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_30px_-24px_rgba(16,61,50,0.6)] lg:hidden"
     >
       <Suspense fallback={<MobileNavLinks activeHref={null} activeId={undefined} />}>
         <MobileNavWithPathname />

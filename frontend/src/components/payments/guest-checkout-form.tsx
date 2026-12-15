@@ -453,9 +453,14 @@ export function GuestCheckoutForm({
   const enabledCurrencies =
     catalog?.currencies.filter((item) => item.checkoutEnabled) ?? [];
   const submitting = state.status === "submitting";
+  // The amount SHONAX charges is the merchant's requested amount. Paystack
+  // adds its processing fee on top at checkout when the account passes fees to
+  // customers, so the estimate below is informative only and never added here.
   const amountLabel = quote
     ? formatMinorCurrency(quote.convertedAmountMinor, quote.currency)
     : null;
+  const estimatedFeeMinor = quote?.estimatedProcessingFeeMinor ?? 0;
+  const estimatedTotalMinor = quote?.estimatedTotalMinor ?? null;
 
   const fieldError = (key: string) =>
     fieldErrors[key] ? (
@@ -555,9 +560,22 @@ export function GuestCheckoutForm({
           Payment Amount
         </h2>
         <div className="mt-2 flex items-start justify-between gap-4">
-          <p className="min-w-0 break-words text-[36px] font-extrabold leading-none tracking-tight text-[#0a4a2d] sm:text-[60px]">
-            {amountLabel ?? formatMinorCurrency(baseAmountMinor, baseCurrency)}
-          </p>
+          <div className="min-w-0">
+            <p className="break-words text-[36px] font-extrabold leading-none tracking-tight text-[#0a4a2d] sm:text-[60px]">
+              {amountLabel ?? formatMinorCurrency(baseAmountMinor, baseCurrency)}
+            </p>
+            {quote && estimatedFeeMinor > 0 ? (
+              <p className="mt-2 text-xs leading-5 text-[#55606f] sm:text-sm">
+                Paystack adds an estimated{" "}
+                {formatMinorCurrency(estimatedFeeMinor, quote.currency)}{" "}
+                processing fee at checkout
+                {estimatedTotalMinor !== null
+                  ? ` (estimated total ${formatMinorCurrency(estimatedTotalMinor, quote.currency)})`
+                  : ""}
+                . The final fee is shown on the payment page.
+              </p>
+            ) : null}
+          </div>
           <div className="relative mt-1 shrink-0">
             <label htmlFor="pay-currency" className="sr-only">
               Pay with
@@ -737,7 +755,11 @@ export function GuestCheckoutForm({
         }
         className="mt-7 inline-flex h-14 w-full items-center justify-center gap-3 rounded-full bg-[#0e5134] px-6 text-lg font-bold text-white transition-colors hover:bg-[#0b4229] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0e5134] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:mt-8 sm:h-[72px] sm:text-[26px]"
       >
-        {submitting ? "Processing payment…" : amountLabel ? `Pay ${amountLabel}` : "Pay"}
+        {submitting
+          ? "Processing payment…"
+          : amountLabel
+            ? `Pay ${amountLabel}${estimatedFeeMinor > 0 ? " + fee" : ""}`
+            : "Pay"}
         {submitting ? null : (
           <ArrowRightIcon className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
         )}

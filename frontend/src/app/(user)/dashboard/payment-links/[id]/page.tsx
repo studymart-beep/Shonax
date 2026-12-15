@@ -27,11 +27,14 @@ import {
   formatDashboardDateTime,
   formatMinorCurrency,
 } from "@/lib/dashboard/format";
-import { getDisplayFormat } from "@/lib/dashboard/preferences";
+import {
+  getDisplayFormat,
+  getDisplayPreferences,
+} from "@/lib/dashboard/preferences";
 import { bucketByDay } from "@/lib/dashboard/metrics";
 import {
   buildPaymentLinkUrl,
-  isoToDateTimeLocal,
+  isoToDateInput,
   paymentLinkStatusLabel,
 } from "@/lib/payments/links";
 import { getConfiguredSiteUrl, siteUrlFromHeaders } from "@/lib/site-url";
@@ -80,13 +83,15 @@ export default async function PaymentLinkDetailPage({
   params: Promise<{ id: string }>;
   searchParams?: Promise<{ error?: string; created?: string; tab?: string }>;
 }) {
-  const [{ id }, query, format] = await Promise.all([
+  const [{ id }, query, format, preferences] = await Promise.all([
     params,
     searchParams ??
       Promise.resolve({} as { error?: string; created?: string; tab?: string }),
     getDisplayFormat(),
+    getDisplayPreferences(),
     requireVerifiedUser(),
   ]);
+  const timeZone = preferences?.timezone ?? "UTC";
   const pageError = query.error;
   const justCreated = query.created === "1";
 
@@ -235,7 +240,7 @@ export default async function PaymentLinkDetailPage({
                   <tr>
                     <th className="px-5 py-3 font-semibold">Customer</th>
                     <th className="px-5 py-3 font-semibold">Reference</th>
-                    <th className="px-5 py-3 font-semibold">Amount</th>
+                    <th className="px-5 py-3 font-semibold">Payment amount</th>
                     <th className="px-5 py-3 font-semibold">Status</th>
                     <th className="px-5 py-3 font-semibold">Created</th>
                     <th className="px-5 py-3 font-semibold">Verified</th>
@@ -510,10 +515,14 @@ export default async function PaymentLinkDetailPage({
               <input
                 id="reopen-expires"
                 name="expiresAt"
-                type="datetime-local"
-                min={isoToDateTimeLocal(new Date().toISOString())}
+                type="date"
+                min={isoToDateInput(new Date().toISOString(), timeZone)}
                 className="mt-1.5 h-10 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/15"
               />
+              <p className="mt-1 text-[11px] text-ink/55">
+                Expires at the end of the selected day in your account time
+                zone ({timeZone}). The time is set automatically.
+              </p>
             </div>
             <label className="flex items-center gap-2 pb-2 text-sm text-ink/75">
               <input type="checkbox" name="neverExpires" value="true" className="h-4 w-4 rounded border-line text-brand-text" />

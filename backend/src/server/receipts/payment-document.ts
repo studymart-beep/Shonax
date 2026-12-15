@@ -3,7 +3,12 @@ import type { PaymentStatus } from "../../contracts/index.js";
 export type PaymentDocumentInput = {
   status: PaymentStatus;
   reference: string;
+  /** Merchant requested amount. */
   amountMinor: number;
+  /** Fee-inclusive total the buyer paid, when the provider reported it. */
+  chargedAmountMinor?: number | null;
+  /** Provider processing fee, when reported. Never SHONAX commission. */
+  processingFeeMinor?: number | null;
   currency: string;
   businessName: string | null;
   description: string | null;
@@ -23,9 +28,11 @@ export function documentKindForStatus(
     case "successful":
     case "refunded":
     case "partially_refunded":
+    case "disputed":
+      // A disputed payment was successfully collected first; the dispute is
+      // a later process, not a failed charge.
       return "paid_receipt";
     case "failed":
-    case "disputed":
       return "failed_confirmation";
     case "cancelled":
       return "cancelled_confirmation";
@@ -103,13 +110,27 @@ export function renderPaymentDocument(input: PaymentDocumentInput): Buffer {
     push("This payment was refunded after successful payment.", 12, 4);
   } else if (input.status === "partially_refunded") {
     push("This payment was partially refunded after successful payment.", 12, 4);
+  } else if (input.status === "disputed") {
+    push(
+      "This payment was successfully collected and is now subject to a customer dispute.",
+      12,
+      4,
+    );
   }
   push(`Status: ${input.status.toUpperCase()}`, 12, 10);
   push(`Business: ${input.businessName?.trim() || "SHONAX merchant"}`, 12, 14);
   if (input.description?.trim()) {
     push(`Payment for: ${input.description.trim()}`, 12, 4);
   }
-  push(`Amount: ${amount}`, 14, 14);
+  push(`Merchant amount: ${amount}`, 14, 14);
+  const charged = input.chargedAmountMinor ?? null;
+  const fee = input.processingFeeMinor ?? null;
+  if (charged !== null && charged !== input.amountMinor) {
+    if (fee !== null && fee > 0) {
+      push(`Processing fee: ${formatAmount(fee, input.currency)}`, 12, 4);
+    }
+    push(`Total paid by customer: ${formatAmount(charged, input.currency)}`, 12, 4);
+  }
   push(`Transaction reference: ${input.reference}`, 12, 8);
   push(`Date: ${verifiedLine}`, 12, 4);
   push(`Payment method: ${input.paymentMethod?.trim() || "Not provided"}`, 12, 4);

@@ -136,19 +136,14 @@ export default async function ReportsPage({
               note="Verified successful payments in this period"
             />
             <Stat
-              label="Platform commission"
-              value={formatMinorCurrency(data.commissionMinor, data.currency, format)}
-              note="Accrued or collected platform fees"
-            />
-            <Stat
               label="Refunded"
               value={formatMinorCurrency(data.refundedMinor, data.currency, format)}
               note="Succeeded refunds in this period"
             />
             <Stat
-              label="Net to business"
+              label="Your share"
               value={formatMinorCurrency(data.netMinor, data.currency, format)}
-              note="Gross minus commission and refunds"
+              note="What was allocated to you after platform fees and refunds"
             />
           </section>
 

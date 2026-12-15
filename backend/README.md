@@ -71,6 +71,16 @@ The API is exposed under `/api/v1`. Success responses use
   key). A present-but-invalid modern signature never falls back to the legacy one.
 - Provider verification compares amount, currency and reference. A mismatch is
   recorded as `failed`, never `successful`.
+- Processing fees: `bearer` only chooses between the Paystack main account and
+  the subaccount, so it does not make the customer pay. The customer-paid fee
+  comes from Paystack's dashboard setting "Pass fees to customers"; Paystack
+  adds the real fee at checkout. SHONAX initializes only the merchant amount
+  and verifies against Paystack's `requested_amount`, recording the actual
+  fee-inclusive charge and fee separately. `PAYSTACK_FEE_PASSTHROUGH` /
+  `PAYSTACK_FEE_SCHEDULE` only control the on-page estimate.
+- Refunds and disputes are adjusted through the append-only
+  `financial_adjustments` ledger. Original payments, commissions, refunds and
+  settlements are never edited or deleted.
 - FX quotes are created and consumed server-side. The browser cannot choose the
   final amount or currency; checkout validates the quote against the current link.
 - Payments fail closed with `503 payment_provider_unconfigured` when no provider
@@ -88,6 +98,12 @@ Apply these in order to the Supabase project:
 6. `supabase/migrations/20261213000000_settings_notifications_and_payout_accounts.sql` (account settings, notifications, payout accounts)
 7. `supabase/migrations/20261214000000_notifications_mfa_preferences.sql` (notification deliveries, MFA recovery codes, appearance/regional preference columns)
 8. `supabase/migrations/20261215000000_platform_commission_1pct.sql` (aligns the stored commission setting to the 1% model)
+9. `supabase/migrations/20261216000000_payment_link_summary.sql` (merchant-wide payment-link aggregates)
+10. `supabase/migrations/20261217000000_payment_link_stats.sql` (per-link stats aggregates)
+11. `supabase/migrations/20261218000000_financial_integrity.sql` (customer-paid processing fee columns, refund/dispute adjustment ledger, provider identifiers, merchant-amount aggregates)
+
+Migration 11 is additive: new nullable/defaulted columns, new indexes and a
+new append-only ledger table. It does not backfill or rewrite existing rows.
 
 Using Supabase CLI:
 

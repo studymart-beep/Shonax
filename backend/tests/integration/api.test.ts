@@ -229,3 +229,31 @@ test("dashboard summary reads only the aggregate summary", async () => {
   assert.equal(response.body.data.currency, "USD");
   assert.equal(response.body.data.activeLinkCount, 0);
 });
+
+test("the merchant report summary never returns the SHONAX commission", async () => {
+  const context = createTestContext();
+  const response = await request(context.app)
+    .get("/api/v1/reports/summary?from=2026-01-01T00:00:00.000Z&to=2026-01-31T23:59:59.999Z")
+    .set(privateHeaders());
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.data.commissionMinor, undefined);
+  // The rest of the merchant summary is intact.
+  assert.equal(response.body.data.grossMinor, 5_000);
+  assert.equal(response.body.data.netMinor, 4_950);
+});
+
+test("the account CSV export has no commission column or figure", async () => {
+  const context = createTestContext();
+  const response = await request(context.app)
+    .get("/api/v1/reports/export.csv?from=2026-01-01T00:00:00.000Z&to=2026-01-31T23:59:59.999Z")
+    .set(privateHeaders());
+
+  assert.equal(response.status, 200);
+  assert.match(String(response.headers["content-type"]), /text\/csv/);
+  const csv = response.text;
+  assert.match(csv, /"reference"/);
+  assert.doesNotMatch(csv, /commission/i);
+  // Merely an export of merchant payment records, not SHONAX revenue.
+  assert.doesNotMatch(csv, /platform_commissions/);
+});

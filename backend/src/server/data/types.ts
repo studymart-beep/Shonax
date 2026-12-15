@@ -86,6 +86,19 @@ export type StoredPayment = {
   fxRateAt: string | null;
   paymentMethod: string | null;
   status: PaymentStatus;
+  /**
+   * Merchant transaction value. amount_minor is what SHONAX sent to the
+   * provider; when Paystack adds its fee on top at checkout the customer pays
+   * more, but that is never part of the merchant amount. Null on historical
+   * rows means "amount_minor".
+   */
+  netAmountMinor: number | null;
+  /** Fee-inclusive total the customer actually paid, from verification. */
+  providerChargedMinor: number | null;
+  /** Actual provider fee captured at verification, when reported. */
+  providerFeeMinor: number | null;
+  /** Split rate snapshot used when the charge was initialized. */
+  commissionRateBps: number | null;
   customerName: string | null;
   customerEmail: string | null;
   customerPhone: string | null;
@@ -117,6 +130,10 @@ export type CreatePaymentInput = {
   description: string;
   idempotencyKey: string | null;
   customFieldResponses: Record<string, string>;
+  /** Merchant transaction value; defaults to amountMinor. */
+  netAmountMinor?: number;
+  /** Split rate snapshot used for this charge. */
+  commissionRateBps?: number;
 };
 
 export type FxQuoteRecord = FxQuote & {
@@ -206,6 +223,9 @@ export type NotificationDeliveryInput = {
   status: NotificationDeliveryStatus;
   lastError: string | null;
   nextAttemptAt: string;
+  /** Call-to-action link stored with the delivery so retries keep it. */
+  actionUrl?: string | null;
+  actionLabel?: string | null;
 };
 
 export type NotificationDeliveryUpdate = {
@@ -299,6 +319,76 @@ export type PaymentLinkExportPayment = {
   refundedMinor: number;
   createdAt: string;
   verifiedAt: string | null;
+};
+
+/** One append-only refund/dispute/fee ledger entry. */
+export type FinancialAdjustmentInput = {
+  /** Deterministic key; a replay of the same event is ignored. */
+  adjustmentKey: string;
+  paymentId: string;
+  ownerId: string;
+  refundId?: string | null;
+  disputeId?: string | null;
+  kind:
+    | "refund"
+    | "dispute_hold"
+    | "dispute_reversal"
+    | "dispute_loss"
+    | "processing_fee_variance";
+  party: "merchant" | "platform";
+  /** Signed from the party's perspective: positive credits, negative debits. */
+  amountMinor: number;
+  currency: string;
+  status?: "pending" | "applied" | "reversed";
+  providerReference?: string | null;
+  metadata?: Record<string, unknown>;
+};
+
+export type FinancialAdjustment = Required<
+  Pick<
+    FinancialAdjustmentInput,
+    | "adjustmentKey"
+    | "paymentId"
+    | "ownerId"
+    | "kind"
+    | "party"
+    | "amountMinor"
+    | "currency"
+    | "status"
+    | "metadata"
+  >
+> & {
+  id: string;
+  refundId: string | null;
+  disputeId: string | null;
+  providerReference: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StoredRefund = {
+  id: string;
+  paymentId: string;
+  ownerId: string;
+  amountMinor: number;
+  currency: string;
+  status: string;
+  reason: string | null;
+  providerRefundId: string | null;
+  providerRefundReference: string | null;
+  createdAt: string;
+};
+
+export type DisputeRecord = {
+  id: string;
+  paymentId: string;
+  ownerId: string;
+  providerDisputeId: string | null;
+  status: string;
+  resolution: string | null;
+  amountMinor: number;
+  currency: string;
+  reason: string | null;
 };
 
 /** Immutable checkout snapshot attached to a payment. */
@@ -488,7 +578,7 @@ export interface DataStore {
      * then never overwrite a verified outcome with a stale one.
      */
     expectedStatus?: PaymentStatus;
-  }): Promise<void>;
+  }): Promise<boolean>;
   setPaymentCheckout(input: {
     paymentId: string;
     providerPaymentId: string;
@@ -539,6 +629,64 @@ export interface DataStore {
     amountMinor: number;
     currency: string;
   }): Promise<void>;
+
+  /** Accrued commission amount for a payment, or null when none exists. */
+  getCommissionForPayment(paymentId: string): Promise<number | null>;
+
+  /**
+   * Persist the provider's actual fee and fee-inclusive charged amount for a
+   * payment. Reconciliation evidence only: it never changes commission or the
+   * merchant settlement.
+   */
+  recordProviderFee(input: {
+    paymentId: string;
+    ownerId: string;
+    currency: string;
+    providerFeeMinor: number;
+    providerChargedMinor: number | null;
+  }): Promise<void>;
+
+  /** Idempotent batch insert keyed by adjustment_key. */
+  insertFinancialAdjustments(
+    entries: FinancialAdjustmentInput[],
+  ): Promise<void>;
+
+  /** Move pending adjustments to a final state (applied/reversed). */
+  setFinancialAdjustmentStatus(
+    adjustmentKeys: string[],
+    status: "applied" | "reversed",
+  ): Promise<void>;
+
+  listFinancialAdjustmentsForPayment(
+    paymentId: string,
+  ): Promise<FinancialAdjustment[]>;
+
+  findRefundByProviderReference(
+    providerReference: string,
+  ): Promise<StoredRefund | null>;
+
+  /** Oldest pending refund for a payment with this amount, for webhook matching. */
+  findPendingRefundForPayment(
+    paymentId: string,
+    amountMinor: number,
+  ): Promise<StoredRefund | null>;
+
+  /** Insert or update the dispute for a payment (one per payment). */
+  upsertDispute(input: {
+    paymentId: string;
+    ownerId: string;
+    providerDisputeId: string | null;
+    amountMinor: number;
+    currency: string;
+    status: string;
+    reason: string | null;
+    resolution?: string | null;
+  }): Promise<DisputeRecord>;
+
+  updateDispute(
+    id: string,
+    patch: { status?: string; resolution?: string | null },
+  ): Promise<void>;
 
   recordProviderEvent(input: ProviderEventInput): Promise<ProviderEventRecord>;
   finishProviderEvent(
@@ -594,17 +742,28 @@ export interface DataStore {
     amountMinor: number;
     currency: string;
     reason: string | null;
-    actorId: string;
+    actorId: string | null;
     providerRefundId?: string | null;
+    providerRefundReference?: string | null;
     status?: string;
   }): Promise<string>;
   adminUpdateRefund(
     id: string,
-    patch: { providerRefundId?: string | null; status?: string },
+    patch: {
+      providerRefundId?: string | null;
+      providerRefundReference?: string | null;
+      status?: string;
+    },
   ): Promise<void>;
   /**
    * Sum of refund amounts for a payment in the given states
    * (default: pending + succeeded, for the cumulative refund cap).
    */
   sumRefundsForPayment(paymentId: string, statuses?: string[]): Promise<number>;
+
+  /** Refund rows for a payment in the given states, oldest first. */
+  listRefundsForPayment(
+    paymentId: string,
+    statuses?: string[],
+  ): Promise<StoredRefund[]>;
 }
