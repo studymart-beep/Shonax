@@ -136,7 +136,8 @@ export function transactionColumnCatalog(): ReportColumn[] {
     kind:
       column.id === "amount" ||
       column.id === "refundedAmount" ||
-      column.id === "netAmount"
+      column.id === "netAmount" ||
+      column.id === "commission"
         ? ("amount" as const)
         : column.id === "currency"
           ? ("currency" as const)
@@ -224,6 +225,11 @@ export function buildPaymentReport(input: BuildPaymentReportInput): PaymentRepor
               payment.currency,
             ),
           );
+          break;
+        case "commission":
+          // Kept as its own column: it is never folded into the amount or
+          // presented as merchant earnings.
+          values.push(majorAmount(payment.commissionMinor, payment.currency));
           break;
         case "createdAt":
           values.push(payment.createdAt);

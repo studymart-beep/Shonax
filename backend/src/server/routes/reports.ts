@@ -34,13 +34,18 @@ export function reportsRouter(
       throw ApiError.validation("`from` must be before `to`.");
     }
 
-    const settings = await store.getAccountSettings(auth.userId);
+    const [settings, primaryPaymentCurrency] = await Promise.all([
+      store.getAccountSettings(auth.userId),
+      store.getPrimaryPaymentCurrency(auth.userId),
+    ]);
     return {
       from: from.toISOString(),
       to: to.toISOString(),
       currency:
         requestedCurrency ||
         query.currency ||
+        // The merchant's real collection currency, not a USD default.
+        primaryPaymentCurrency ||
         settings.payoutCurrency ||
         services.config.defaultCurrency,
     };

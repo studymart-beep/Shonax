@@ -18,8 +18,18 @@ export function dashboardRouter(
   ): Promise<string> {
     if (requested) return requested;
     const store = requireStore(services);
-    const settings = await store.getAccountSettings(requireAuthUser(req).userId);
-    return settings.payoutCurrency || services.config.defaultCurrency;
+    const userId = requireAuthUser(req).userId;
+    const [settings, primaryPaymentCurrency] = await Promise.all([
+      store.getAccountSettings(userId),
+      store.getPrimaryPaymentCurrency(userId),
+    ]);
+    // Label aggregates in the currency the merchant actually collects.
+    // A payout-currency default of USD must not turn naira figures into $.
+    return (
+      primaryPaymentCurrency ||
+      settings.payoutCurrency ||
+      services.config.defaultCurrency
+    );
   }
 
   router.get("/", async (req, res) => {

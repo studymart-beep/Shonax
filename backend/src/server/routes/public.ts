@@ -34,6 +34,15 @@ const codeParamsSchema = z.object({
   code: z.string().trim().min(3).max(80).regex(/^[A-Za-z0-9_-]+$/),
 });
 
+const slugParamsSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .regex(/^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/),
+});
+
 const refreshQuerySchema = z.object({
   refresh: z.enum(["1", "true"]).optional(),
 });
@@ -46,6 +55,7 @@ function publicLink(record: PublicPaymentLinkRecord): PublicPaymentLink {
 
   return {
     code: link.code,
+    slug: link.slug ?? null,
     title: link.title,
     description: link.description,
     amountMinor: link.amountMinor,
@@ -79,15 +89,14 @@ export function publicRouter(services: AppServices, _authenticate: RequestHandle
     sendData(res, catalog);
   });
 
-  router.get("/payment-links/:code", async (req, res) => {
+  /**
+   * Build the buyer-safe link payload (availability included) for both the
+   * legacy `/pay/<code>` page and the branded `/p/<slug>` page.
+   */
+  async function publicLinkPayload(
+    record: PublicPaymentLinkRecord,
+  ): Promise<PublicPaymentLink> {
     const store = requireStore(services);
-    const { code } = parseParams(req, codeParamsSchema);
-    const record = await store.getPublicPaymentLink(code);
-
-    if (!record) {
-      throw ApiError.notFound("This payment link is unavailable.");
-    }
-
     const safe = publicLink(record);
     const providerReady =
       services.provider.configured &&
@@ -116,13 +125,40 @@ export function publicRouter(services: AppServices, _authenticate: RequestHandle
       providerReady &&
       payoutReady;
 
-    res.setHeader("Cache-Control", "no-store");
-    sendData(res, {
+    return {
       ...safe,
       providerConfigured: services.provider.configured,
       payoutReady,
       checkoutAvailable,
-    });
+    };
+  }
+
+  // Branded alias. Checkout itself keeps using the internal code returned
+  // with the link, so no old URL or API contract changes.
+  router.get("/payment-links/by-slug/:slug", async (req, res) => {
+    const store = requireStore(services);
+    const { slug } = parseParams(req, slugParamsSchema);
+    const record = await store.getPublicPaymentLinkBySlug(slug.toLowerCase());
+
+    if (!record) {
+      throw ApiError.notFound("This payment link is unavailable.");
+    }
+
+    res.setHeader("Cache-Control", "no-store");
+    sendData(res, await publicLinkPayload(record));
+  });
+
+  router.get("/payment-links/:code", async (req, res) => {
+    const store = requireStore(services);
+    const { code } = parseParams(req, codeParamsSchema);
+    const record = await store.getPublicPaymentLink(code);
+
+    if (!record) {
+      throw ApiError.notFound("This payment link is unavailable.");
+    }
+
+    res.setHeader("Cache-Control", "no-store");
+    sendData(res, await publicLinkPayload(record));
   });
 
 

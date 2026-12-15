@@ -23,13 +23,23 @@ test("currency display preference keeps the stored code authoritative", () => {
     "USD\u00a050.00",
   );
   // The record's own code is used, even when the account is in another region.
+  // Naira is always shown as ₦, even with the "code" preference: the default
+  // `en` locale otherwise renders it as the text "NGN".
   assert.equal(
     formatMinorCurrency(250000, "NGN", {
       language: "en",
       country: "GB",
       currencyDisplay: "code",
     }),
-    "NGN\u00a02,500.00",
+    "₦2,500.00",
+  );
+  assert.equal(
+    formatMinorCurrency(250000, "NGN", {
+      language: "en",
+      country: "US",
+      currencyDisplay: "symbol",
+    }),
+    "₦2,500.00",
   );
 });
 

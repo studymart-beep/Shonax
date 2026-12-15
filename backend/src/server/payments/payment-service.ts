@@ -1502,6 +1502,7 @@ export class PaymentService {
       reference: payment.reference,
       status: payment.status,
       paymentLinkCode: link?.code ?? null,
+      paymentLinkSlug: link?.slug ?? null,
       paymentLinkTitle: link?.title ?? null,
       businessName,
       amountMinor: payment.amountMinor,

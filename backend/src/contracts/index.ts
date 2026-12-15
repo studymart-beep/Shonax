@@ -324,6 +324,11 @@ export type PaymentLinkField = {
 export type PaymentLink = {
   id: string;
   code: string;
+  /**
+   * Human-readable public slug used for `/p/<slug>` share URLs. Null on links
+   * created before branded URLs existed; their `/pay/<code>` URL still works.
+   */
+  slug?: string | null;
   title: string;
   description: string | null;
   amountMinor: number;
@@ -341,6 +346,8 @@ export type PaymentLink = {
 
 export type PublicPaymentLink = {
   code: string;
+  /** Branded public slug, when this link has one. */
+  slug?: string | null;
   title: string;
   description: string | null;
   amountMinor: number;
@@ -479,6 +486,8 @@ export const PAYMENT_REPORT_TRANSACTION_COLUMNS = [
   { id: "currency", label: "Currency" },
   { id: "refundedAmount", label: "Refunded amount" },
   { id: "netAmount", label: "Net amount" },
+  // Per-link reports only. Merchant-wide reports intentionally omit it.
+  { id: "commission", label: "SHONAX commission" },
   { id: "createdAt", label: "Payment date" },
   { id: "verifiedAt", label: "Verified date" },
   { id: "paymentMethod", label: "Payment method" },
@@ -601,6 +610,8 @@ export type PublicPaymentStatus = {
   /** Actual provider processing fee, when known. */
   processingFeeMinor?: number | null;
   paymentLinkCode: string | null;
+  /** Branded slug for the return-to-link action, when available. */
+  paymentLinkSlug?: string | null;
   paymentLinkTitle: string | null;
   businessName?: string | null;
   /** Merchant requested amount; excludes any provider processing fee. */

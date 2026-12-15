@@ -369,9 +369,13 @@ export function PaymentResult({
           <RefreshIcon className="h-3.5 w-3.5" />
           {checking ? "Checking…" : "Check payment status"}
         </button>
-        {data?.paymentLinkCode ? (
+        {data?.paymentLinkSlug || data?.paymentLinkCode ? (
           <a
-            href={`/pay/${encodeURIComponent(data.paymentLinkCode)}`}
+            href={
+              data.paymentLinkSlug
+                ? `/p/${encodeURIComponent(data.paymentLinkSlug)}`
+                : `/pay/${encodeURIComponent(data.paymentLinkCode!)}`
+            }
             className={buttonClasses("secondary", "sm")}
           >
             {status === "failed" || status === "cancelled"

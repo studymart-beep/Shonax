@@ -104,8 +104,8 @@ export const currencyDisplayOptions: {
   label: string;
   example: string;
 }[] = [
-  { value: "symbol", label: "Currency symbol", example: "US$1,000.00" },
-  { value: "code", label: "Currency code", example: "USD 1,000.00" },
+  { value: "symbol", label: "Currency symbol", example: "₦1,000.00" },
+  { value: "code", label: "Currency code", example: "NGN 1,000.00" },
 ];
 
 /**

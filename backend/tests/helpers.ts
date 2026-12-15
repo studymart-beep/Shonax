@@ -633,6 +633,14 @@ export function createTestContext(options?: {
             ownerId: identities["customer-token"]!.id,
           }
         : null,
+    getPublicPaymentLinkBySlug: async (slug) =>
+      link.slug && slug.toLowerCase() === link.slug.toLowerCase()
+        ? {
+            link,
+            businessName: "Test Business",
+            ownerId: identities["customer-token"]!.id,
+          }
+        : null,
     createPaymentLink: async (ownerId, input) => {
       const created = { ...link, ...(input as Record<string, unknown>) } as PaymentLink;
       return created;

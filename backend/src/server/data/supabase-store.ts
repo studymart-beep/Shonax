@@ -42,6 +42,10 @@ import type { AppConfig } from "../config.js";
 import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import { mapPaymentLinkSummaryRows } from "./payment-link-summary.js";
+import {
+  nextAvailableSlug,
+  slugifyPaymentLinkTitle,
+} from "./payment-link-slug.js";
 import { sanitizePostgrestSearch } from "./postgrest-search.js";
 import { verifiedAtForStatus } from "./payment-verification.js";
 import type { PaymentLinkSummaryRpcRow } from "./payment-link-summary.js";
@@ -674,7 +678,7 @@ export class SupabaseDataStore implements DataStore {
     let query = this.client
       .from("payment_links")
       .select(
-        "id, code, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+        "id, code, slug, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
         { count: "exact" },
       )
       .eq("owner_id", ownerId)
@@ -745,7 +749,7 @@ export class SupabaseDataStore implements DataStore {
     const { data, error } = await this.client
       .from("payment_links")
       .select(
-        "id, code, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+        "id, code, slug, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
       )
       .eq("owner_id", ownerId)
       .eq("id", id)
@@ -759,35 +763,65 @@ export class SupabaseDataStore implements DataStore {
     ownerId: string,
     input: PaymentLinkInput,
   ): Promise<PaymentLink> {
-    const { data, error } = await this.client
-      .from("payment_links")
-      .insert({
-        owner_id: ownerId,
-        code: input.code,
-        title: input.title,
-        description: input.description,
-        amount_minor: input.amountMinor,
-        currency: input.currency,
-        status: input.status,
-        custom_fields: input.customFields,
-        collect_name: input.collectName,
-        collect_email: input.collectEmail,
-        collect_phone: input.collectPhone,
-        expires_at: input.expiresAt,
-      })
-      .select(
-        "id, code, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
-      )
-      .single<Row>();
+    const baseSlug = slugifyPaymentLinkTitle(input.slug ?? input.title);
 
-    if (error) {
+    // The unique index is the final guard; this read just picks a clean
+    // `-2`, `-3` suffix instead of a random string in the common case.
+    const { data: slugRows, error: slugError } = await this.client
+      .from("payment_links")
+      .select("slug")
+      .ilike("slug", `${baseSlug}%`);
+
+    if (slugError) this.fail("createPaymentLink.slugs", slugError);
+
+    const preferredSlug = nextAvailableSlug(
+      baseSlug,
+      ((slugRows ?? []) as Row[])
+        .map((row) => text(row.slug))
+        .filter(Boolean),
+    );
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      // A concurrent create can win the unique index; the second attempt
+      // uses a short time suffix so it never retries the same value.
+      const slug =
+        attempt === 0
+          ? preferredSlug
+          : `${baseSlug.slice(0, 42)}-${Date.now().toString(36)}`;
+
+      const { data, error } = await this.client
+        .from("payment_links")
+        .insert({
+          owner_id: ownerId,
+          code: input.code,
+          slug,
+          title: input.title,
+          description: input.description,
+          amount_minor: input.amountMinor,
+          currency: input.currency,
+          status: input.status,
+          custom_fields: input.customFields,
+          collect_name: input.collectName,
+          collect_email: input.collectEmail,
+          collect_phone: input.collectPhone,
+          expires_at: input.expiresAt,
+        })
+        .select(
+          "id, code, slug, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+        )
+        .single<Row>();
+
+      if (!error) return mapPaymentLink(data);
+
       if (error.code === "23505") {
+        if (String(error.message).includes("slug") && attempt === 0) continue;
         throw ApiError.conflict("A payment link with this code already exists.");
       }
+
       this.fail("createPaymentLink", error);
     }
 
-    return mapPaymentLink(data);
+    throw ApiError.conflict("A public link address could not be reserved. Please try again.");
   }
 
   async updatePaymentLink(
@@ -827,7 +861,7 @@ export class SupabaseDataStore implements DataStore {
       .eq("owner_id", ownerId)
       .eq("id", id)
       .select(
-        "id, code, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+        "id, code, slug, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
       )
       .maybeSingle<Row>();
 
@@ -848,18 +882,9 @@ export class SupabaseDataStore implements DataStore {
     return Boolean(data);
   }
 
-  async getPublicPaymentLink(code: string): Promise<PublicPaymentLinkRecord | null> {
-    const { data, error } = await this.client
-      .from("payment_links")
-      .select(
-        "id, owner_id, code, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
-      )
-      .eq("code", code)
-      .maybeSingle<Row>();
-
-    if (error) this.fail("getPublicPaymentLink", error);
-    if (!data) return null;
-
+  private async hydratePublicPaymentLink(
+    data: Row,
+  ): Promise<PublicPaymentLinkRecord> {
     const link = mapPaymentLink(data);
     const ownerId = text(data.owner_id);
 
@@ -879,6 +904,38 @@ export class SupabaseDataStore implements DataStore {
         "SHONAX business",
       ownerId,
     };
+  }
+
+  async getPublicPaymentLink(code: string): Promise<PublicPaymentLinkRecord | null> {
+    const { data, error } = await this.client
+      .from("payment_links")
+      .select(
+        "id, owner_id, code, slug, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+      )
+      .eq("code", code)
+      .maybeSingle<Row>();
+
+    if (error) this.fail("getPublicPaymentLink", error);
+    if (!data) return null;
+
+    return this.hydratePublicPaymentLink(data);
+  }
+
+  async getPublicPaymentLinkBySlug(
+    slug: string,
+  ): Promise<PublicPaymentLinkRecord | null> {
+    const { data, error } = await this.client
+      .from("payment_links")
+      .select(
+        "id, owner_id, code, slug, title, description, amount_minor, currency, status, custom_fields, collect_name, collect_email, collect_phone, expires_at, form_version, created_at, updated_at",
+      )
+      .eq("slug", slug.toLowerCase())
+      .maybeSingle<Row>();
+
+    if (error) this.fail("getPublicPaymentLinkBySlug", error);
+    if (!data) return null;
+
+    return this.hydratePublicPaymentLink(data);
   }
 
   async getPaymentLinkStats(
@@ -1130,7 +1187,7 @@ export class SupabaseDataStore implements DataStore {
     const { data, error, count } = await this.client
       .from("payments")
       .select(
-        "id, reference, status, amount_minor, currency, base_amount_minor, base_currency, customer_name, customer_email, customer_phone, payment_method, metadata, created_at, verified_at",
+        "id, reference, status, amount_minor, net_amount_minor, commission_rate_bps, currency, base_amount_minor, base_currency, customer_name, customer_email, customer_phone, payment_method, metadata, created_at, verified_at",
         { count: "exact" },
       )
       .eq("owner_id", ownerId)
@@ -1145,29 +1202,109 @@ export class SupabaseDataStore implements DataStore {
     const rows = (data ?? []) as Row[];
     const ids = rows.map((row) => text(row.id));
     const refunded = new Map<string, number>();
+    const commissioned = new Map<string, number>();
+    const commissionAdjustments = new Map<string, number>();
 
     if (ids.length > 0) {
-      const { data: refundRows, error: refundError } = await this.client
-        .from("refunds")
-        .select("payment_id, amount_minor")
-        .eq("owner_id", ownerId)
-        .eq("status", "succeeded")
-        .in("payment_id", ids);
-      if (refundError) this.fail("listPaymentLinkExportPayments.refunds", refundError);
-      for (const row of (refundRows ?? []) as Row[]) {
+      const [refundQuery, commissionQuery, adjustmentQuery] = await Promise.all([
+        this.client
+          .from("refunds")
+          .select("payment_id, amount_minor")
+          .eq("owner_id", ownerId)
+          .eq("status", "succeeded")
+          .in("payment_id", ids),
+        this.client
+          .from("platform_commissions")
+          .select("payment_id, amount_minor, status")
+          .in("payment_id", ids),
+        this.client
+          .from("financial_adjustments")
+          .select("payment_id, amount_minor")
+          .in("payment_id", ids)
+          .eq("party", "platform")
+          .eq("status", "applied")
+          .in("kind", [
+            "refund",
+            "dispute_hold",
+            "dispute_loss",
+            "dispute_reversal",
+          ]),
+      ]);
+
+      if (refundQuery.error) {
+        this.fail("listPaymentLinkExportPayments.refunds", refundQuery.error);
+      }
+      for (const row of (refundQuery.data ?? []) as Row[]) {
         const paymentId = text(row.payment_id);
         refunded.set(paymentId, (refunded.get(paymentId) ?? 0) + number(row.amount_minor));
+      }
+
+      if (commissionQuery.error) {
+        this.fail(
+          "listPaymentLinkExportPayments.commissions",
+          commissionQuery.error,
+        );
+      }
+      for (const row of (commissionQuery.data ?? []) as Row[]) {
+        if (text(row.status) === "waived") continue;
+        const paymentId = text(row.payment_id);
+        commissioned.set(
+          paymentId,
+          (commissioned.get(paymentId) ?? 0) + number(row.amount_minor),
+        );
+      }
+
+      if (adjustmentQuery.error) {
+        this.fail(
+          "listPaymentLinkExportPayments.commissionAdjustments",
+          adjustmentQuery.error,
+        );
+      }
+      for (const row of (adjustmentQuery.data ?? []) as Row[]) {
+        const paymentId = text(row.payment_id);
+        commissionAdjustments.set(
+          paymentId,
+          (commissionAdjustments.get(paymentId) ?? 0) + number(row.amount_minor),
+        );
       }
     }
 
     return {
       items: rows.map((row) => {
         const id = text(row.id);
+        const status = mapPaymentStatus(row.status);
+        const amountMinor = number(row.amount_minor);
+        // Prefer the accrued ledger row. For a successful payment whose row
+        // is missing, derive from the same rate snapshot Paystack split with.
+        const accruedCommission = commissioned.has(id)
+          ? commissioned.get(id)!
+          : ["successful", "partially_refunded", "refunded", "disputed"].includes(
+                status,
+              )
+            ? Math.floor(
+                ((row.net_amount_minor === null ||
+                row.net_amount_minor === undefined
+                  ? amountMinor
+                  : number(row.net_amount_minor)) *
+                  (row.commission_rate_bps === null ||
+                  row.commission_rate_bps === undefined
+                    ? 100
+                    : number(row.commission_rate_bps))) /
+                  10_000,
+              )
+            : 0;
+        // Refund/dispute reversals are append-only adjustments; show the
+        // commission actually retained, never below zero.
+        const commissionMinor = Math.max(
+          0,
+          accruedCommission + (commissionAdjustments.get(id) ?? 0),
+        );
+
         return {
           id,
           reference: text(row.reference),
-          status: mapPaymentStatus(row.status),
-          amountMinor: number(row.amount_minor),
+          status,
+          amountMinor,
           currency: text(row.currency),
           baseAmountMinor:
             row.base_amount_minor === null || row.base_amount_minor === undefined
@@ -1180,6 +1317,7 @@ export class SupabaseDataStore implements DataStore {
           paymentMethod: nullableText(row.payment_method),
           customFields: mapCustomFieldResponses(row.metadata),
           refundedMinor: refunded.get(id) ?? 0,
+          commissionMinor,
           createdAt: iso(row.created_at),
           verifiedAt: nullableText(row.verified_at),
         };
@@ -1548,6 +1686,38 @@ export class SupabaseDataStore implements DataStore {
       items: ((data ?? []) as Row[]).map(mapTransaction),
       total: count ?? 0,
     };
+  }
+
+  async getPrimaryPaymentCurrency(ownerId: string): Promise<string | null> {
+    // Prefer money that was actually collected; fall back to the latest
+    // attempt so a brand-new merchant still sees the currency they used.
+    const collected = await this.client
+      .from("payments")
+      .select("currency")
+      .eq("owner_id", ownerId)
+      .in("status", [
+        "successful",
+        "partially_refunded",
+        "refunded",
+        "disputed",
+      ])
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<{ currency: string }>();
+
+    if (collected.error) this.fail("getPrimaryPaymentCurrency.collected", collected.error);
+    if (collected.data?.currency) return collected.data.currency.toUpperCase();
+
+    const latest = await this.client
+      .from("payments")
+      .select("currency")
+      .eq("owner_id", ownerId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<{ currency: string }>();
+
+    if (latest.error) this.fail("getPrimaryPaymentCurrency.latest", latest.error);
+    return latest.data?.currency ? latest.data.currency.toUpperCase() : null;
   }
 
   async getTransaction(ownerId: string, id: string): Promise<Transaction | null> {
@@ -3077,6 +3247,7 @@ function mapPaymentLink(row: Row): PaymentLink {
   return {
     id: text(row.id),
     code: text(row.code),
+    slug: nullableText(row.slug),
     title: text(row.title),
     description: nullableText(row.description),
     amountMinor: number(row.amount_minor),

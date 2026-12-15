@@ -245,6 +245,15 @@ export function getPublicPaymentLink(
   );
 }
 
+/** Branded `/p/<slug>` alias; checkout still uses the returned link code. */
+export function getPublicPaymentLinkBySlug(
+  slug: string,
+): Promise<ApiResult<PublicPaymentLink>> {
+  return serverPublicApiFetch(
+    `/api/v1/public/payment-links/by-slug/${encodeURIComponent(slug)}`,
+  );
+}
+
 export async function getPublicCurrencyCatalog(): Promise<
   ApiResult<CurrencyCatalog>
 > {

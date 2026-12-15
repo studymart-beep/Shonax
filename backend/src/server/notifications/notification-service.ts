@@ -85,9 +85,14 @@ function formatAmount(amountMinor: number, currency: string): string {
     return new Intl.NumberFormat("en", {
       style: "currency",
       currency: code,
+      // The default `en` locale renders NGN as "NGN" unless the narrow
+      // symbol is requested. Naira must always display as ₦.
+      currencyDisplay: code === "NGN" ? "narrowSymbol" : "symbol",
     }).format(amountMinor / 10 ** minorUnitExponent(code));
   } catch {
-    return `${code} ${(amountMinor / 100).toFixed(2)}`;
+    return code === "NGN"
+      ? `₦${(amountMinor / 100).toFixed(2)}`
+      : `${code} ${(amountMinor / 100).toFixed(2)}`;
   }
 }
 

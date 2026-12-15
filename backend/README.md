@@ -100,10 +100,12 @@ Apply these in order to the Supabase project:
 8. `supabase/migrations/20261215000000_platform_commission_1pct.sql` (aligns the stored commission setting to the 1% model)
 9. `supabase/migrations/20261216000000_payment_link_summary.sql` (merchant-wide payment-link aggregates)
 10. `supabase/migrations/20261217000000_payment_link_stats.sql` (per-link stats aggregates)
-11. `supabase/migrations/20261218000000_financial_integrity.sql` (customer-paid processing fee columns, refund/dispute adjustment ledger, provider identifiers, merchant-amount aggregates)
+11. `supabase/migrations/20261218000000_financial_integrity.sql` (processing-fee evidence columns, refund/dispute adjustment ledger, provider identifiers, merchant-amount aggregates)
+12. `supabase/migrations/20261219000000_payment_link_slugs.sql` (branded `/p/<slug>` public URLs; nullable and not backfilled)
 
-Migration 11 is additive: new nullable/defaulted columns, new indexes and a
-new append-only ledger table. It does not backfill or rewrite existing rows.
+Migrations 11 and 12 are additive: new nullable columns, new indexes and a
+new append-only ledger table. They do not backfill, drop or rewrite existing
+rows, and previously shared `/pay/<code>` URLs remain valid.
 
 Using Supabase CLI:
 

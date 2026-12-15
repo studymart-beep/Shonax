@@ -29,6 +29,27 @@ test("public payment links expose only buyer-safe fields", async () => {
   assert.equal(response.body.data.ownerId, undefined);
 });
 
+test("a branded slug resolves the same public link while checkout keeps using the code", async () => {
+  const context = createTestContext({ link: { slug: "course-reg" } });
+
+  const branded = await request(context.app).get(
+    "/api/v1/public/payment-links/by-slug/course-reg",
+  );
+  assert.equal(branded.status, 200);
+  assert.equal(branded.body.data.code, "lnk_test");
+  assert.equal(branded.body.data.slug, "course-reg");
+  assert.equal(branded.body.data.checkoutAvailable, true);
+
+  // The slug is only a read alias: no internal id is exposed.
+  assert.equal(branded.body.data.id, undefined);
+  assert.equal(branded.body.data.ownerId, undefined);
+
+  const missing = await request(context.app).get(
+    "/api/v1/public/payment-links/by-slug/does-not-exist",
+  );
+  assert.equal(missing.status, 404);
+});
+
 test("unknown and disabled payment links are not open for checkout", async () => {
   const unknown = await request(createTestContext().app).get(
     "/api/v1/public/payment-links/does_not_exist",
@@ -554,6 +575,7 @@ function exportPayment(
     paymentMethod: "card",
     customFields: {},
     refundedMinor: status === "refunded" ? 10000 : status === "partially_refunded" ? 4000 : 0,
+    commissionMinor: status === "successful" || status === "partially_refunded" ? 100 : 0,
     createdAt: "2026-12-10T12:00:00.000Z",
     verifiedAt: "2026-12-10T12:05:00.000Z",
   };

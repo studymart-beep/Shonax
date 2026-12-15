@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { BarChartIcon } from "@/components/ui/icons";
 import {
+  currencyDisplayFor,
   formatMinorCurrency,
   type DisplayFormatOptions,
 } from "@/lib/dashboard/format";
@@ -44,6 +45,8 @@ function compactCurrency(
     return new Intl.NumberFormat("en", {
       style: "currency",
       currency: code,
+      // Naira must show ₦, not the text "NGN" (see formatMinorCurrency).
+      currencyDisplay: currencyDisplayFor(code, format?.currencyDisplay),
       notation: "compact",
       maximumFractionDigits: 1,
     }).format(amountMinor / 10 ** exponent);

@@ -25,7 +25,7 @@ const sidebarItems = [
 
 const stats = [
   { icon: LinkIcon, label: "Total Links", value: "12" },
-  { icon: TrendingUpIcon, label: "Total Revenue", value: "$3,420" },
+  { icon: TrendingUpIcon, label: "Total Revenue", value: "₦3,420" },
   { icon: UsersIcon, label: "Customers", value: "248" },
   { icon: CheckIcon, label: "Success Rate", value: "98.5%" },
 ];
@@ -148,10 +148,10 @@ export function DashboardPreview() {
 
               <div className="mt-2.5 flex gap-2">
                 <div className="flex flex-col justify-between py-0.5 text-right text-[8px] leading-none text-ink/45 sm:text-[9px]">
-                  <span>$3k</span>
-                  <span>$2k</span>
-                  <span>$1k</span>
-                  <span>$0</span>
+                  <span>₦3k</span>
+                  <span>₦2k</span>
+                  <span>₦1k</span>
+                  <span>₦0</span>
                 </div>
                 <svg
                   viewBox="0 0 320 118"

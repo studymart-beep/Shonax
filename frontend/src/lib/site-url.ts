@@ -69,7 +69,7 @@ export function siteUrlFromHeaders(headers: {
   return normalizeSiteUrl(`${protocol}://${host}`);
 }
 
-/** Build the public checkout URL for a link code, or null when no base is known. */
+/** Build the legacy public checkout URL for a link code. */
 export function buildPublicPayUrl(
   siteUrl: string | null | undefined,
   code: string,
@@ -77,4 +77,17 @@ export function buildPublicPayUrl(
   const base = normalizeSiteUrl(siteUrl);
   if (!base) return null;
   return `${base}/pay/${encodeURIComponent(code)}`;
+}
+
+/**
+ * Build the branded `/p/<slug>` URL. Existing links without a slug keep using
+ * their original `/pay/<code>` URL, so previously shared links never break.
+ */
+export function buildPublicSlugUrl(
+  siteUrl: string | null | undefined,
+  slug: string,
+): string | null {
+  const base = normalizeSiteUrl(siteUrl);
+  if (!base) return null;
+  return `${base}/p/${encodeURIComponent(slug)}`;
 }

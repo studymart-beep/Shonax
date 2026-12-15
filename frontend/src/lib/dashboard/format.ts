@@ -85,6 +85,22 @@ function getMinorUnitExponent(currency: string): number {
   }
 }
 
+/**
+ * Intl currency display for a record's own currency.
+ *
+ * With the default `en` locale, NGN renders as the text "NGN" when
+ * currencyDisplay is "symbol". The naira sign (₦) requires "narrowSymbol",
+ * so naira always uses ₦ regardless of the saved symbol/code preference.
+ * Other currencies keep the merchant's preference.
+ */
+export function currencyDisplayFor(
+  currency: string,
+  preference?: CurrencyDisplayPreference,
+): "narrowSymbol" | "symbol" | "code" {
+  if (currency.toUpperCase() === "NGN") return "narrowSymbol";
+  return preference ?? "symbol";
+}
+
 export function formatMinorCurrency(
   amountMinor: number,
   currency: string,
@@ -97,9 +113,15 @@ export function formatMinorCurrency(
     return new Intl.NumberFormat(resolveLocale(options), {
       style: "currency",
       currency: code,
-      currencyDisplay: options?.currencyDisplay ?? "symbol",
+      currencyDisplay: currencyDisplayFor(code, options?.currencyDisplay),
     }).format(amountMinor / 10 ** exponent);
   } catch {
+    if (code === "NGN") {
+      return `₦${(amountMinor / 100).toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+    }
     return `${code} ${(amountMinor / 100).toFixed(2)}`;
   }
 }

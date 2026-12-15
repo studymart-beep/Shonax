@@ -52,6 +52,8 @@ export type ListResult<T> = {
 
 export type PaymentLinkInput = {
   code: string;
+  /** Optional branded public slug; generated from the title when omitted. */
+  slug?: string | null;
   title: string;
   description: string | null;
   amountMinor: number;
@@ -317,6 +319,8 @@ export type PaymentLinkExportPayment = {
   customFields: Record<string, string>;
   /** Sum of succeeded refunds for this payment. */
   refundedMinor: number;
+  /** SHONAX commission accrued for this payment (per-link report only). */
+  commissionMinor: number;
   createdAt: string;
   verifiedAt: string | null;
 };
@@ -456,6 +460,10 @@ export interface DataStore {
    */
   removePaymentLink(ownerId: string, id: string): Promise<boolean>;
   getPublicPaymentLink(code: string): Promise<PublicPaymentLinkRecord | null>;
+  /** Resolve the branded `/p/<slug>` alias. */
+  getPublicPaymentLinkBySlug(
+    slug: string,
+  ): Promise<PublicPaymentLinkRecord | null>;
   getPaymentLinksSummary(ownerId: string): Promise<PaymentLinkSummary>;
 
   getPaymentLinkStats(ownerId: string, id: string): Promise<PaymentLinkStats | null>;
@@ -553,6 +561,12 @@ export interface DataStore {
     ownerId: string,
     options: ListOptions,
   ): Promise<ListResult<Transaction>>;
+  /**
+   * Currency of the merchant's most recent payment, used so a dashboard
+   * aggregate is labelled in the currency the merchant actually collects
+   * (e.g. ₦) instead of a stale payout-currency default.
+   */
+  getPrimaryPaymentCurrency(ownerId: string): Promise<string | null>;
   getTransaction(ownerId: string, id: string): Promise<Transaction | null>;
 
   listCustomers(ownerId: string, options: ListOptions): Promise<ListResult<Customer>>;

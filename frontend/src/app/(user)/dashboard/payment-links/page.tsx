@@ -470,7 +470,7 @@ export default async function PaymentLinksPage({
                 </thead>
                 <tbody className="divide-y divide-line">
                   {links.map((link) => {
-                    const shareUrl = buildPaymentLinkUrl(siteUrl, link.code);
+                    const shareUrl = buildPaymentLinkUrl(siteUrl, link);
                     return (
                       <tr key={link.id} className="align-top">
                         <td className="max-w-[18rem] px-4 py-4">
@@ -531,7 +531,7 @@ export default async function PaymentLinksPage({
           {/* Mobile cards */}
           <ul className="space-y-3 md:hidden">
             {links.map((link) => {
-              const shareUrl = buildPaymentLinkUrl(siteUrl, link.code);
+              const shareUrl = buildPaymentLinkUrl(siteUrl, link);
               return (
                 <li
                   key={link.id}

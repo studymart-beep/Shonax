@@ -27,6 +27,7 @@ export const DEFAULT_TRANSACTION_COLUMNS = [
   "status",
   "amount",
   "currency",
+  "commission",
   "createdAt",
 ];
 
@@ -68,5 +69,10 @@ export function customerFieldOptions(link: PaymentLink): CustomerFieldOption[] {
 }
 
 export function isMonetaryColumn(id: string): boolean {
-  return id === "amount" || id === "refundedAmount" || id === "netAmount";
+  return (
+    id === "amount" ||
+    id === "refundedAmount" ||
+    id === "netAmount" ||
+    id === "commission"
+  );
 }

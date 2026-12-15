@@ -61,6 +61,7 @@ function payment(
     paymentMethod: "card",
     customFields: {},
     refundedMinor: 0,
+    commissionMinor: 5_000,
     createdAt: "2026-12-10T12:00:00.000Z",
     verifiedAt: "2026-12-10T12:05:00.000Z",
     ...overrides,
@@ -273,10 +274,9 @@ test("spreadsheet text is escaped for formula-leading values", () => {
   assert.equal(safeSpreadsheetText("08012345678"), "08012345678");
 });
 
-test("per-link report columns are unchanged and contain no SHONAX commission", () => {
-  // The per-link export has no commission column today; this locks its
-  // column set so a future merchant-wide change cannot leak into it (or
-  // remove something from it) by accident.
+test("per-link report keeps its columns and exposes commission as its own column", () => {
+  // Merchant-wide reports never include this column; the per-link report is
+  // the only one that does, and it is never folded into the amount.
   const ids = transactionColumnCatalog().map((column) => column.id);
   assert.deepEqual(ids, [
     "reference",
@@ -285,9 +285,21 @@ test("per-link report columns are unchanged and contain no SHONAX commission", (
     "currency",
     "refundedAmount",
     "netAmount",
+    "commission",
     "createdAt",
     "verifiedAt",
     "paymentMethod",
   ]);
-  assert.equal(ids.some((id) => /commission/i.test(id)), false);
+
+  const report = buildPaymentReport({
+    link: LINK,
+    payments: [payment("p1", { commissionMinor: 12_345 })],
+    submissions: [],
+    statuses: ["successful"],
+    customerFieldIds: [],
+    transactionColumnIds: ["amount", "commission"],
+    generatedAt: new Date("2026-12-14T09:00:00.000Z"),
+  });
+  // amount 500000 minor and commission 12345 minor, both in major units.
+  assert.deepEqual(report.rows[0]!.values, [5_000, 123.45]);
 });

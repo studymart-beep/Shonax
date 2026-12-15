@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildPublicPayUrl,
+  buildPublicSlugUrl,
   normalizeSiteUrl,
   resolveSiteUrl,
   siteUrlFromHeaders,
@@ -29,6 +30,11 @@ test("production site URL builds the public /pay URL consistently", () => {
     buildPublicPayUrl("  https://shonax.vercel.app///  ", "lnk a/b"),
     "https://shonax.vercel.app/pay/lnk%20a%2Fb",
   );
+  assert.equal(
+    buildPublicSlugUrl("https://shonax.vercel.app/", "coursereg"),
+    "https://shonax.vercel.app/p/coursereg",
+  );
+  assert.equal(buildPublicSlugUrl("", "coursereg"), null);
   assert.equal(normalizeSiteUrl("not-a-url"), null);
   assert.equal(normalizeSiteUrl("ftp://example.com"), null);
   assert.deepEqual(resolveSiteUrl({}), { siteUrl: null, status: "missing" });

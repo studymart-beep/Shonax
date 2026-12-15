@@ -85,6 +85,23 @@ test("public payment links are built from the configured site URL", () => {
   assert.equal(buildPaymentLinkUrl(null, "lnk_abc"), null);
 });
 
+test("a link with a branded slug shares /p/<slug>; old links keep /pay/<code>", () => {
+  assert.equal(
+    buildPaymentLinkUrl("https://shonax.vercel.app/", {
+      code: "lnk_abc",
+      slug: "coursereg",
+    }),
+    "https://shonax.vercel.app/p/coursereg",
+  );
+  assert.equal(
+    buildPaymentLinkUrl("https://shonax.vercel.app", {
+      code: "lnk_abc",
+      slug: null,
+    }),
+    "https://shonax.vercel.app/pay/lnk_abc",
+  );
+});
+
 test("status labels are human readable and never invent success", () => {
   assert.equal(paymentLinkStatusLabel("active"), "Active");
   assert.equal(paymentLinkStatusLabel("disabled"), "Disabled");

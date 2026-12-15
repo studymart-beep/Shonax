@@ -1,12 +1,23 @@
 import type { PaymentLinkStatus } from "@shonax/backend/contracts";
-import { buildPublicPayUrl } from "../site-url";
+import { buildPublicPayUrl, buildPublicSlugUrl } from "../site-url";
 
-/** Build the public checkout URL without duplicating slashes. */
+/**
+ * Build the shareable checkout URL without duplicating slashes.
+ *
+ * A link with a branded slug uses `/p/<slug>`; older links keep their
+ * original `/pay/<code>` URL so previously shared links stay valid.
+ */
 export function buildPaymentLinkUrl(
   siteUrl: string | null | undefined,
-  code: string,
+  link: string | { code: string; slug?: string | null },
 ): string | null {
-  return buildPublicPayUrl(siteUrl, code);
+  if (typeof link === "string") {
+    return buildPublicPayUrl(siteUrl, link);
+  }
+  if (link.slug?.trim()) {
+    return buildPublicSlugUrl(siteUrl, link.slug.trim());
+  }
+  return buildPublicPayUrl(siteUrl, link.code);
 }
 
 export function paymentLinkStatusLabel(status: PaymentLinkStatus): string {
