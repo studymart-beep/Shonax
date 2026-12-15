@@ -65,7 +65,7 @@ export function ShonaxLogo({
   if (tone === "light") {
     return (
       <span
-        className={`inline-flex shrink-0 items-center rounded-xl bg-white px-2.5 py-1.5 ${className}`}
+        className={`inline-flex shrink-0 items-center rounded-xl bg-[#fff] px-2.5 py-1.5 ${className}`}
       >
         {image}
       </span>

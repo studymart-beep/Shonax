@@ -69,7 +69,7 @@ function escapeHtml(value: string): string {
 function minorUnitExponent(currency: string): number {
   try {
     return (
-      new Intl.NumberFormat("en", {
+      new Intl.NumberFormat("en-NG", {
         style: "currency",
         currency,
       }).resolvedOptions().maximumFractionDigits ?? 2
@@ -82,7 +82,7 @@ function minorUnitExponent(currency: string): number {
 function formatAmount(amountMinor: number, currency: string): string {
   const code = currency.toUpperCase();
   try {
-    return new Intl.NumberFormat("en", {
+    return new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency: code,
       // The default `en` locale renders NGN as "NGN" unless the narrow

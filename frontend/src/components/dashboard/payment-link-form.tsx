@@ -57,14 +57,9 @@ function emptyField(createId: () => string): PaymentLinkField {
 }
 
 export function PaymentLinkForm({
-  defaultCurrency = "USD",
-  currencyOptions = [],
   link,
   timeZone = "UTC",
 }: {
-  defaultCurrency?: string;
-  /** Supported pricing currency codes from the public catalog, when available. */
-  currencyOptions?: string[];
   link?: PaymentLink;
   /** Merchant account time zone used to show the expiry calendar date. */
   timeZone?: string;
@@ -171,44 +166,22 @@ export function PaymentLinkForm({
         </div>
 
         <div>
-          <label htmlFor="link-currency" className="text-sm font-medium text-ink/70">
-            Currency
-          </label>
-          {currencyOptions.length > 0 ? (
-            <select
-              id="link-currency"
-              name="currency"
-              defaultValue={link?.currency ?? defaultCurrency}
-              required
-              disabled={pending}
-              aria-invalid={Boolean(state.fieldErrors.currency)}
-              aria-describedby={
-                state.fieldErrors.currency ? "link-currency-error" : undefined
-              }
-              className="mt-2 h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink shadow-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-ivory/70"
-            >
-              {currencyOptions.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              id="link-currency"
-              name="currency"
-              defaultValue={link?.currency ?? defaultCurrency}
-              maxLength={3}
-              required
-              disabled={pending}
-              aria-invalid={Boolean(state.fieldErrors.currency)}
-              aria-describedby={
-                state.fieldErrors.currency ? "link-currency-error" : undefined
-              }
-              className="mt-2 h-11 w-full rounded-xl border border-line bg-white px-3 text-sm uppercase text-ink shadow-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-ivory/70"
-            />
-          )}
-          <FieldError id="link-currency-error" message={state.fieldErrors.currency} />
+          <span className="text-sm font-medium text-ink/70">Currency</span>
+          <input
+            type="hidden"
+            name="currency"
+            value={link?.currency ?? "NGN"}
+          />
+          <div className="mt-2 flex h-11 items-center gap-2 rounded-xl border border-line bg-ivory/60 px-3 text-sm text-ink">
+            <span className="font-semibold text-brand-text">
+              {link?.currency === "NGN" ? "₦" : link?.currency || "₦"}
+            </span>
+            <span>
+              {link?.currency === "NGN" || !link
+                ? "Nigerian Naira (NGN)"
+                : `${link.currency} · legacy pricing currency, cannot be changed`}
+            </span>
+          </div>
         </div>
       </div>
 

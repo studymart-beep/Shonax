@@ -25,6 +25,7 @@ import type { PaymentProvider, VerifiedWebhookEvent } from "./provider.js";
 import { generatePaymentReference } from "./references.js";
 import { normalizeRefundStatus } from "./refund-status.js";
 import { normalizeSettlementCode } from "./subaccount.js";
+import { assertPlatformCurrency } from "./platform-currency.js";
 
 export type CheckoutAnswerValue = string | string[];
 
@@ -541,6 +542,17 @@ export class PaymentService {
           : "This payment link is not accepting payments.",
       );
     }
+
+    // SHONAX is NGN-only. Historical foreign-currency links stay readable but
+    // can never start a new transaction.
+    assertPlatformCurrency(link.currency, {
+      field: "currency",
+      action: "checkout",
+    });
+    assertPlatformCurrency(quote.currency, {
+      field: "currency",
+      action: "checkout",
+    });
 
     if (!this.provider.configured) {
       throw ApiError.providerUnconfigured(

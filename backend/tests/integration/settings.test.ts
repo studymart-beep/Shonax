@@ -15,9 +15,9 @@ test("account settings expose persisted notification preferences", async () => {
     .set(privateHeaders());
 
   assert.equal(response.status, 200);
-  assert.equal(response.body.data.payoutCurrency, "USD");
+  assert.equal(response.body.data.payoutCurrency, "NGN");
   assert.equal(response.body.data.timezone, "UTC");
-  assert.equal(response.body.data.theme, "system");
+  assert.equal(response.body.data.theme, "light");
   assert.equal(response.body.data.language, "en");
   assert.equal(response.body.data.country, "NG");
   assert.equal(response.body.data.dateFormat, "system");

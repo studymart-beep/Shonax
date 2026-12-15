@@ -47,20 +47,19 @@ export function displayFormatFromSettings(
 function resolveLocale(options?: DisplayFormatOptions): string {
   const language = options?.language;
 
-  // No saved preference: keep the historical invariant locale so public pages
-  // and older call sites render exactly as before.
-  if (!language) return "en";
+  // SHONAX is a Nigerian platform: Naira amounts and dates default to en-NG.
+  if (!language) return "en-NG";
 
   const country = options?.country;
   if (country && /^[A-Za-z]{2}$/.test(country)) {
     return `${language}-${country.toUpperCase()}`;
   }
 
-  return language === "en" ? "en-GB" : language;
+  return language === "en" ? "en-NG" : language;
 }
 
 function resolveDateLocale(options?: DisplayFormatOptions): string {
-  if (!options?.language) return "en-GB";
+  if (!options?.language) return "en-NG";
   return resolveLocale(options);
 }
 
@@ -75,7 +74,7 @@ function resolveTimeZone(options?: DisplayFormatOptions): string {
 function getMinorUnitExponent(currency: string): number {
   try {
     return (
-      new Intl.NumberFormat("en", {
+      new Intl.NumberFormat("en-NG", {
         style: "currency",
         currency,
       }).resolvedOptions().maximumFractionDigits ?? 2
@@ -110,14 +109,16 @@ export function formatMinorCurrency(
 
   try {
     const exponent = getMinorUnitExponent(code);
-    return new Intl.NumberFormat(resolveLocale(options), {
+    // Money always uses the Nigerian locale, regardless of a saved regional
+    // preference, so Naira renders as ₦ and grouping is en-NG everywhere.
+    return new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency: code,
       currencyDisplay: currencyDisplayFor(code, options?.currencyDisplay),
     }).format(amountMinor / 10 ** exponent);
   } catch {
     if (code === "NGN") {
-      return `₦${(amountMinor / 100).toLocaleString("en-US", {
+      return `₦${(amountMinor / 100).toLocaleString("en-NG", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}`;

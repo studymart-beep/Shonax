@@ -128,7 +128,7 @@ function columnWidths(columns: ReportColumn[], contentWidth: number): number[] {
 function majorAmountText(value: number, currency: string): string {
   const code = currency.toUpperCase();
   const exponent = currencyMinorUnit(code);
-  const amount = value.toLocaleString("en-US", {
+  const amount = value.toLocaleString("en-NG", {
     minimumFractionDigits: exponent,
     maximumFractionDigits: exponent,
   });

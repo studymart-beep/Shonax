@@ -206,7 +206,7 @@ test("guest checkout fails closed when no provider is configured", async () => {
     .send({
       name: "Guest",
       email: "guest@example.com",
-      currency: "USD",
+      currency: "NGN",
       fxQuoteId: quoteId,
     });
 
@@ -222,7 +222,7 @@ test("guest checkout requires an idempotency key", async () => {
     .send({
       name: "Guest",
       email: "guest@example.com",
-      currency: "USD",
+      currency: "NGN",
       fxQuoteId: quoteId,
     });
 

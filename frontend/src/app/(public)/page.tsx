@@ -23,7 +23,7 @@ import { DashboardPreview } from "@/components/public/dashboard-preview";
 export const metadata: Metadata = {
   title: { absolute: "SHONAX — Payments Made Simple." },
   description:
-    "Create payment links, build custom forms, accept payments in multiple currencies and track performance in real-time with SHONAX. Payments Made Simple.",
+    "Create payment links, build custom forms, accept payments in Nigerian Naira and track performance in real-time with SHONAX. Payments Made Simple.",
 };
 
 const features = [
@@ -40,7 +40,7 @@ const features = [
   {
     icon: GlobeIcon,
     title: "Multi-Currency",
-    body: "Accept payments in multiple currencies.",
+    body: "Accept payments in Nigerian Naira.",
   },
   {
     icon: LockIcon,
@@ -86,7 +86,7 @@ const faqs = [
   {
     question: "Which currencies does SHONAX support?",
     answer:
-      "SHONAX is built for multi-currency payments, including major currencies such as USD, NGN and GBP, depending on the currencies available at checkout. The currency and amount are always confirmed on the payment page before your customer pays.",
+      "SHONAX processes payments in Nigerian Naira (NGN). Amounts are shown in Naira (₦), and the amount is always confirmed on the payment page before your customer pays.",
   },
   {
     question: "How is my account and data protected?",

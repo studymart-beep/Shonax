@@ -3,7 +3,6 @@
 import { useActionState, useState } from "react";
 import type {
   AccountSettings,
-  SupportedCurrency,
   ThemePreference,
 } from "@shonax/backend/contracts";
 import { updatePreferencesAction } from "@/app/actions/settings";
@@ -15,12 +14,10 @@ import { formatDashboardDate } from "@/lib/dashboard/format";
 import { displayFormatFromSettings } from "@/lib/dashboard/format";
 import {
   countryOptions,
-  currencyDisplayOptions,
   dateFormatOptions,
   initialSettingsActionState,
   languageOptions,
   themeOptions,
-  timezoneOptions,
 } from "@/lib/dashboard/settings";
 
 const selectClasses =
@@ -29,13 +26,9 @@ const selectClasses =
 export function PreferencesPage({
   settings,
   loadError,
-  currencies,
-  catalogError,
 }: {
   settings: AccountSettings | null;
   loadError: string | null;
-  currencies: SupportedCurrency[];
-  catalogError: string | null;
 }) {
   const [previewTheme, setPreviewTheme] = useState<ThemePreference | null>(null);
   const [state, formAction, pending] = useActionState(
@@ -53,45 +46,7 @@ export function PreferencesPage({
     initialSettingsActionState,
   );
 
-  const currentCurrency = settings?.payoutCurrency ?? "USD";
-  const currencyOptions =
-    currencies.length > 0
-      ? currencies
-      : [
-          {
-            code: currentCurrency,
-            name: currentCurrency,
-            symbol: currentCurrency,
-            minorUnit: 2,
-            checkoutEnabled: false,
-            minimumMinor: null,
-          },
-        ];
-  const hasCurrentCurrency = currencyOptions.some(
-    (currency) => currency.code === currentCurrency,
-  );
-  const options = hasCurrentCurrency
-    ? currencyOptions
-    : [
-        {
-          code: currentCurrency,
-          name: currentCurrency,
-          symbol: currentCurrency,
-          minorUnit: 2,
-          checkoutEnabled: false,
-          minimumMinor: null,
-        },
-        ...currencyOptions,
-      ];
-
-  const currentTimezone = settings?.timezone ?? "UTC";
-  const zones = timezoneOptions.some(
-    (zone) => zone.value === currentTimezone,
-  )
-    ? timezoneOptions
-    : [{ value: currentTimezone, label: currentTimezone }, ...timezoneOptions];
-
-  const currentTheme = previewTheme ?? settings?.theme ?? "system";
+  const currentTheme = previewTheme ?? settings?.theme ?? "light";
   const currentCountry = settings?.country ?? "NG";
   const countries = countryOptions.some((c) => c.value === currentCountry)
     ? countryOptions
@@ -110,12 +65,6 @@ export function PreferencesPage({
       {loadError ? (
         <Notice tone="warning" title="Preferences unavailable">
           <p>{loadError}</p>
-        </Notice>
-      ) : null}
-
-      {catalogError ? (
-        <Notice tone="warning" title="Currency catalog unavailable">
-          <p>{catalogError}</p>
         </Notice>
       ) : null}
 
@@ -144,13 +93,13 @@ export function PreferencesPage({
               <div>
                 <h3 className="text-sm font-semibold text-ink">Appearance</h3>
                 <p className="mt-0.5 text-xs leading-5 text-ink/55">
-                  Choose how SHONAX looks. System follows your device setting and
-                  updates automatically.
+                  SHONAX opens in Light Mode by default. Choose Dark if you
+                  prefer it on this account.
                 </p>
               </div>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {themeOptions.map((option) => (
                 <label
                   key={option.value}
@@ -276,76 +225,6 @@ export function PreferencesPage({
 
               <div>
                 <label
-                  htmlFor="preference-currency"
-                  className="text-sm font-medium text-ink/70"
-                >
-                  Default currency
-                </label>
-                <select
-                  id="preference-currency"
-                  name="payoutCurrency"
-                  defaultValue={currentCurrency}
-                  disabled={pending}
-                  className={selectClasses}
-                  aria-describedby="preference-currency-help"
-                >
-                  {options.map((currency) => (
-                    <option key={currency.code} value={currency.code}>
-                      {currency.code} — {currency.name}
-                    </option>
-                  ))}
-                </select>
-                <p
-                  id="preference-currency-help"
-                  className="mt-1.5 text-[11px] leading-5 text-ink/55"
-                >
-                  The default for new payment links. It does not change the
-                  settlement currency of payments that were already collected.
-                </p>
-                {state.fieldErrors.payoutCurrency ? (
-                  <p className="mt-1.5 text-xs text-accent-strong">
-                    {state.fieldErrors.payoutCurrency}
-                  </p>
-                ) : null}
-              </div>
-
-              <div>
-                <label
-                  htmlFor="preference-timezone"
-                  className="text-sm font-medium text-ink/70"
-                >
-                  Time zone
-                </label>
-                <select
-                  id="preference-timezone"
-                  name="timezone"
-                  defaultValue={currentTimezone}
-                  disabled={pending}
-                  className={selectClasses}
-                  aria-describedby="preference-timezone-help"
-                >
-                  {zones.map((zone) => (
-                    <option key={zone.value} value={zone.value}>
-                      {zone.label}
-                    </option>
-                  ))}
-                </select>
-                <p
-                  id="preference-timezone-help"
-                  className="mt-1.5 text-[11px] leading-5 text-ink/55"
-                >
-                  Used for displayed times and reporting. Records still store an
-                  authoritative timestamp.
-                </p>
-                {state.fieldErrors.timezone ? (
-                  <p className="mt-1.5 text-xs text-accent-strong">
-                    {state.fieldErrors.timezone}
-                  </p>
-                ) : null}
-              </div>
-
-              <div>
-                <label
                   htmlFor="preference-date-format"
                   className="text-sm font-medium text-ink/70"
                 >
@@ -371,40 +250,6 @@ export function PreferencesPage({
                 ) : null}
               </div>
 
-              <div>
-                <label
-                  htmlFor="preference-currency-display"
-                  className="text-sm font-medium text-ink/70"
-                >
-                  Currency display
-                </label>
-                <select
-                  id="preference-currency-display"
-                  name="currencyDisplay"
-                  defaultValue={settings.currencyDisplay}
-                  disabled={pending}
-                  className={selectClasses}
-                  aria-describedby="preference-currency-display-help"
-                >
-                  {currencyDisplayOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label} ({option.example})
-                    </option>
-                  ))}
-                </select>
-                <p
-                  id="preference-currency-display-help"
-                  className="mt-1.5 text-[11px] leading-5 text-ink/55"
-                >
-                  Display only. The stored amount and currency code remain
-                  authoritative.
-                </p>
-                {state.fieldErrors.currencyDisplay ? (
-                  <p className="mt-1.5 text-xs text-accent-strong">
-                    {state.fieldErrors.currencyDisplay}
-                  </p>
-                ) : null}
-              </div>
             </div>
           </div>
 

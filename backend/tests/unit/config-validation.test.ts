@@ -42,7 +42,7 @@ test("payment link validation rejects zero amounts and forged success status", (
     paymentLinkCreateSchema.safeParse({
       title: "Invoice",
       amountMinor: 0,
-      currency: "USD",
+      currency: "NGN",
     }).success,
     false,
   );
@@ -51,7 +51,7 @@ test("payment link validation rejects zero amounts and forged success status", (
     paymentLinkCreateSchema.safeParse({
       title: "Invoice",
       amountMinor: 1000,
-      currency: "USD",
+      currency: "NGN",
       status: "successful",
     }).success,
     false,
@@ -61,15 +61,25 @@ test("payment link validation rejects zero amounts and forged success status", (
     paymentLinkCreateSchema.safeParse({
       title: "Invoice",
       amountMinor: 1000,
-      currency: "usd",
+      currency: "ngn",
     }).success,
     true,
+  );
+
+  // SHONAX is Naira-only: foreign pricing currencies are rejected.
+  assert.equal(
+    paymentLinkCreateSchema.safeParse({
+      title: "Invoice",
+      amountMinor: 1000,
+      currency: "USD",
+    }).success,
+    false,
   );
 });
 
 test("checkout validation requires a real email", () => {
   const base = {
-    currency: "USD",
+    currency: "NGN",
     fxQuoteId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   };
   assert.equal(
@@ -79,6 +89,15 @@ test("checkout validation requires a real email", () => {
   assert.equal(
     checkoutSchema.safeParse({ ...base, name: "A", email: "a@example.com" }).success,
     true,
+  );
+  assert.equal(
+    checkoutSchema.safeParse({
+      ...base,
+      currency: "USD",
+      name: "A",
+      email: "a@example.com",
+    }).success,
+    false,
   );
 });
 

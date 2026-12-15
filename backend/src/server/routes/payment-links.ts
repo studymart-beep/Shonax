@@ -6,7 +6,7 @@ import type { AppServices } from "../app.js";
 import { auditActor, requireAuthUser, requireCheckoutStorage, requireStore } from "../app.js";
 import { ApiError } from "../errors.js";
 import { parseBody, parseParams, parseQuery } from "../middleware/validate.js";
-import { isSupportedCurrency } from "../payments/currency-service.js";
+import { assertPlatformCurrency } from "../payments/platform-currency.js";
 import { generatePaymentLinkCode } from "../payments/references.js";
 import { sendData } from "../response.js";
 import {
@@ -43,13 +43,12 @@ async function notifyLinkActivity(
 }
 
 function assertSupportedCurrency(currency: string): void {
-  if (!isSupportedCurrency(currency)) {
-    throw new ApiError(
-      400,
-      "currency_unsupported",
-      `${currency} is not a supported pricing currency.`,
-    );
-  }
+  // SHONAX is NGN-only. This also rejects historical foreign currencies for
+  // any *new* link while leaving existing records untouched.
+  assertPlatformCurrency(currency, {
+    field: "currency",
+    action: "payment link pricing",
+  });
 }
 
 function assertCanActivate(link: { expiresAt: string | null }) {
@@ -439,7 +438,15 @@ export function paymentLinksRouter(
     const current = await store.getPaymentLink(auth.userId, id);
     if (!current) throw ApiError.notFound("Payment link not found.");
 
-    if (body.currency !== undefined) assertSupportedCurrency(body.currency);
+    if (body.currency !== undefined && body.currency !== current.currency) {
+      // An existing link's currency is never rewritten: that would relabel
+      // its history. New links are Naira-only (enforced on creation).
+      throw new ApiError(
+        409,
+        "currency_locked",
+        "The pricing currency of an existing payment link cannot be changed. Create a new link instead.",
+      );
+    }
 
     const effectiveExpiresAt = body.expiresAt !== undefined ? body.expiresAt : current.expiresAt;
     const wantsActive = body.status === "active";

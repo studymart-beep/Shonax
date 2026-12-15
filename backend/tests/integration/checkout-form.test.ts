@@ -206,7 +206,7 @@ test("form creation accepts all field types and rejects bad definitions", async 
     .send({
       title: "Registration",
       amountMinor: 10000,
-      currency: "USD",
+      currency: "NGN",
       customFields: ALL_TYPES,
     });
   assert.equal(created.status, 201);
@@ -218,7 +218,7 @@ test("form creation accepts all field types and rejects bad definitions", async 
     .send({
       title: "Bad",
       amountMinor: 10000,
-      currency: "USD",
+      currency: "NGN",
       customFields: [{ id: "choice", label: "Choice", type: "select", required: true }],
     });
   assert.equal(badOption.status, 400);
@@ -229,7 +229,7 @@ test("form creation accepts all field types and rejects bad definitions", async 
     .send({
       title: "Bad upload type",
       amountMinor: 10000,
-      currency: "USD",
+      currency: "NGN",
       customFields: [
         {
           id: "document",
@@ -248,7 +248,7 @@ test("form creation accepts all field types and rejects bad definitions", async 
     .send({
       title: "Dupes",
       amountMinor: 10000,
-      currency: "USD",
+      currency: "NGN",
       customFields: [
         { id: "same", label: "One", type: "text", required: false },
         { id: "same", label: "Two", type: "text", required: false },
@@ -362,7 +362,7 @@ test("secure upload flow: authorize, store bytes, verify by content, checkout", 
     .send({
       name: "Guest",
       email: "guest@example.com",
-      currency: "USD",
+      currency: "NGN",
       fxQuoteId: quoteId,
     });
   assert.equal(missingFile.status, 400);
@@ -374,7 +374,7 @@ test("secure upload flow: authorize, store bytes, verify by content, checkout", 
     .send({
       name: "Guest",
       email: "guest@example.com",
-      currency: "USD",
+      currency: "NGN",
       fxQuoteId: quoteId,
       uploads: { document: uploadId },
     });
@@ -489,7 +489,7 @@ test("historical submissions keep their snapshot after the form is edited", asyn
     .send({
       name: "Guest",
       email: "guest@example.com",
-      currency: "USD",
+      currency: "NGN",
       fxQuoteId: quoteId,
       customFields: { school: "Old School" },
     });
@@ -573,7 +573,7 @@ test("formatted number answers are stored with the submission and payment", asyn
   const body = {
     name: "Guest",
     email: "guest@example.com",
-    currency: "USD",
+    currency: "NGN",
     fxQuoteId: quoteId,
   };
 

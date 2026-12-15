@@ -10,6 +10,10 @@ import type { DataStore, FxQuoteRecord } from "../data/types.js";
 import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import type { FxProviderSnapshot, FxRateProvider } from "./currency-provider.js";
+import {
+  PLATFORM_CURRENCY,
+  assertPlatformCurrency,
+} from "./platform-currency.js";
 import { grossUpForProcessingFee } from "./processing-fee.js";
 
 export const SUPPORTED_CURRENCIES: ReadonlyArray<Omit<SupportedCurrency, "checkoutEnabled" | "minimumMinor">> = [
@@ -151,39 +155,35 @@ export class CurrencyService {
     }
   }
 
-  async getCatalog(refresh = false): Promise<CurrencyCatalog> {
-    const snapshot = await this.getSnapshot(refresh);
-    const stale = this.isStale(snapshot);
-    const rates: Record<string, number> = {};
-
-    for (const currency of SUPPORTED_CURRENCIES) {
-      const rate = snapshot.rates[currency.code];
-      if (currency.code === snapshot.baseCurrency) {
-        rates[currency.code] = 1;
-      } else if (typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
-        rates[currency.code] = rate;
-      }
-    }
+  async getCatalog(_refresh = false): Promise<CurrencyCatalog> {
+    // SHONAX is a single-currency platform. The catalog deliberately does
+    // not consult exchange rates any more: only Naira is offered, so there
+    // is nothing to convert.
+    const metadata = SUPPORTED_CURRENCIES.find(
+      (currency) => currency.code === PLATFORM_CURRENCY,
+    )!;
+    const nowIso = new Date(this.now()).toISOString();
 
     return {
-      baseCurrency: snapshot.baseCurrency,
-      rates,
-      source: snapshot.source,
-      sourceTimestamp: snapshot.sourceTimestamp,
-      fetchedAt: snapshot.fetchedAt,
-      nextUpdateAt: snapshot.nextUpdateAt,
-      stale,
+      baseCurrency: PLATFORM_CURRENCY,
+      rates: { [PLATFORM_CURRENCY]: 1 },
+      source: "platform",
+      sourceTimestamp: nowIso,
+      fetchedAt: nowIso,
+      nextUpdateAt: null,
+      stale: false,
       staleAfterMinutes: this.config.fx.staleAfterMinutes,
-      currencies: SUPPORTED_CURRENCIES.map((currency) => ({
-        ...currency,
-        checkoutEnabled: this.isPaystackSupported(currency.code),
-        minimumMinor: this.paystackMinimumMinor(currency.code),
-      })),
-      defaultCurrency: "USD",
+      currencies: [
+        {
+          ...metadata,
+          checkoutEnabled: true,
+          minimumMinor: this.paystackMinimumMinor(PLATFORM_CURRENCY),
+        },
+      ],
+      defaultCurrency: PLATFORM_CURRENCY,
       quoteTtlSeconds: this.config.fx.quoteTtlSeconds,
-      markupBps: this.config.fx.markupBps,
-      note:
-        "Reference exchange rates, normally refreshed once per day by the provider. They are not live interbank market rates.",
+      markupBps: 0,
+      note: "SHONAX processes payments in Nigerian Naira (₦) only.",
     };
   }
 
@@ -227,13 +227,14 @@ export class CurrencyService {
   }
 
   private assertPaystackCurrency(currency: string): void {
+    assertPlatformCurrency(currency, { field: "currency", action: "payment" });
     if (!this.isPaystackSupported(currency)) {
       throw new ApiError(
         400,
         "currency_unsupported",
-        `${currency} is not available for payment right now. Choose one of: ${this.config.payments.paystack.enabledCurrencies.join(", ")}.`,
+        `${currency.toUpperCase()} is not available for payment. SHONAX processes payments in ${PLATFORM_CURRENCY} only.`,
         {
-          requestedCurrency: currency,
+          requestedCurrency: currency.toUpperCase(),
           enabledCurrencies: this.config.payments.paystack.enabledCurrencies,
         },
       );
@@ -324,46 +325,24 @@ export class CurrencyService {
     }
 
     const target = targetCurrency.toUpperCase();
+    assertPlatformCurrency(target, { field: "currency", action: "checkout" });
+    assertPlatformCurrency(link.currency, {
+      field: "currency",
+      action: "payment link pricing",
+    });
     this.assertPaystackCurrency(target);
 
-    let snapshot: FxProviderSnapshot;
-    let rate: number;
-    let convertedAmountMinor: number;
-
-    if (target === link.currency) {
-      snapshot = {
-        baseCurrency: link.currency,
-        rates: { [link.currency]: 1 },
-        source: "identity",
-        sourceTimestamp: new Date(this.now()).toISOString(),
-        fetchedAt: new Date(this.now()).toISOString(),
-        nextUpdateAt: null,
-      };
-      rate = 1;
-      convertedAmountMinor = link.amountMinor;
-    } else {
-      snapshot = await this.getSnapshot(false);
-      if (this.isStale(snapshot)) {
-        throw new ApiError(
-          503,
-          "fx_rate_stale",
-          "The available exchange rate is stale, so a locked quote cannot be created. Please try again after rates refresh.",
-          {
-            source: snapshot.source,
-            sourceTimestamp: snapshot.sourceTimestamp,
-            staleAfterMinutes: this.config.fx.staleAfterMinutes,
-          },
-        );
-      }
-      const converted = this.convert(
-        link.amountMinor,
-        link.currency,
-        target,
-        snapshot.rates,
-      );
-      rate = converted.rate;
-      convertedAmountMinor = converted.amountMinor;
-    }
+    const nowIso = new Date(this.now()).toISOString();
+    const snapshot: FxProviderSnapshot = {
+      baseCurrency: link.currency,
+      rates: { [link.currency]: 1 },
+      source: "identity",
+      sourceTimestamp: nowIso,
+      fetchedAt: nowIso,
+      nextUpdateAt: null,
+    };
+    const rate = 1;
+    const convertedAmountMinor = link.amountMinor;
 
     this.assertMinimum(convertedAmountMinor, target);
 
@@ -399,6 +378,19 @@ export class CurrencyService {
     if (!quote) {
       throw new ApiError(400, "fx_quote_invalid", "The FX quote could not be found.");
     }
+
+    assertPlatformCurrency(link.currency, {
+      field: "currency",
+      action: "payment link pricing",
+    });
+    assertPlatformCurrency(quote.currency, {
+      field: "currency",
+      action: "checkout",
+    });
+    assertPlatformCurrency(quote.baseCurrency, {
+      field: "currency",
+      action: "checkout",
+    });
 
     if (quote.paymentLinkId !== link.id) {
       throw new ApiError(

@@ -51,7 +51,7 @@ function NotificationBellFallback() {
 
 async function ThemeLoader() {
   const preferences = await getDisplayPreferences();
-  return <ThemeSync theme={preferences?.theme ?? "system"} />;
+  return <ThemeSync theme={preferences?.theme ?? "light"} />;
 }
 
 export default function DashboardLayout({

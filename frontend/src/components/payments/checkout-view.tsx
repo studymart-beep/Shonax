@@ -80,6 +80,9 @@ function unavailableMessage(
   if (link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now()) {
     return "This payment link has expired and is no longer accepting payments. No amount has been charged.";
   }
+  if (!link.currencySupported) {
+    return "This payment link was created in a currency SHONAX no longer accepts, so it cannot take new payments. No amount has been charged.";
+  }
   if (!link.providerConfigured) {
     return "Online payments are not available right now. No amount has been charged.";
   }

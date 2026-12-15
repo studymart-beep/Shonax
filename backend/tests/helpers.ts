@@ -198,7 +198,7 @@ export function createTestContext(options?: {
     title: "Test link",
     description: null,
     amountMinor: 5000,
-    currency: "USD",
+    currency: "NGN",
     status: "active",
     customFields: [],
     collectName: true,
@@ -232,9 +232,9 @@ export function createTestContext(options?: {
 
   let latestSnapshot: StoredExchangeRateSnapshot | null = null;
   let accountSettings: import("../src/contracts/index.js").AccountSettings = {
-    payoutCurrency: "USD",
+    payoutCurrency: "NGN",
     timezone: "UTC",
-    theme: "system",
+    theme: "light",
     language: "en",
     country: "NG",
     dateFormat: "system",
@@ -677,7 +677,7 @@ export function createTestContext(options?: {
     adminListAuditLogs: async () => ({ items: [], total: 0 }),
     adminGetPlatformSettings: async () => ({
       commissionRateBps: 250,
-      defaultCurrency: "USD",
+      defaultCurrency: "NGN",
       payoutsEnabled: false,
       updatedAt: null,
     }),

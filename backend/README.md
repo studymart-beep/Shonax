@@ -195,15 +195,15 @@ Set these environment variables in Render (never commit them):
 | `PAYSTACK_WEBHOOK_SECRET` | Paystack | `whsec_...` signing secret |
 | `PAYSTACK_CALLBACK_URL` | Paystack | Absolute buyer return URL: the deployed frontend result page, e.g. `https://<frontend-host>/pay/result`. Paystack redirects there with `?reference=…`; checkout is reported unavailable while this is unset. |
 | `PAYSTACK_CANCEL_URL` | Paystack | Optional cancel URL |
-| `PAYSTACK_ENABLED_CURRENCIES` | Paystack | Comma-separated currencies approved on the merchant account, e.g. `NGN` |
-| `FX_PROVIDER` | No | Only `open-er-api` |
-| `FX_BASE_URL` | No | Defaults to `https://open.er-api.com/v6` |
-| `FX_STALE_AFTER_MINUTES` | No | Default `1560` |
-| `FX_CACHE_TTL_MINUTES` | No | Default `60` |
-| `FX_QUOTE_TTL_SECONDS` | No | Default `900` |
-| `FX_MARKUP_BPS` | No | Default `0` (no conversion margin) |
+| `PAYSTACK_ENABLED_CURRENCIES` | Paystack | Kept for compatibility; SHONAX enables `NGN` only regardless of this value |
+| `FX_PROVIDER` | No | Legacy. SHONAX is NGN-only and issues no currency conversions |
+| `FX_BASE_URL` | No | Legacy, unused by the NGN-only checkout |
+| `FX_STALE_AFTER_MINUTES` | No | Legacy, unused by the NGN-only checkout |
+| `FX_CACHE_TTL_MINUTES` | No | Legacy, unused by the NGN-only checkout |
+| `FX_QUOTE_TTL_SECONDS` | No | Payment quote lifetime, default `900` |
+| `FX_MARKUP_BPS` | No | Legacy, always `0` on the NGN-only checkout |
 | `PLATFORM_COMMISSION_RATE_BPS` | No | Basis points, default `100` (1%). The database `platform_settings` row is the runtime source of truth; this env value is only a fallback when that row is missing/unreadable. |
-| `DEFAULT_CURRENCY` | No | Default `USD` |
+| `DEFAULT_CURRENCY` | No | Ignored: the platform always operates in `NGN` |
 | `DEFAULT_TIMEZONE` | No | Default `UTC` |
 | `TRUST_PROXY` | No | Default `1` for Render |
 | `REGISTRATION_EMAIL_LIMIT` | No | Allowed registration attempts per normalized email, default `5` |
@@ -233,22 +233,19 @@ Use the same signing secret as `PAYSTACK_WEBHOOK_SECRET` (or the secret key for
 the legacy header). Without a configured provider, payment links can still be
 created and viewed, but checkout, refunds, and webhooks fail closed.
 
-## Paystack and FX notes
+## Paystack and currency notes
 
 - Start with `PAYSTACK_MODE=test`. Do not switch to live until a real test
   transaction and a verified test webhook have both succeeded.
-- Paystack enables currencies per merchant account. Only list approved
-  currencies in `PAYSTACK_ENABLED_CURRENCIES`; the API returns
-  `currency_unsupported` rather than silently charging another currency.
-- Each currency keeps its own Paystack minimum. The API returns
-  `amount_below_minimum` with the required minor-unit amount.
-- Exchange rates come from Open ER-API (`open.er-api.com`), a USD-based daily
-  reference feed with no API key. It is not live interbank data. The catalog
-  exposes `sourceTimestamp`, `nextUpdateAt` and `stale`, and stale rates cannot
-  back a new quote.
+- SHONAX is Naira-only: new links, quotes and charges are always `NGN`, and
+  Paystack receives `NGN`. The API returns `currency_unsupported` for any
+  other currency instead of silently charging it.
+- Naira keeps the Paystack NGN minimum. The API returns `amount_below_minimum`
+  with the required minor-unit amount.
+- Exchange-rate conversion is no longer offered. Historical records in other
+  currencies are still stored and displayed in their original currency.
 - Quotes are locked server-side for `FX_QUOTE_TTL_SECONDS`; checkout validates
   that the link amount/currency still match and that the quote is unexpired.
-  The default FX margin is zero.
 
 ## Frontend integration
 

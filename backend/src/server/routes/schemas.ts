@@ -18,6 +18,15 @@ export const currencySchema = z
   .regex(/^[A-Za-z]{3}$/, "must be a three-letter ISO currency code")
   .transform((value) => value.toUpperCase());
 
+/** SHONAX operates in Naira only; anything else is rejected safely. */
+export const platformCurrencySchema = z
+  .string()
+  .trim()
+  .transform((value) => value.toUpperCase())
+  .refine((value) => value === "NGN", {
+    message: "SHONAX only accepts Nigerian Naira (NGN).",
+  });
+
 export const paginationSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),
@@ -70,7 +79,7 @@ const timezoneSchema = z
   );
 
 export const accountSettingsSchema = z.object({
-  payoutCurrency: currencySchema.optional(),
+  payoutCurrency: platformCurrencySchema.optional(),
   timezone: timezoneSchema.optional(),
   theme: z.enum(THEME_PREFERENCES).optional(),
   language: z.enum(SUPPORTED_LANGUAGES).optional(),
@@ -188,7 +197,7 @@ export const paymentLinkCreateSchema = z.object({
   title: z.string().trim().min(1).max(160),
   description: z.string().trim().max(500).nullable().optional(),
   amountMinor: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-  currency: currencySchema,
+  currency: platformCurrencySchema,
   status: z.enum(["active", "disabled"]).default("active"),
   customFields: paymentLinkFieldsSchema.default([]),
   collectName: z.boolean().default(true),
@@ -238,7 +247,7 @@ export const checkoutSchema = z.object({
   uploads: z
     .record(z.string().trim().min(1).max(60), uuidSchema)
     .default({}),
-  currency: currencySchema,
+  currency: platformCurrencySchema,
   fxQuoteId: uuidSchema,
 });
 
@@ -261,7 +270,7 @@ export const fxQuoteSchema = z.object({
     .min(3)
     .max(80)
     .regex(/^[A-Za-z0-9_-]+$/),
-  targetCurrency: currencySchema,
+  targetCurrency: platformCurrencySchema,
 });
 
 export const paymentReferenceParamsSchema = z.object({
@@ -300,7 +309,7 @@ export const refundCreateSchema = z.object({
 export const platformSettingsSchema = z
   .object({
     commissionRateBps: z.number().int().min(0).max(10_000).optional(),
-    defaultCurrency: currencySchema.optional(),
+    defaultCurrency: platformCurrencySchema.optional(),
     payoutsEnabled: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, "at least one field is required");
@@ -309,7 +318,7 @@ export const settlementQuerySchema = z.object({
   ownerId: uuidSchema,
   from: z.string().datetime({ offset: true }),
   to: z.string().datetime({ offset: true }),
-  currency: currencySchema.optional(),
+  currency: platformCurrencySchema.optional(),
 });
 
 export const adminPaymentLinkQuerySchema = paginationSchema.extend({

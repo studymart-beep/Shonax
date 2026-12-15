@@ -24,7 +24,6 @@ import {
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
-  ChevronDownIcon,
   MailIcon,
   PhoneIcon,
   RefreshIcon,
@@ -83,7 +82,7 @@ function MerchantIcon(props: React.SVGProps<SVGSVGElement>) {
  * Guest checkout form.
  *
  * It only starts a checkout with the shared backend. The backend issues and
- * locks the FX quote; the browser cannot change the final charge amount. A
+ * locks the payment quote; the browser cannot change the final charge amount. A
  * payment is successful only after provider verification.
  */
 export function GuestCheckoutForm({
@@ -119,9 +118,11 @@ export function GuestCheckoutForm({
    */
   const submissionGate = useRef(createSubmissionGate());
   const [state, setState] = useState<CheckoutState>({ status: "idle" });
-  const [currency, setCurrency] = useState<string>(() =>
-    catalog ? (defaultChargeCurrency(catalog, baseCurrency) ?? "") : "",
-  );
+  // The platform is NGN-only, so the charge currency is fixed and never
+  // chosen by the buyer.
+  const currency = catalog
+    ? (defaultChargeCurrency(catalog, baseCurrency) ?? "")
+    : "";
   const [quoteState, setQuoteState] = useState<QuoteState>({ status: "idle" });
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [remainingSeconds, setRemainingSeconds] = useState(0);
@@ -242,12 +243,6 @@ export function GuestCheckoutForm({
     void uploadFileForField(field, file).catch(() => undefined);
   }
 
-  function handleCurrencyChange(next: string) {
-    idempotencyKey.current = null;
-    setCurrency(next);
-    void loadQuote(next);
-  }
-
   function refreshQuote() {
     idempotencyKey.current = null;
     void loadQuote(currency);
@@ -341,7 +336,7 @@ export function GuestCheckoutForm({
       submissionGate.current.leave();
       setState({
         status: "error",
-        message: "Wait for the locked exchange-rate quote before continuing.",
+        message: "Wait for the locked payment quote before continuing.",
       });
       return;
     }
@@ -350,7 +345,7 @@ export function GuestCheckoutForm({
       submissionGate.current.leave();
       setState({
         status: "error",
-        message: "The exchange-rate quote expired. Refresh the rate and try again.",
+        message: "The payment quote expired. Refresh it and try again.",
       });
       return;
     }
@@ -450,8 +445,6 @@ export function GuestCheckoutForm({
 
   const quote = quoteState.status === "ready" ? quoteState.quote : null;
   const expired = quote ? isQuoteExpired(quote) || remainingSeconds <= 0 : false;
-  const enabledCurrencies =
-    catalog?.currencies.filter((item) => item.checkoutEnabled) ?? [];
   const submitting = state.status === "submitting";
   // The amount SHONAX charges is the merchant's requested amount.
   const amountLabel = quote
@@ -562,27 +555,12 @@ export function GuestCheckoutForm({
             </p>
           </div>
           <div className="relative mt-1 shrink-0">
-            <label htmlFor="pay-currency" className="sr-only">
-              Pay with
-            </label>
-            <select
-              id="pay-currency"
-              name="currency"
-              value={currency}
-              onChange={(event) => handleCurrencyChange(event.target.value)}
-              disabled={submitting || enabledCurrencies.length === 0}
-              className="appearance-none rounded-lg bg-transparent py-1 pl-1 pr-7 text-[15px] font-semibold text-[#414653] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#0e5134]/30 disabled:cursor-not-allowed disabled:opacity-60 sm:text-lg"
+            <span
+              aria-label="Payment currency: Nigerian Naira"
+              className="inline-flex items-center rounded-lg bg-[#e7efea] px-2.5 py-1 text-[15px] font-semibold text-[#0a3d26] sm:text-lg"
             >
-              {enabledCurrencies.map((item) => (
-                <option key={item.code} value={item.code}>
-                  {item.code}
-                </option>
-              ))}
-            </select>
-            <ChevronDownIcon
-              className="pointer-events-none absolute right-1 top-1/2 h-4 w-4 -translate-y-1/2 text-[#414653]"
-              aria-hidden="true"
-            />
+              NGN
+            </span>
           </div>
         </div>
 
@@ -603,7 +581,7 @@ export function GuestCheckoutForm({
         {quote && expired ? (
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <p className="text-xs font-medium text-[#d96124]">
-              The exchange-rate quote expired.
+              The payment quote expired.
             </p>
             <button
               type="button"
@@ -611,7 +589,7 @@ export function GuestCheckoutForm({
               className="inline-flex items-center gap-1.5 rounded-full border border-[#0e5134]/20 px-3 py-1.5 text-xs font-semibold text-[#0a3d26] transition-colors hover:bg-[#e7efea]"
             >
               <RefreshIcon className="h-3.5 w-3.5" />
-              Refresh rate
+              Refresh
             </button>
           </div>
         ) : null}

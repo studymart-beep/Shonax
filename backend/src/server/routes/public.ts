@@ -22,6 +22,7 @@ import {
 } from "../uploads/file-validation.js";
 import { parseBody, parseParams, parseQuery } from "../middleware/validate.js";
 import { normalizeSettlementCode } from "../payments/subaccount.js";
+import { isPlatformCurrency } from "../payments/platform-currency.js";
 import { RegistrationLimiter } from "../registration/registration-limiter.js";
 import { sendData, sendError } from "../response.js";
 import {
@@ -71,6 +72,7 @@ function publicLink(record: PublicPaymentLinkRecord): PublicPaymentLink {
     expiresAt: link.expiresAt,
     businessName,
     checkoutAvailable: false,
+    currencySupported: false,
     providerConfigured: false,
     payoutReady: false,
   };
@@ -162,15 +164,19 @@ export function publicRouter(services: AppServices, _authenticate: RequestHandle
       }
     }
 
+    const currencySupported = isPlatformCurrency(safe.currency);
+
     const checkoutAvailable =
       safe.status === "active" &&
       !isExpired(safe.expiresAt) &&
       providerReady &&
-      payoutReady;
+      payoutReady &&
+      currencySupported;
 
     return {
       ...safe,
       providerConfigured: services.provider.configured,
+      currencySupported,
       payoutReady,
       checkoutAvailable,
     };

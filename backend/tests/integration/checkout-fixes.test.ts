@@ -10,7 +10,7 @@ function checkoutBody(quoteId: string) {
   return {
     name: "Guest Buyer",
     email: "guest@example.com",
-    currency: "USD",
+    currency: "NGN",
     fxQuoteId: quoteId,
   };
 }

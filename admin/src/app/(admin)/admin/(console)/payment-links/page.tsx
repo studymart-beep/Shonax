@@ -233,7 +233,7 @@ export default async function PaymentLinksPage({
                 metaString(event.metadata, "currency")
                   ? formatMoney(
                       Number(metaString(event.metadata, "amountMinor")),
-                      metaString(event.metadata, "currency") ?? "USD",
+                      metaString(event.metadata, "currency") ?? "NGN",
                     )
                   : null;
 

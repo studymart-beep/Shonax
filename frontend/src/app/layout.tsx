@@ -34,11 +34,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#103D32" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B1512" },
-  ],
-  colorScheme: "light dark",
+  themeColor: "#103D32",
+  colorScheme: "light",
   // Make env(safe-area-inset-*) report real values on notched devices, so
   // the fixed bottom navigation clears the home indicator.
   viewportFit: "cover",
@@ -49,10 +46,14 @@ export const viewport: Viewport = {
 
 /**
  * Paint the persisted appearance before the first frame. This runs inline in
- * <head>, so it must stay tiny, dependency-free and resilient: if anything
- * fails we simply fall back to the system theme.
+ * <head>, so it must stay tiny, dependency-free and resilient.
+ *
+ * Light Mode is the platform default and the device's system appearance is
+ * deliberately ignored: only an explicit Dark choice produces a dark paint.
+ * The default is applied synchronously, so a phone set to Dark Mode still
+ * gets SHONAX in Light Mode with no dark flash.
  */
-const themeScript = `(function(){try{var match=document.cookie.match(new RegExp("(?:^|; )${THEME_COOKIE}=([^;]*)"));var theme=match?decodeURIComponent(match[1]):"system";if(theme!=="light"&&theme!=="dark"&&theme!=="system"){theme="system";}document.documentElement.dataset.theme=theme;}catch(e){document.documentElement.dataset.theme="system";}})();`;
+const themeScript = `(function(){try{var match=document.cookie.match(new RegExp("(?:^|; )${THEME_COOKIE}=([^;]*)"));var theme=match?decodeURIComponent(match[1]):"light";if(theme!=="dark"){theme="light";}document.documentElement.dataset.theme=theme;}catch(e){document.documentElement.dataset.theme="light";}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

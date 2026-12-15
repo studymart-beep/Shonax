@@ -19,6 +19,26 @@
   --color-night-line: #25332e;
 }
 
+/*
+ * Light Mode is the admin default (and the only mode offered here). The
+ * console was authored against a dark palette, so the palette tokens are
+ * remapped in one place instead of rewriting every screen: dark surfaces
+ * become ivory/white, "white" foregrounds become ink, and the light-tinted
+ * status colours are darkened for contrast on white cards.
+ */
+html[data-theme="light"] {
+  color-scheme: light;
+  --color-night: #f8f7f2;
+  --color-night-panel: #ffffff;
+  --color-night-line: #e4e0d5;
+  --color-white: #202824;
+  --color-emerald-300: #047857;
+  --color-amber-300: #b45309;
+  --color-rose-300: #be123c;
+  --color-sky-300: #0369a1;
+  --color-accent: #d96124;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;

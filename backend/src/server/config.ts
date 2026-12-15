@@ -94,7 +94,7 @@ const envSchema = z.object({
     .trim()
     .regex(/^[A-Za-z]{3}$/, "must be a three-letter ISO currency code")
     .transform((value) => value.toUpperCase())
-    .default("USD"),
+    .default("NGN"),
   DEFAULT_TIMEZONE: z.string().trim().default("UTC"),
 
   DATABASE_HEALTH_TIMEOUT_MS: z.coerce.number().int().min(500).default(5_000),
@@ -424,10 +424,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     );
   }
 
-  const paystackEnabledCurrencies = parseCurrencyList(
+  // SHONAX is NGN-only. The env value is still parsed so malformed
+  // configuration is reported, but no other charge currency is ever enabled.
+  parseCurrencyList(
     value.PAYSTACK_ENABLED_CURRENCIES,
     "PAYSTACK_ENABLED_CURRENCIES",
   );
+  const paystackEnabledCurrencies = ["NGN"];
 
   if (value.PAYMENT_PROVIDER === "paystack" && value.PAYSTACK_SECRET_KEY) {
     if (value.PAYSTACK_MODE === "test" && value.PAYSTACK_SECRET_KEY.startsWith("sk_live_")) {
@@ -535,7 +538,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       markupBps: value.FX_MARKUP_BPS,
     },
     commissionRateBps: value.PLATFORM_COMMISSION_RATE_BPS,
-    defaultCurrency: value.DEFAULT_CURRENCY,
+    // SHONAX is NGN-only; the env value is validated above but never
+    // allowed to switch the platform to a foreign default currency.
+    defaultCurrency: "NGN",
     defaultTimezone: value.DEFAULT_TIMEZONE,
     notifications: {
       provider: value.EMAIL_PROVIDER,

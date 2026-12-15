@@ -16,6 +16,7 @@ export type ErrorCode =
   | "payment_provider_error"
   | "invalid_webhook_signature"
   | "currency_unsupported"
+  | "currency_locked"
   | "fx_quote_expired"
   | "fx_quote_invalid"
   | "fx_rate_stale"

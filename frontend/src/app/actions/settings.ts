@@ -59,15 +59,6 @@ function success(message: string): SettingsActionState {
   };
 }
 
-function isValidTimeZone(value: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function updatePreferencesAction(
   _previousState: SettingsActionState = initialSettingsActionState,
   formData: FormData,
@@ -75,32 +66,17 @@ export async function updatePreferencesAction(
   void _previousState;
   await requireSettingsUser();
 
-  const payoutCurrency = String(formData.get("payoutCurrency") ?? "")
-    .trim()
-    .toUpperCase();
-  const timezone = String(formData.get("timezone") ?? "").trim();
   const theme = String(formData.get("theme") ?? "").trim();
   const language = String(formData.get("language") ?? "").trim();
   const country = String(formData.get("country") ?? "")
     .trim()
     .toUpperCase();
   const dateFormat = String(formData.get("dateFormat") ?? "").trim();
-  const currencyDisplay = String(formData.get("currencyDisplay") ?? "").trim();
 
   const fieldErrors: Record<string, string> = {};
 
-  if (!/^[A-Za-z]{3}$/.test(payoutCurrency)) {
-    fieldErrors.payoutCurrency = "Choose a supported three-letter currency.";
-  }
-
-  if (!timezone) {
-    fieldErrors.timezone = "Choose a time zone.";
-  } else if (!isValidTimeZone(timezone)) {
-    fieldErrors.timezone = "Choose a valid time zone.";
-  }
-
   if (theme !== "light" && theme !== "dark" && theme !== "system") {
-    fieldErrors.theme = "Choose light, dark or system appearance.";
+    fieldErrors.theme = "Choose light or dark appearance.";
   }
 
   if (language !== "en") {
@@ -120,17 +96,11 @@ export async function updatePreferencesAction(
     fieldErrors.dateFormat = "Choose a supported date format.";
   }
 
-  if (currencyDisplay !== "symbol" && currencyDisplay !== "code") {
-    fieldErrors.currencyDisplay = "Choose how currency amounts are shown.";
-  }
-
   if (Object.keys(fieldErrors).length > 0) {
     return failure("Please fix the highlighted fields.", fieldErrors);
   }
 
   const result = await updateAccountSettings({
-    payoutCurrency,
-    timezone,
     theme: theme as "light" | "dark" | "system",
     language: language as "en",
     country,
@@ -139,7 +109,6 @@ export async function updatePreferencesAction(
       | "DD/MM/YYYY"
       | "MM/DD/YYYY"
       | "YYYY-MM-DD",
-    currencyDisplay: currencyDisplay as "symbol" | "code",
   });
 
   if (!result.ok) {

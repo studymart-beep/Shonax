@@ -7,7 +7,7 @@ const ownerHeaders = { Authorization: "Bearer customer-token" };
 const otherHeaders = { Authorization: "Bearer other-customer-token" };
 const LINK_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
-function checkoutBody(quoteId: string, currency = "USD") {
+function checkoutBody(quoteId: string, currency = "NGN") {
   return {
     name: "Guest Buyer",
     email: "guest@example.com",
@@ -115,7 +115,7 @@ test("expired payment links reject checkout", async () => {
   assert.match(checkout.body.error.message, /expired/i);
 });
 
-test("the server issues an FX quote and locks the converted amount", async () => {
+test("the server issues an NGN-only quote and locks the link amount", async () => {
   const context = createTestContext();
 
   const quoteResponse = await request(context.app)
@@ -124,11 +124,11 @@ test("the server issues an FX quote and locks the converted amount", async () =>
 
   assert.equal(quoteResponse.status, 201);
   const quote = quoteResponse.body.data;
-  assert.equal(quote.baseCurrency, "USD");
+  assert.equal(quote.baseCurrency, "NGN");
   assert.equal(quote.currency, "NGN");
   assert.equal(quote.amountMinor, undefined);
-  assert.equal(quote.convertedAmountMinor, 8_000_000);
-  assert.equal(quote.rate, 1600);
+  assert.equal(quote.convertedAmountMinor, context.link.amountMinor);
+  assert.equal(quote.rate, 1);
   assert.ok(quote.expiresAt);
 
   const checkout = await request(context.app)
@@ -138,9 +138,9 @@ test("the server issues an FX quote and locks the converted amount", async () =>
 
   assert.equal(checkout.status, 201);
   assert.equal(checkout.body.data.currency, "NGN");
-  assert.equal(checkout.body.data.amountMinor, 8_000_000);
-  assert.equal(checkout.body.data.baseAmountMinor, 5000);
-  assert.equal(checkout.body.data.baseCurrency, "USD");
+  assert.equal(checkout.body.data.amountMinor, context.link.amountMinor);
+  assert.equal(checkout.body.data.baseAmountMinor, context.link.amountMinor);
+  assert.equal(checkout.body.data.baseCurrency, "NGN");
   assert.equal(checkout.body.data.fxQuoteId, quote.id);
   assert.ok(checkout.body.data.checkoutUrl);
 
@@ -150,7 +150,7 @@ test("the server issues an FX quote and locks the converted amount", async () =>
     fxQuoteId: string;
     idempotencyKey: string;
   };
-  assert.equal(created.amountMinor, 8_000_000);
+  assert.equal(created.amountMinor, context.link.amountMinor);
   assert.equal(created.currency, "NGN");
   assert.equal(created.fxQuoteId, quote.id);
   assert.equal(created.idempotencyKey, "checkout-ngn-1");
@@ -175,17 +175,17 @@ test("a locked quote cannot be reused for a second payment", async () => {
   assert.equal(second.body.error.code, "fx_quote_invalid");
 });
 
-test("the browser cannot substitute a different checkout currency", async () => {
+test("the browser cannot submit a foreign checkout currency", async () => {
   const context = createTestContext();
   const quoteId = [...context.quotes.keys()][0]!;
 
   const response = await request(context.app)
     .post("/api/v1/public/payment-links/lnk_test/checkout")
     .set("Idempotency-Key", "checkout-mismatch-1")
-    .send(checkoutBody(quoteId, "NGN"));
+    .send(checkoutBody(quoteId, "USD"));
 
   assert.equal(response.status, 400);
-  assert.match(response.body.error.message, /locked FX quote/);
+  assert.equal(response.body.error.code, "validation_error");
   assert.equal(context.calls.createPayment, undefined);
 });
 
@@ -344,6 +344,25 @@ test("changing amount or currency after success requires explicit confirmation",
     .send({ amountMinor: 6000, confirmHistoricalImpact: true });
   assert.equal(confirmed.status, 200);
   assert.equal(confirmed.body.data.amountMinor, 6000);
+});
+
+test("an existing link's currency can never be changed", async () => {
+  const context = createTestContext();
+
+  const changed = await request(context.app)
+    .patch(`/api/v1/payment-links/${LINK_ID}`)
+    .set(ownerHeaders)
+    .send({ currency: "USD" });
+  assert.equal(changed.status, 409);
+  assert.equal(changed.body.error.code, "currency_locked");
+
+  const unchanged = await request(context.app)
+    .patch(`/api/v1/payment-links/${LINK_ID}`)
+    .set(ownerHeaders)
+    .send({ currency: "NGN", title: "Renamed link" });
+  assert.equal(unchanged.status, 200);
+  assert.equal(unchanged.body.data.currency, "NGN");
+  assert.equal(unchanged.body.data.title, "Renamed link");
 });
 
 test("the merchant subaccount is passed to the provider at initialization", async () => {

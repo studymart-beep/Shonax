@@ -79,7 +79,7 @@ export function formatDocumentAmount(
   const abs = Math.abs(amountMinor);
   const major = Math.floor(abs / 100);
   const minor = abs % 100;
-  const value = `${major.toLocaleString("en-US")}.${String(minor).padStart(2, "0")}`;
+  const value = `${major.toLocaleString("en-NG")}.${String(minor).padStart(2, "0")}`;
   // Naira uses its own sign; other currencies keep their explicit ISO code
   // so a foreign amount can never be mistaken for naira.
   return code === "NGN" ? `${sign}₦${value}` : `${sign}${code} ${value}`;

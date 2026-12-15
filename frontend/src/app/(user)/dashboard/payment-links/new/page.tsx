@@ -2,10 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CreatePaymentLinkForm } from "@/components/dashboard/create-payment-link-form";
 import { ArrowLeftIcon } from "@/components/ui/icons";
-import {
-  getPublicCurrencyCatalog,
-} from "@/lib/api/resources";
-import { getAccountSettingsCached } from "@/lib/dashboard/preferences";
 import { ROUTES } from "@/lib/routes";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 
@@ -16,13 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function CreatePaymentLinkPage() {
-  const [, settings, catalog] = await Promise.all([
-    requireVerifiedUser(),
-    getAccountSettingsCached(),
-    getPublicCurrencyCatalog(),
-  ]);
-  const currency = settings.ok ? settings.data.payoutCurrency : "USD";
-  const currencies = catalog.ok ? catalog.data.currencies : [];
+  await requireVerifiedUser();
 
   return (
     <div className="w-full">
@@ -44,10 +34,7 @@ export default async function CreatePaymentLinkPage() {
       </header>
 
       <div className="mt-6">
-        <CreatePaymentLinkForm
-          defaultCurrency={currency}
-          currencies={currencies}
-        />
+        <CreatePaymentLinkForm />
       </div>
     </div>
   );

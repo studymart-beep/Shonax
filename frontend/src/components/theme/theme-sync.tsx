@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import type { ThemePreference } from "@shonax/backend/contracts";
-import { THEME_COOKIE } from "@/lib/theme";
+import { THEME_COOKIE, resolveThemePreference } from "@/lib/theme";
 
 /**
  * Applies a theme to the document and mirrors it into the cookie the server
@@ -11,10 +11,13 @@ import { THEME_COOKIE } from "@/lib/theme";
 export function applyTheme(theme: ThemePreference): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  root.dataset.theme = theme;
-  document.cookie = `${THEME_COOKIE}=${theme}; path=/; max-age=31536000; samesite=lax`;
+  // The platform default is Light Mode. "system" is never allowed to hand
+  // appearance control to the device, so it resolves to Light.
+  const resolved = resolveThemePreference(theme);
+  root.dataset.theme = resolved;
+  document.cookie = `${THEME_COOKIE}=${resolved}; path=/; max-age=31536000; samesite=lax`;
   try {
-    window.localStorage.setItem(THEME_COOKIE, theme);
+    window.localStorage.setItem(THEME_COOKIE, resolved);
   } catch {
     // Storage can be unavailable (private mode); the cookie still persists.
   }

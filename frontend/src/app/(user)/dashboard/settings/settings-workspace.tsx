@@ -6,7 +6,6 @@ import type {
   MfaStatus,
   PayoutAccountResponse,
   SettlementBank,
-  SupportedCurrency,
 } from "@shonax/backend/contracts";
 import { ProfileForm } from "@/components/dashboard/profile-form";
 import { RetryButton } from "@/components/dashboard/retry-button";
@@ -89,8 +88,6 @@ export function SettingsWorkspace({
   payoutError,
   banks,
   banksError,
-  currencies,
-  catalogError,
   mfa,
   mfaError,
 }: {
@@ -102,8 +99,6 @@ export function SettingsWorkspace({
   payoutError: string | null;
   banks: SettlementBank[];
   banksError: string | null;
-  currencies: SupportedCurrency[];
-  catalogError: string | null;
   mfa: MfaStatus | null;
   mfaError: string | null;
 }) {
@@ -228,8 +223,6 @@ export function SettingsWorkspace({
           <PreferencesPage
             settings={settings}
             loadError={settingsError}
-            currencies={currencies}
-            catalogError={catalogError}
           />
         ) : null}
 

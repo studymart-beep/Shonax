@@ -196,7 +196,8 @@ test("rate display is readable and keeps the direction explicit", () => {
 });
 
 test("minor-unit formatting and parsing stay consistent", () => {
-  assert.equal(formatMinorCurrency(5000, "USD"), "$50.00");
+  assert.equal(formatMinorCurrency(5000, "USD"), "US$50.00");
+  assert.equal(formatMinorCurrency(5000, "NGN"), "₦50.00");
   assert.equal(majorToMinor("50.00", "USD"), 5000);
   assert.equal(majorToMinor("50.001", "USD"), null);
   assert.equal(majorToMinor("0", "USD"), null);

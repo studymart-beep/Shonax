@@ -5,7 +5,7 @@ import { createTestContext } from "../helpers.js";
 
 const customerHeaders = { Authorization: "Bearer customer-token" };
 
-function checkoutBody(quoteId: string, currency = "USD") {
+function checkoutBody(quoteId: string, currency = "NGN") {
   return {
     name: "Guest Buyer",
     email: "guest@example.com",

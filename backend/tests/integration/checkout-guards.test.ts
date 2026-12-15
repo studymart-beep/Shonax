@@ -7,7 +7,7 @@ import { isPlausiblePhoneNumber } from "../../src/server/payments/payment-servic
 const checkoutBody = (quoteId: string) => ({
   name: "Guest Buyer",
   email: "guest@example.com",
-  currency: "USD",
+  currency: "NGN",
   fxQuoteId: quoteId,
 });
 

@@ -202,7 +202,7 @@ export default async function RevenuePage() {
     getAdminDisputes({ limit: 8 }),
   ]);
 
-  const currency = summary.ok ? summary.data.currency : "USD";
+  const currency = summary.ok ? summary.data.currency : "NGN";
   const rate = settings.ok
     ? formatPercentFromBps(settings.data.commissionRateBps)
     : "1%";

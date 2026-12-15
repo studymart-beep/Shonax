@@ -167,9 +167,9 @@ function notificationPreferences(
 }
 
 const DEFAULT_ACCOUNT_SETTINGS: AccountSettings = {
-  payoutCurrency: "USD",
+  payoutCurrency: "NGN",
   timezone: "UTC",
-  theme: "system",
+  theme: "light",
   language: "en",
   country: "NG",
   dateFormat: "system",
@@ -189,11 +189,13 @@ function mapAccountSettings(row: Row | null): AccountSettings {
   const country = text(row.country);
 
   return {
-    payoutCurrency: text(row.payout_currency) || DEFAULT_ACCOUNT_SETTINGS.payoutCurrency,
+    // SHONAX is NGN-only: a stored preference from another currency era is
+    // never surfaced as a selectable option.
+    payoutCurrency: "NGN",
     timezone: text(row.timezone) || DEFAULT_ACCOUNT_SETTINGS.timezone,
-    theme: ["light", "dark", "system"].includes(theme)
-      ? (theme as AccountSettings["theme"])
-      : DEFAULT_ACCOUNT_SETTINGS.theme,
+    // System appearance is intentionally not honoured: the platform default
+    // is Light Mode. An explicit Dark choice is preserved.
+    theme: theme === "dark" ? "dark" : "light",
     language: (language || DEFAULT_ACCOUNT_SETTINGS.language) as AccountSettings["language"],
     country: /^[A-Z]{2}$/.test(country)
       ? country
@@ -3454,7 +3456,7 @@ export class SupabaseDataStore implements DataStore {
       commissionRateBps: data
         ? number(data.commission_rate_bps)
         : this.commissionRateBpsFallback,
-      defaultCurrency: text(data?.default_currency) || "USD",
+      defaultCurrency: text(data?.default_currency) || "NGN",
       payoutsEnabled: Boolean(data?.payouts_enabled),
       updatedAt: nullableText(data?.updated_at),
     };

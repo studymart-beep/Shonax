@@ -6,9 +6,9 @@
  */
 
 export function formatMoney(minor: number, currency: string): string {
-  const code = (currency || "USD").trim().toUpperCase();
+  const code = (currency || "NGN").trim().toUpperCase();
   try {
-    const formatter = new Intl.NumberFormat("en-US", {
+    const formatter = new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency: code,
       currencyDisplay: "symbol",
@@ -16,12 +16,12 @@ export function formatMoney(minor: number, currency: string): string {
     const exponent = formatter.resolvedOptions().maximumFractionDigits ?? 2;
     return formatter.format(minor / 10 ** exponent);
   } catch {
-    return `${minor.toLocaleString("en-US")} ${code}`;
+    return `${minor.toLocaleString("en-NG")} ${code}`;
   }
 }
 
 export function formatCount(value: number): string {
-  return value.toLocaleString("en-US");
+  return value.toLocaleString("en-NG");
 }
 
 export function formatPercentFromBps(bps: number): string {

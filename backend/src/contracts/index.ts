@@ -378,6 +378,8 @@ export type PublicPaymentLink = {
   expiresAt: string | null;
   businessName: string;
   checkoutAvailable: boolean;
+  /** False for historical links priced in a currency SHONAX no longer accepts. */
+  currencySupported: boolean;
   providerConfigured: boolean;
   /**
    * Whether the merchant can actually receive this payment (for Paystack:

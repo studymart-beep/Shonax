@@ -288,7 +288,7 @@ export function statusLabels(statuses: PaymentStatus[]): string {
 export function formatMinorAmount(amountMinor: number, currency: string): string {
   const exponent = currencyMinorUnit(currency);
   const major = amountMinor / 10 ** exponent;
-  return `${currency} ${major.toLocaleString("en-US", {
+  return `${currency} ${major.toLocaleString("en-NG", {
     minimumFractionDigits: exponent,
     maximumFractionDigits: exponent,
   })}`;

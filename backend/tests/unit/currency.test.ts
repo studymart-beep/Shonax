@@ -45,57 +45,59 @@ test("conversion rejects currencies without a usable rate", () => {
   );
 });
 
-test("currency catalog marks checkout support and staleness", async () => {
+test("the currency catalog offers Naira only", async () => {
   const { currencyService } = createTestContext();
   const catalog = await currencyService.getCatalog();
 
-  assert.equal(catalog.baseCurrency, "USD");
-  assert.equal(catalog.defaultCurrency, "USD");
+  assert.equal(catalog.baseCurrency, "NGN");
+  assert.equal(catalog.defaultCurrency, "NGN");
   assert.equal(catalog.markupBps, 0);
   assert.equal(catalog.stale, false);
-  assert.ok(catalog.rates.USD);
-  assert.ok(catalog.rates.NGN);
-  const ngn = catalog.currencies.find((currency) => currency.code === "NGN");
-  const eur = catalog.currencies.find((currency) => currency.code === "EUR");
-  assert.equal(ngn?.checkoutEnabled, true);
-  assert.equal(ngn?.minimumMinor, 5000);
-  assert.equal(eur?.checkoutEnabled, false);
-  assert.equal(eur?.minimumMinor, null);
+  assert.deepEqual(catalog.rates, { NGN: 1 });
+  assert.equal(catalog.currencies.length, 1);
+  const ngn = catalog.currencies[0]!;
+  assert.equal(ngn.code, "NGN");
+  assert.equal(ngn.symbol, "₦");
+  assert.equal(ngn.checkoutEnabled, true);
+  assert.equal(ngn.minimumMinor, 5000);
 });
 
-test("identity quotes lock the link amount for supported currencies", async () => {
+test("quotes lock the link amount in Naira", async () => {
   const { currencyService, link } = createTestContext();
-  const quote = await currencyService.createQuote("owner-1", link, "USD");
+  const quote = await currencyService.createQuote("owner-1", link, "NGN");
 
-  assert.equal(quote.baseCurrency, "USD");
-  assert.equal(quote.baseAmountMinor, 5000);
-  assert.equal(quote.currency, "USD");
-  assert.equal(quote.convertedAmountMinor, 5000);
+  assert.equal(quote.baseCurrency, "NGN");
+  assert.equal(quote.baseAmountMinor, link.amountMinor);
+  assert.equal(quote.currency, "NGN");
+  assert.equal(quote.convertedAmountMinor, link.amountMinor);
   assert.equal(quote.rate, 1);
   assert.equal(quote.source, "identity");
   assert.equal(quote.markupBps, 0);
 });
 
-test("foreign-currency quotes use the provider rate and lock it", async () => {
+test("a foreign-currency payment link cannot create a quote", async () => {
   const { currencyService, link } = createTestContext();
-  const quote = await currencyService.createQuote("owner-1", link, "NGN");
 
-  assert.equal(quote.baseCurrency, "USD");
-  assert.equal(quote.currency, "NGN");
-  assert.equal(quote.rate, 1600);
-  assert.equal(quote.convertedAmountMinor, 5000 * 1600);
-  assert.equal(quote.source, "open-er-api");
+  await assert.rejects(
+    () =>
+      currencyService.createQuote(
+        "owner-1",
+        { ...link, currency: "USD" },
+        "NGN",
+      ),
+    isApiError("currency_unsupported"),
+  );
 });
 
-test("stale reference rates cannot be locked into a new quote", async () => {
-  const { currencyService, link } = createTestContext({
+test("the catalog and quotes never consult exchange rates", async () => {
+  const { currencyService } = createTestContext({
     fxSourceTimestamp: new Date(Date.now() - 48 * 60 * 60_000).toISOString(),
   });
 
-  await assert.rejects(
-    () => currencyService.createQuote("owner-1", link, "NGN"),
-    isApiError("fx_rate_stale"),
-  );
+  // A stale rate source cannot affect an NGN-only platform.
+  const catalog = await currencyService.getCatalog();
+  assert.equal(catalog.currencies.length, 1);
+  assert.equal(catalog.currencies[0]!.code, "NGN");
 });
 
 test("quotes reject unsupported currencies and amounts below the Paystack minimum", async () => {
@@ -108,14 +110,14 @@ test("quotes reject unsupported currencies and amounts below the Paystack minimu
 
   const cheap = { ...link, amountMinor: 1 };
   await assert.rejects(
-    () => currencyService.createQuote("owner-1", cheap, "USD"),
+    () => currencyService.createQuote("owner-1", cheap, "NGN"),
     isApiError("amount_below_minimum"),
   );
 });
 
 test("expired quotes cannot be used for checkout", async () => {
   const { currencyService, link, quotes } = createTestContext();
-  const quote = await currencyService.createQuote("owner-1", link, "USD");
+  const quote = await currencyService.createQuote("owner-1", link, "NGN");
 
   const stored = quotes.get(quote.id);
   assert.ok(stored);
@@ -127,9 +129,9 @@ test("expired quotes cannot be used for checkout", async () => {
   );
 });
 
-test("quotes are bound to the exact link amount and currency", async () => {
+test("quotes are bound to the exact link amount and link", async () => {
   const { currencyService, link } = createTestContext();
-  const quote = await currencyService.createQuote("owner-1", link, "USD");
+  const quote = await currencyService.createQuote("owner-1", link, "NGN");
 
   await assert.rejects(
     () =>
@@ -144,7 +146,7 @@ test("quotes are bound to the exact link amount and currency", async () => {
     () =>
       currencyService.validateQuoteForCheckout(quote.id, {
         ...link,
-        currency: "NGN",
+        id: "another-link",
       }),
     isApiError("fx_quote_invalid"),
   );

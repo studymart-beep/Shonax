@@ -14,7 +14,7 @@ test("currency display preference keeps the stored code authoritative", () => {
     currencyDisplay: "symbol" as const,
   };
 
-  assert.equal(formatMinorCurrency(5000, "USD", settings), "$50.00");
+  assert.equal(formatMinorCurrency(5000, "USD", settings), "US$50.00");
   assert.equal(
     formatMinorCurrency(5000, "USD", {
       ...settings,
@@ -120,6 +120,7 @@ test("invalid or missing preferences keep deterministic defaults", () => {
     }),
     "13/12/2026",
   );
-  assert.equal(formatMinorCurrency(5000, "USD"), "$50.00");
+  assert.equal(formatMinorCurrency(5000, "USD"), "US$50.00");
+  assert.equal(formatMinorCurrency(5000, "NGN"), "₦50.00");
   assert.equal(formatDashboardDate("not-a-date"), "—");
 });

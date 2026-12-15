@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { PaymentLinkForm } from "@/components/dashboard/payment-link-form";
 import { Badge, Notice } from "@/components/ui/feedback";
-import { getPaymentLink, getPublicCurrencyCatalog } from "@/lib/api/resources";
+import { getPaymentLink } from "@/lib/api/resources";
 import { getAccountSettingsCached } from "@/lib/dashboard/preferences";
 import { ROUTES } from "@/lib/routes";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
@@ -19,16 +19,12 @@ export default async function EditPaymentLinkPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const [, , result, catalog, settings] = await Promise.all([
+  const [, , result, settings] = await Promise.all([
     params,
     requireVerifiedUser(),
     params.then((value) => getPaymentLink(value.id)),
-    getPublicCurrencyCatalog(),
     getAccountSettingsCached(),
   ]);
-  const currencyOptions = catalog.ok
-    ? catalog.data.currencies.map((item) => item.code)
-    : [];
   const timeZone = settings.ok ? settings.data.timezone : "UTC";
 
   if (!result.ok) {
@@ -65,11 +61,7 @@ export default async function EditPaymentLinkPage({
       />
 
       <section className="max-w-2xl rounded-2xl border border-line bg-white p-5 sm:p-6">
-        <PaymentLinkForm
-          link={link}
-          currencyOptions={currencyOptions}
-          timeZone={timeZone}
-        />
+        <PaymentLinkForm link={link} timeZone={timeZone} />
       </section>
     </div>
   );

@@ -4,7 +4,6 @@ import { Badge } from "@/components/ui/feedback";
 import {
   getMfaStatus,
   getPayoutAccount,
-  getPublicCurrencyCatalog,
   getSettlementBanks,
 } from "@/lib/api/resources";
 import { getAccountSettingsCached } from "@/lib/dashboard/preferences";
@@ -21,12 +20,11 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default async function SettingsPage() {
-  const [user, profile, settings, payout, catalog, mfa, banks] = await Promise.all([
+  const [user, profile, settings, payout, mfa, banks] = await Promise.all([
     requireVerifiedUser(),
     getCurrentProfile(),
     getAccountSettingsCached(),
     getPayoutAccount(),
-    getPublicCurrencyCatalog(),
     getMfaStatus(),
     getSettlementBanks(),
   ]);
@@ -66,12 +64,6 @@ export default async function SettingsPage() {
           banks.ok
             ? (banks.data.message ?? null)
             : "The supported bank list could not be loaded. You can still enter your bank name."
-        }
-        currencies={catalog.ok ? catalog.data.currencies : []}
-        catalogError={
-          catalog.ok
-            ? null
-            : "The supported currency catalog could not be loaded. Your saved currency is shown, but new currencies cannot be selected right now."
         }
         mfa={mfa.ok ? mfa.data : null}
         mfaError={

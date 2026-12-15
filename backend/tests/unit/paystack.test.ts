@@ -315,7 +315,7 @@ test("transaction initialization sends the merchant amount and subaccount, never
   assert.deepEqual(body.channels, ["card", "ussd", "bank_transfer"]);
 });
 
-test("transaction initialization omits bank_transfer for non-NGN currencies", async (t) => {
+test("transaction initialization rejects non-NGN currencies before calling Paystack", async (t) => {
   const captured = mockPaystackFetch(t, () => ({
     status: true,
     data: {
@@ -325,25 +325,23 @@ test("transaction initialization omits bank_transfer for non-NGN currencies", as
   }));
 
   const provider = testProvider();
-  await provider.initializePayment({
-    reference: "shx_test_reference_usd",
-    amountMinor: 2000,
-    currency: "USD",
-    description: "Test payment",
-    customerEmail: "buyer@example.com",
-    successUrl: "https://example.com/pay/result",
-    cancelUrl: "https://example.com/pay/result",
-    subaccountCode: "ACCT_test_split_1",
-  });
+  await assert.rejects(
+    () =>
+      provider.initializePayment({
+        reference: "shx_test_reference_usd",
+        amountMinor: 2000,
+        currency: "USD",
+        description: "Test payment",
+        customerEmail: "buyer@example.com",
+        successUrl: "https://example.com/pay/result",
+        cancelUrl: "https://example.com/pay/result",
+        subaccountCode: "ACCT_test_split_1",
+      }),
+    /Nigerian Naira/,
+  );
 
-  assert.equal(captured.length, 1);
-  const body = captured[0]!.body!;
-  assert.equal(body.currency, "USD");
-  assert.deepEqual(body.channels, ["card", "ussd"]);
-  // Split routing is preserved regardless of currency.
-  assert.equal(body.subaccount, "ACCT_test_split_1");
-  assert.equal(body.bearer, "account");
-  assert.ok(!("percentage_charge" in body));
+  // Nothing reached Paystack.
+  assert.equal(captured.length, 0);
 });
 
 test("subaccount creation posts percentage_charge to /subaccount and returns the ACCT code", async (t) => {

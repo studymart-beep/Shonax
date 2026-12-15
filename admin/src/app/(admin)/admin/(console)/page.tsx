@@ -35,7 +35,7 @@ export default async function AdminDashboardPage() {
     getAdminAuditLogs({ limit: 8 }),
   ]);
 
-  const currency = summary.ok ? summary.data.currency : overview.ok ? overview.data.currency : "USD";
+  const currency = summary.ok ? summary.data.currency : overview.ok ? overview.data.currency : "NGN";
   const money = (minor: number, code = currency) => formatMoney(minor, code);
 
   return (

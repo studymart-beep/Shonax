@@ -262,6 +262,14 @@ export class PaystackPaymentProvider implements PaymentProvider {
     callbackUrl.searchParams.set("reference", input.reference);
 
     const currency = input.currency.toUpperCase();
+    if (currency !== "NGN") {
+      throw new ApiError(
+        400,
+        "currency_unsupported",
+        "SHONAX processes payments in Nigerian Naira (₦) only.",
+        { requestedCurrency: currency, supportedCurrencies: ["NGN"] },
+      );
+    }
 
     const body = await this.request("/transaction/initialize", {
       method: "POST",

@@ -4,7 +4,6 @@ import { useActionState, useRef, useState } from "react";
 import type {
   PaymentLinkField,
   PaymentLinkFieldType,
-  SupportedCurrency,
 } from "@shonax/backend/contracts";
 import { createPaymentLinkAction } from "@/app/actions/payment-links";
 import { initialPaymentLinkFormState } from "@/lib/dashboard/payment-link-form-state";
@@ -102,19 +101,14 @@ function emptyField(createId: () => string): PaymentLinkField {
   return { id: createId(), label: "", type: "text", required: true };
 }
 
-export function CreatePaymentLinkForm({
-  defaultCurrency = "USD",
-  currencies = [],
-}: {
-  defaultCurrency?: string;
-  currencies?: SupportedCurrency[];
-}) {
+export function CreatePaymentLinkForm() {
   const [state, formAction, pending] = useActionState(
     createPaymentLinkAction,
     initialPaymentLinkFormState,
   );
   const [title, setTitle] = useState("");
-  const [currency, setCurrency] = useState(defaultCurrency);
+  const currency = "NGN";
+  const symbol = "₦";
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [collectName, setCollectName] = useState(true);
@@ -124,9 +118,6 @@ export function CreatePaymentLinkForm({
   const [neverExpires, setNeverExpires] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
-
-  const symbol =
-    currencies.find((item) => item.code === currency)?.symbol ?? currency;
 
   function nextFieldId() {
     return createFieldId((candidate) =>
@@ -165,7 +156,7 @@ export function CreatePaymentLinkForm({
   }
 
   const amountMinor =
-    majorToMinor(amount, /^[A-Z]{3}$/.test(currency) ? currency : "USD") ?? 0;
+    majorToMinor(amount, currency) ?? 0;
   const previewAmount = formatMinorCurrency(amountMinor, currency);
 
   return (
@@ -215,30 +206,14 @@ export function CreatePaymentLinkForm({
           </div>
 
           <div>
-            <Label htmlFor="link-currency" required>
-              Currency
-            </Label>
-            <select
-              id="link-currency"
-              name="currency"
-              value={currency}
-              onChange={(event) => setCurrency(event.target.value)}
-              required
-              disabled={pending}
-              aria-invalid={Boolean(state.fieldErrors.currency)}
-              aria-describedby={state.fieldErrors.currency ? "link-currency-error" : undefined}
-              className={`mt-1.5 ${inputClass}`}
+            <span className="text-sm font-medium text-ink/70">Currency</span>
+            <input type="hidden" name="currency" value="NGN" />
+            <div
+              className={`mt-1.5 flex items-center gap-2 rounded-lg border border-line bg-ivory/60 px-3 py-2.5 text-sm text-ink`}
             >
-              {currencies.length > 0 ? (
-                currencies.map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.code} ({item.symbol})
-                  </option>
-                ))
-              ) : (
-                <option value={defaultCurrency}>{defaultCurrency}</option>
-              )}
-            </select>
+              <span className="text-base font-semibold text-brand-text">₦</span>
+              <span>Nigerian Naira (NGN)</span>
+            </div>
             <FieldError id="link-currency-error" message={state.fieldErrors.currency} />
           </div>
         </div>

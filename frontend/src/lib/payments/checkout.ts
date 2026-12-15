@@ -66,7 +66,7 @@ export function formatRate(
   baseCurrency: string,
   quoteCurrency: string,
 ): string {
-  const formatted = new Intl.NumberFormat("en", {
+  const formatted = new Intl.NumberFormat("en-NG", {
     maximumFractionDigits: rate >= 100 ? 2 : 4,
   }).format(rate);
   return `1 ${baseCurrency} ≈ ${formatted} ${quoteCurrency}`;

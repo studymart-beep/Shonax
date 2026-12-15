@@ -40,9 +40,9 @@ function compactCurrency(
   const code = currency.toUpperCase();
   try {
     const exponent =
-      new Intl.NumberFormat("en", { style: "currency", currency: code })
+      new Intl.NumberFormat("en-NG", { style: "currency", currency: code })
         .resolvedOptions().maximumFractionDigits ?? 2;
-    return new Intl.NumberFormat("en", {
+    return new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency: code,
       // Naira must show ₦, not the text "NGN" (see formatMinorCurrency).
