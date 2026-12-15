@@ -5,9 +5,11 @@ import { ArrowRightIcon, MenuIcon } from "@/components/ui/icons";
 import { ShonaxLogo } from "@/components/brand/logo";
 
 const navigation = [
-  { label: "Features", href: "#features" },
-  { label: "How It Works", href: "#how-it-works" },
-  { label: "FAQ", href: "#faq" },
+  // Absolute so the anchors also work from other public pages (e.g. the
+  // payment result page), where the sections do not exist.
+  { label: "Features", href: `${ROUTES.home}#features` },
+  { label: "How It Works", href: `${ROUTES.home}#how-it-works` },
+  { label: "FAQ", href: `${ROUTES.home}#faq` },
 ];
 
 export function SiteHeader() {

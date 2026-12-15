@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { ListPager } from "@/components/dashboard/list-pager";
 import { Badge, Notice } from "@/components/ui/feedback";
 import { UsersIcon } from "@/components/ui/icons";
 import { listCustomers } from "@/lib/api/resources";
 import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
 import { getDisplayFormat } from "@/lib/dashboard/preferences";
+import { ROUTES } from "@/lib/routes";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
@@ -13,13 +15,23 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function CustomersPage() {
+const PAGE_SIZE = 25;
+
+export default async function CustomersPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ page?: string }>;
+}) {
+  const params = (await searchParams) ?? {};
+  const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
+
   const [, format, result] = await Promise.all([
     requireVerifiedUser(),
     getDisplayFormat(),
-    listCustomers({ limit: 100 }),
+    listCustomers({ limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
   ]);
   const customers = result.ok ? result.data : [];
+  const total = result.ok ? (result.pagination?.total ?? customers.length) : 0;
 
   return (
     <div className="space-y-5">
@@ -29,7 +41,7 @@ export default async function CustomersPage() {
         breadcrumbs={[{ label: "Customers" }]}
         badge={
           result.ok ? (
-            <Badge tone="neutral">{customers.length} customers</Badge>
+            <Badge tone="neutral">{total} customers</Badge>
           ) : (
             <Badge tone="accent">Unavailable</Badge>
           )
@@ -124,6 +136,14 @@ export default async function CustomersPage() {
           </div>
         </>
       )}
+
+      <ListPager
+        baseHref={ROUTES.dashboardCustomers}
+        page={page}
+        total={total}
+        pageSize={PAGE_SIZE}
+        itemLabel="customers"
+      />
     </div>
   );
 }

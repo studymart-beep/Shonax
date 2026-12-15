@@ -42,6 +42,8 @@ import type { AppConfig } from "../config.js";
 import { ApiError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import { mapPaymentLinkSummaryRows } from "./payment-link-summary.js";
+import { sanitizePostgrestSearch } from "./postgrest-search.js";
+import { verifiedAtForStatus } from "./payment-verification.js";
 import type { PaymentLinkSummaryRpcRow } from "./payment-link-summary.js";
 import {
   mapPaymentLinkStatsRows,
@@ -494,8 +496,6 @@ export class SupabaseDataStore implements DataStore {
     userId: string,
     patch: { bankName: string; accountNumber: string; verifiedAccountName: string; subaccountCode?: string | null },
   ): Promise<{ hasAccount: boolean; payout: PayoutAccount }> {
-    const current = await this.getPayoutAccount(userId);
-
     const { data, error } = await this.client
       .from("payout_accounts")
       .upsert(
@@ -691,9 +691,12 @@ export class SupabaseDataStore implements DataStore {
       query = query.eq("status", options.status);
     }
     if (options.search) {
-      query = query.or(
-        `title.ilike.%${options.search}%,code.ilike.%${options.search}%,description.ilike.%${options.search}%`,
-      );
+      const search = sanitizePostgrestSearch(options.search);
+      if (search) {
+        query = query.or(
+          `title.ilike.%${search}%,code.ilike.%${search}%,description.ilike.%${search}%`,
+        );
+      }
     }
     if (options.from) {
       query = query.gte("created_at", options.from);
@@ -959,10 +962,12 @@ export class SupabaseDataStore implements DataStore {
     }
 
     if (options.search) {
-      const search = options.search.replace(/[(),]/g, " ").trim();
-      query = query.or(
-        `reference.ilike.%${search}%,customer_name.ilike.%${search}%,customer_email.ilike.%${search}%`,
-      );
+      const search = sanitizePostgrestSearch(options.search);
+      if (search) {
+        query = query.or(
+          `reference.ilike.%${search}%,customer_name.ilike.%${search}%,customer_email.ilike.%${search}%`,
+        );
+      }
     }
 
     const { data, error, count } = await query;
@@ -1568,9 +1573,12 @@ export class SupabaseDataStore implements DataStore {
       .range(options.offset, options.offset + options.limit - 1);
 
     if (options.search) {
-      query = query.or(
-        `name.ilike.%${options.search}%,email.ilike.%${options.search}%`,
-      );
+      const search = sanitizePostgrestSearch(options.search);
+      if (search) {
+        query = query.or(
+          `name.ilike.%${search}%,email.ilike.%${search}%`,
+        );
+      }
     }
 
     const { data, error, count } = await query;
@@ -1779,14 +1787,18 @@ export class SupabaseDataStore implements DataStore {
     paymentMethod?: string | null;
     expectedStatus?: PaymentStatus;
   }): Promise<void> {
+    const nowIso = new Date().toISOString();
     const update: Row = {
       status: input.status,
       provider_payment_id: input.providerPaymentId,
       provider_status: input.providerStatus,
-      verified_at:
-        input.status === "successful" ? new Date().toISOString() : null,
-      updated_at: new Date().toISOString(),
+      updated_at: nowIso,
     };
+    // A refund or dispute must keep the original verification timestamp; a
+    // failed/cancelled/pending transition clears it. See the helper for the
+    // full rule.
+    const verifiedAt = verifiedAtForStatus(input.status, nowIso);
+    if (verifiedAt !== undefined) update.verified_at = verifiedAt;
     if (input.paymentMethod !== undefined) {
       update.payment_method = input.paymentMethod;
     }
@@ -2283,9 +2295,12 @@ export class SupabaseDataStore implements DataStore {
       .range(options.offset, options.offset + options.limit - 1);
 
     if (options.search) {
-      query = query.or(
-        `full_name.ilike.%${options.search}%,email.ilike.%${options.search}%,business_name.ilike.%${options.search}%`,
-      );
+      const search = sanitizePostgrestSearch(options.search);
+      if (search) {
+        query = query.or(
+          `full_name.ilike.%${search}%,email.ilike.%${search}%,business_name.ilike.%${search}%`,
+        );
+      }
     }
 
     const { data, error, count } = await query;

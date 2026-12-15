@@ -114,7 +114,7 @@ export default async function PaymentLinkDetailPage({
     );
   }
 
-  const { link, stats, payments, audit, submissions } = overviewResult.data;
+  const { link, stats, payments, paymentsTotal, audit, submissions } = overviewResult.data;
   const siteUrl = getConfiguredSiteUrl() ?? siteUrlFromHeaders(await headers());
   const shareUrl = buildPaymentLinkUrl(siteUrl, link.code);
   const fieldLabels = new Map(
@@ -143,6 +143,12 @@ export default async function PaymentLinkDetailPage({
             Only confirmed payments are marked successful. Amounts and
             customers below belong to this link only.
           </p>
+          {paymentsTotal > payments.length ? (
+            <p className="mt-2 text-xs font-medium text-ink/70">
+              Showing the latest {payments.length} of {paymentsTotal} payments.
+              Use Download Report for the full history.
+            </p>
+          ) : null}
         </div>
         {payments.length === 0 ? (
           <p className="p-6 text-sm text-ink/55">No payments yet.</p>
@@ -349,10 +355,13 @@ export default async function PaymentLinkDetailPage({
       </section>
 
       <section className="rounded-2xl border border-line bg-white p-5 sm:p-6">
-        <h2 className="text-base font-semibold text-ink">Collected by currency</h2>
+        <h2 className="text-base font-semibold text-ink">
+          Successful payments by currency
+        </h2>
         <p className="mt-1 text-sm text-ink/60">
-          Verified totals for this link, grouped per charge currency and never
-          added together.
+          Totals for payments currently marked successful, grouped per charge
+          currency and never added together. Refunded payments are excluded
+          here; their status remains visible in the payments list.
         </p>
         {stats && stats.collected.length > 0 ? (
           <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

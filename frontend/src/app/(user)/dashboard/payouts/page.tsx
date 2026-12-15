@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
+import { ListPager } from "@/components/dashboard/list-pager";
 import { Badge, Notice } from "@/components/ui/feedback";
 import { WalletIcon } from "@/components/ui/icons";
 import { listPayouts } from "@/lib/api/resources";
 import { formatDashboardDate, formatMinorCurrency } from "@/lib/dashboard/format";
 import { getDisplayFormat } from "@/lib/dashboard/preferences";
+import { ROUTES } from "@/lib/routes";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
@@ -12,6 +14,8 @@ export const metadata: Metadata = {
   description: "Review settlement and payout history for your SHONAX account.",
   robots: { index: false, follow: false },
 };
+
+const PAGE_SIZE = 25;
 
 const statusTone = {
   paid: "neutral",
@@ -21,13 +25,21 @@ const statusTone = {
   cancelled: "muted",
 } as const;
 
-export default async function PayoutsPage() {
+export default async function PayoutsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ page?: string }>;
+}) {
+  const params = (await searchParams) ?? {};
+  const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
+
   const [, format, result] = await Promise.all([
     requireVerifiedUser(),
     getDisplayFormat(),
-    listPayouts({ limit: 100 }),
+    listPayouts({ limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
   ]);
   const payouts = result.ok ? result.data : [];
+  const total = result.ok ? (result.pagination?.total ?? payouts.length) : 0;
 
   return (
     <div className="space-y-5">
@@ -37,7 +49,7 @@ export default async function PayoutsPage() {
         breadcrumbs={[{ label: "Payouts" }]}
         badge={
           result.ok ? (
-            <Badge tone="neutral">{payouts.length} settlements</Badge>
+            <Badge tone="neutral">{total} settlements</Badge>
           ) : (
             <Badge tone="accent">Unavailable</Badge>
           )
@@ -96,6 +108,14 @@ export default async function PayoutsPage() {
           </ul>
         </div>
       )}
+
+      <ListPager
+        baseHref={ROUTES.dashboardPayouts}
+        page={page}
+        total={total}
+        pageSize={PAGE_SIZE}
+        itemLabel="settlements"
+      />
     </div>
   );
 }

@@ -105,6 +105,29 @@ export function SettingsWorkspace({
   const [activeSection, setActiveSection] = useState<SettingsSection>("profile");
   const format = displayFormatFromSettings(settings);
 
+  /**
+   * WAI-ARIA tabs keyboard support. Only the active tab is in the tab order
+   * (tabIndex=0), so without arrow keys the other sections would be
+   * unreachable by keyboard.
+   */
+  function onTabKeyDown(
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    const last = sections.length - 1;
+    let next: number | null = null;
+    if (event.key === "ArrowRight") next = index === last ? 0 : index + 1;
+    else if (event.key === "ArrowLeft") next = index === 0 ? last : index - 1;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = last;
+    if (next === null) return;
+
+    event.preventDefault();
+    const target = sections[next]!;
+    setActiveSection(target.id);
+    document.getElementById(`settings-tab-${target.id}`)?.focus();
+  }
+
   return (
     <div className="space-y-5">
       <div className="overflow-x-auto rounded-2xl border border-line bg-white p-1.5">
@@ -113,7 +136,7 @@ export function SettingsWorkspace({
           aria-label="Settings sections"
           className="flex min-w-max gap-1"
         >
-          {sections.map((section) => {
+          {sections.map((section, index) => {
             const Icon = section.icon;
             const active = activeSection === section.id;
             return (
@@ -123,8 +146,11 @@ export function SettingsWorkspace({
                 role="tab"
                 id={`settings-tab-${section.id}`}
                 aria-selected={active}
-                aria-controls={`settings-panel-${section.id}`}
+                aria-controls={
+                  active ? `settings-panel-${section.id}` : undefined
+                }
                 tabIndex={active ? 0 : -1}
+                onKeyDown={(event) => onTabKeyDown(event, index)}
                 className={tabClasses(active)}
                 onClick={() => setActiveSection(section.id)}
               >

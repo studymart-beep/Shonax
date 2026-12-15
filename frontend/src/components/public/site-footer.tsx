@@ -4,9 +4,11 @@ import { ArrowRightIcon } from "@/components/ui/icons";
 import { PoweredByRoyce, ShonaxLogo } from "@/components/brand/logo";
 
 const quickLinks = [
-  { label: "Features", href: "#features" },
-  { label: "How It Works", href: "#how-it-works" },
-  { label: "FAQ", href: "#faq" },
+  // Absolute anchors keep working when the footer is rendered on a page
+  // other than the landing page.
+  { label: "Features", href: `${ROUTES.home}#features` },
+  { label: "How It Works", href: `${ROUTES.home}#how-it-works` },
+  { label: "FAQ", href: `${ROUTES.home}#faq` },
 ];
 
 const accountLinks = [
@@ -86,7 +88,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-12 flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-on-brand/55 sm:flex-row sm:items-center sm:justify-between">
-          <p>&copy; 2025 SHONAX. All rights reserved.</p>
+          <p>&copy; 2026 SHONAX. All rights reserved.</p>
           <p>Secure. Reliable. Built for Growth.</p>
         </div>
       </div>

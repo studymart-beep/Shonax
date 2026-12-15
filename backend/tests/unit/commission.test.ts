@@ -20,7 +20,9 @@ test("commission rejects invalid amounts and rates", () => {
 test("payment references are opaque and URL safe", () => {
   const reference = generatePaymentReference();
   const code = generatePaymentLinkCode();
-  assert.match(reference, /^shx_[a-z0-9]+_[a-f0-9]{12}$/);
+  assert.match(reference, /^shx-[a-z0-9]+-[a-f0-9]{12}$/);
+  // Paystack accepts only alphanumerics and "-", "." and "=" in a reference.
+  assert.match(reference, /^[A-Za-z0-9.=-]+$/);
   assert.match(code, /^lnk_[A-Za-z0-9_-]+$/);
   assert.notEqual(reference, generatePaymentReference());
 });

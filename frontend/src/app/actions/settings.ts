@@ -241,6 +241,12 @@ export async function savePayoutAccountAction(
   revalidatePath(ROUTES.dashboardSettings);
   updateTag(CACHE_TAGS.payoutAccount);
 
+  if (result.data.alreadyConnected) {
+    return success(
+      "Your settlement account is already connected, so no changes were made. Bank details cannot be changed from the dashboard yet.",
+    );
+  }
+
   const verifiedName = result.data.payout?.verifiedAccountName;
   return success(
     verifiedName

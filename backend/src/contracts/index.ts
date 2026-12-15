@@ -265,6 +265,12 @@ export type CustomerPayoutAccount = Omit<PayoutAccount, "subaccountCode">;
 export type PayoutAccountResponse = {
   hasAccount: boolean;
   payout: CustomerPayoutAccount | null;
+  /**
+   * True when a settlement subaccount already existed and the request did not
+   * change it. The bank details of a connected account cannot be replaced from
+   * the dashboard yet, so callers must not report an update.
+   */
+  alreadyConnected?: boolean;
 };
 
 export type PaymentLinkStatus = "active" | "disabled" | "expired";

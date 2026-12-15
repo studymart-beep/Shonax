@@ -421,7 +421,10 @@ export function GuestCheckoutForm({
       submissionGate.current.leave();
       setState({ status: "error", message: result.message });
       if (result.code === "fx_quote_expired" || result.code === "fx_quote_invalid") {
-        setQuoteState({ status: "idle" });
+        // Drop the stale quote but keep an error state so the "Try again"
+        // refresh control is rendered. An idle state would disable the Pay
+        // button with no way to request a new quote.
+        setQuoteState({ status: "error", message: result.message });
         setRemainingSeconds(0);
       }
       return;

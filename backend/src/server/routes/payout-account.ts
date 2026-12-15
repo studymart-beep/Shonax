@@ -68,6 +68,7 @@ export function payoutAccountRouter(
           return sendData(res, {
             hasAccount: true,
             payout: toCustomerPayout(existing.payout),
+            alreadyConnected: true,
           });
         }
 

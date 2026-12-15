@@ -144,6 +144,9 @@ test("an existing subaccount is returned without creating a new one", async () =
 
   assert.equal(response.status, 200);
   assert.equal(response.body.data.hasAccount, true);
+  // The caller must be able to tell that nothing was updated; the UI says so
+  // instead of claiming the submitted bank details were saved.
+  assert.equal(response.body.data.alreadyConnected, true);
   assert.equal(context.calls.createPaystackSubaccount, undefined);
 });
 

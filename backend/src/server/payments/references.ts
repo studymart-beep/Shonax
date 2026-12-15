@@ -1,7 +1,11 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
+/**
+ * Paystack only accepts alphanumeric characters plus `-`, `.` and `=` in a
+ * transaction reference, so the separator must not be `_`.
+ */
 export function generatePaymentReference(): string {
-  return `shx_${Date.now().toString(36)}_${randomBytes(6).toString("hex")}`;
+  return `shx-${Date.now().toString(36)}-${randomBytes(6).toString("hex")}`;
 }
 
 export function generatePaymentLinkCode(): string {

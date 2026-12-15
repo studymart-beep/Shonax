@@ -142,11 +142,16 @@ export function PaymentAccountPage({
           </span>
           <div>
             <h3 className="text-sm font-semibold text-ink">
-              {account ? "Update bank account" : "Add bank account"}
+              {account?.settlementReady
+                ? "Bank account"
+                : account
+                  ? "Finish settlement setup"
+                  : "Add bank account"}
             </h3>
             <p className="mt-0.5 text-xs leading-5 text-ink/55">
-              SHONAX verifies the account name with your bank before setting
-              up settlements.
+              {account?.settlementReady
+                ? "Your connected settlement account."
+                : "SHONAX verifies the account name with your bank before setting up settlements."}
             </p>
           </div>
         </div>
@@ -157,7 +162,7 @@ export function PaymentAccountPage({
               tone={state.status === "success" ? "info" : "warning"}
               title={
                 state.status === "success"
-                  ? "Settlement account updated"
+                  ? "Settlement account"
                   : "Could not update settlement account"
               }
             >
@@ -166,6 +171,12 @@ export function PaymentAccountPage({
           </div>
         ) : null}
 
+        {account?.settlementReady ? (
+          <p className="mt-4 rounded-xl border border-line bg-white px-4 py-3 text-xs leading-5 text-ink/60">
+            Your settlement account is connected. Changing its bank details is
+            not available from the dashboard yet, so no update form is shown.
+          </p>
+        ) : (
         <form action={formAction} className="mt-5 space-y-4" noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -217,6 +228,7 @@ export function PaymentAccountPage({
             </p>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

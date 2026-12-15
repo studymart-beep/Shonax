@@ -167,7 +167,10 @@ function parseCustomFields(raw: string): PaymentLinkField[] | string {
   return fields;
 }
 
-function readLinkFields(formData: FormData) {
+function readLinkFields(
+  formData: FormData,
+  options: { allowPastExpiry?: boolean } = {},
+) {
   const title = value(formData, "title");
   const description = value(formData, "description");
   const currency = value(formData, "currency").toUpperCase();
@@ -201,7 +204,11 @@ function readLinkFields(formData: FormData) {
   const expiresAt = neverExpires ? null : dateTimeLocalToIso(expiresAtRaw);
   if (!neverExpires && expiresAtRaw && !expiresAt) {
     fieldErrors.expiresAt = "Enter a valid expiry date and time.";
-  } else if (expiresAt && new Date(expiresAt).getTime() <= Date.now()) {
+  } else if (
+    expiresAt &&
+    new Date(expiresAt).getTime() <= Date.now() &&
+    !options.allowPastExpiry
+  ) {
     fieldErrors.expiresAt = "The expiry must be in the future.";
   }
 
@@ -287,7 +294,12 @@ export async function updatePaymentLinkAction(
     };
   }
 
-  const { values, fieldErrors } = readLinkFields(formData);
+  const wantsActive = checked(formData, "active");
+  // The backend allows keeping a past expiry while the link stays disabled,
+  // so editing an expired link must not require changing its expiry first.
+  const { values, fieldErrors } = readLinkFields(formData, {
+    allowPastExpiry: !wantsActive,
+  });
 
   if (values.collectEmail === false) {
     fieldErrors.collectEmail =
@@ -304,7 +316,7 @@ export async function updatePaymentLinkAction(
 
   const result = await updatePaymentLink(id, {
     ...values,
-    status: checked(formData, "active") ? "active" : "disabled",
+    status: wantsActive ? "active" : "disabled",
     confirmHistoricalImpact: checked(formData, "confirmHistoricalImpact"),
   });
 
