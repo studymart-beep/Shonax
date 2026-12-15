@@ -20,6 +20,7 @@ import type {
   PaymentLinkWithStats,
   Payout,
   PayoutAccountResponse,
+  PayoutBanksResponse,
   PublicPaymentLink,
   PublicPaymentStatus,
   MerchantReportSummary,
@@ -475,6 +476,13 @@ export function savePayoutAccount(body: {
     method: "POST",
     body,
   });
+}
+
+/** Settlement banks supported by the provider, for the payout form. */
+export function getSettlementBanks(): Promise<
+  ApiResult<PayoutBanksResponse>
+> {
+  return serverApiFetch("/api/v1/account/payout-account/banks");
 }
 
 export function getDashboardOverview(): Promise<ApiResult<DashboardOverview>> {

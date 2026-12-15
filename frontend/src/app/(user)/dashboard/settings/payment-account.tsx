@@ -1,7 +1,10 @@
 "use client";
 
 import { useActionState } from "react";
-import type { PayoutAccountResponse } from "@shonax/backend/contracts";
+import type {
+  PayoutAccountResponse,
+  SettlementBank,
+} from "@shonax/backend/contracts";
 import { savePayoutAccountAction } from "@/app/actions/settings";
 import { buttonClasses } from "@/components/ui/button";
 import { Badge, Notice } from "@/components/ui/feedback";
@@ -25,10 +28,14 @@ function FieldError({ message }: { message?: string }) {
 export function PaymentAccountPage({
   payout,
   loadError,
+  banks,
+  banksError,
   format,
 }: {
   payout: PayoutAccountResponse | null;
   loadError: string | null;
+  banks: SettlementBank[];
+  banksError: string | null;
   format?: DisplayFormatOptions;
 }) {
   const [state, formAction, pending] = useActionState(
@@ -59,6 +66,16 @@ export function PaymentAccountPage({
           <p>
             No settlement account is connected yet. Add your bank account
             below and SHONAX will verify it and set up your settlements.
+          </p>
+        </Notice>
+      ) : null}
+
+      {account && !account.settlementReady ? (
+        <Notice tone="warning" title="Checkout is unavailable for your links">
+          <p>
+            Customers cannot pay through your payment links until settlement
+            setup is finished. Re-enter your bank details below to complete
+            it. Nothing is charged to your customers in the meantime.
           </p>
         </Notice>
       ) : null}
@@ -173,18 +190,53 @@ export function PaymentAccountPage({
         <form action={formAction} className="mt-5 space-y-4" noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <TextField
-                id="payout-bank-name"
-                name="bankName"
-                label="Bank name"
-                placeholder="e.g. First City Monument Bank"
-                autoComplete="organization"
-                maxLength={200}
-                required
-                disabled={pending}
-                aria-invalid={Boolean(state.fieldErrors.bankName)}
-              />
+              {banks.length > 0 ? (
+                <>
+                  <label
+                    htmlFor="payout-bank-name"
+                    className="text-sm font-medium text-ink/70"
+                  >
+                    Bank
+                  </label>
+                  <select
+                    id="payout-bank-name"
+                    name="bankName"
+                    defaultValue={
+                      state.values?.bankName ?? account?.bankName ?? ""
+                    }
+                    required
+                    disabled={pending}
+                    aria-invalid={Boolean(state.fieldErrors.bankName)}
+                    className="mt-2 h-11 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink shadow-sm outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-ivory/70"
+                  >
+                    <option value="">Select your bank</option>
+                    {banks.map((bank) => (
+                      <option key={bank.code} value={bank.name}>
+                        {bank.name}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : (
+                <TextField
+                  id="payout-bank-name"
+                  name="bankName"
+                  label="Bank name"
+                  placeholder="e.g. First City Monument Bank"
+                  autoComplete="organization"
+                  maxLength={200}
+                  defaultValue={state.values?.bankName}
+                  required
+                  disabled={pending}
+                  aria-invalid={Boolean(state.fieldErrors.bankName)}
+                />
+              )}
               <FieldError message={state.fieldErrors.bankName} />
+              {banksError ? (
+                <p className="mt-1.5 text-[11px] leading-5 text-ink/50">
+                  {banksError}
+                </p>
+              ) : null}
             </div>
             <div>
               <TextField
@@ -195,6 +247,7 @@ export function PaymentAccountPage({
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={30}
+                defaultValue={state.values?.accountNumber}
                 required
                 disabled={pending}
                 aria-invalid={Boolean(state.fieldErrors.accountNumber)}

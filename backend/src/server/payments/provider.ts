@@ -80,6 +80,17 @@ export type ProviderRefundResult = {
   reference?: string | null;
 };
 
+export type ProviderBank = {
+  code: string;
+  name: string;
+};
+
+export type ProviderSubaccountLookup = {
+  success: boolean;
+  subaccountCode?: string;
+  error?: string;
+};
+
 /**
  * Provider-neutral payment contract.
  *
@@ -100,6 +111,22 @@ export interface PaymentProvider {
   /** Current provider-side status for a previously created refund. */
   getRefundStatus?(providerRefundId: string): Promise<ProviderRefundResult>;
   resolveBankAccount?(ownerId: string, bankName: string, accountNumber: string): Promise<{ success: boolean; verifiedAccountName?: string; error?: string }>;
+  /** Settlement banks supported by the provider, for a merchant picker. */
+  listBanks?(currency: string): Promise<{
+    success: boolean;
+    banks?: ProviderBank[];
+    error?: string;
+  }>;
+  /**
+   * Find an already-created settlement subaccount for a bank/account pair.
+   * Used to make onboarding retry-safe: a retry after a lost response or a
+   * failed local save adopts the provider's existing subaccount instead of
+   * creating a duplicate.
+   */
+  findPaystackSubaccount?(input: {
+    bankName: string;
+    accountNumber: string;
+  }): Promise<ProviderSubaccountLookup>;
   createPaystackSubaccount?(ownerId: string, bankName: string, accountName: string, accountNumber: string, percentageCharge?: number): Promise<{ success: boolean; subaccountCode?: string; error?: string }>;
   /**
    * Update an existing settlement subaccount and re-fetch it from the

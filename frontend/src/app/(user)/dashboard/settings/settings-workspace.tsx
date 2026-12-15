@@ -5,6 +5,7 @@ import type {
   AccountSettings,
   MfaStatus,
   PayoutAccountResponse,
+  SettlementBank,
   SupportedCurrency,
 } from "@shonax/backend/contracts";
 import { ProfileForm } from "@/components/dashboard/profile-form";
@@ -86,6 +87,8 @@ export function SettingsWorkspace({
   settingsError,
   payout,
   payoutError,
+  banks,
+  banksError,
   currencies,
   catalogError,
   mfa,
@@ -97,6 +100,8 @@ export function SettingsWorkspace({
   settingsError: string | null;
   payout: PayoutAccountResponse | null;
   payoutError: string | null;
+  banks: SettlementBank[];
+  banksError: string | null;
   currencies: SupportedCurrency[];
   catalogError: string | null;
   mfa: MfaStatus | null;
@@ -201,6 +206,8 @@ export function SettingsWorkspace({
           <PaymentAccountPage
             payout={payout}
             loadError={payoutError}
+            banks={banks}
+            banksError={banksError}
             format={format}
           />
         ) : null}

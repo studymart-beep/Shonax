@@ -83,6 +83,9 @@ function unavailableMessage(
   if (!link.providerConfigured) {
     return "Online payments are not available right now. No amount has been charged.";
   }
+  if (!link.payoutReady) {
+    return "This merchant has not finished setting up their payment account yet, so checkout cannot start. No amount has been charged.";
+  }
   if (!catalog) {
     return "The secure checkout could not load supported currencies. No amount has been charged. Please refresh and try again.";
   }

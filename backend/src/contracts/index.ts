@@ -282,6 +282,18 @@ export type PayoutAccountResponse = {
   updated?: boolean;
 };
 
+/** A settlement bank supported by the payment provider. */
+export type SettlementBank = {
+  code: string;
+  name: string;
+};
+
+export type PayoutBanksResponse = {
+  banks: SettlementBank[];
+  /** Present when the provider bank list could not be loaded. */
+  message?: string;
+};
+
 export type PaymentLinkStatus = "active" | "disabled" | "expired";
 
 export const PAYMENT_LINK_FIELD_TYPES = [

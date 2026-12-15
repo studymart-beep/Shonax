@@ -1,7 +1,14 @@
+export type SettingsFormValues = {
+  bankName?: string;
+  accountNumber?: string;
+};
+
 export type SettingsActionState = {
   status: "idle" | "success" | "error";
   message: string;
   fieldErrors: Record<string, string>;
+  /** Submitted values, echoed back so a failed attempt is not erased. */
+  values?: SettingsFormValues;
 };
 
 export const initialSettingsActionState: SettingsActionState = {

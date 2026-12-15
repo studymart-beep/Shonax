@@ -41,6 +41,14 @@ export function createTestContext(options?: {
   providerConfigured?: boolean;
   providerName?: string;
   payoutSubaccountCode?: string | null;
+  /** Per-owner settlement codes, to prove merchant isolation. */
+  payoutSubaccountCodes?: Record<string, string | null>;
+  /** A provider subaccount that already exists for the submitted bank details. */
+  existingProviderSubaccount?: string | null;
+  /** Number of initial subaccount creations that fail (retry safety). */
+  subaccountCreationFailures?: number;
+  /** Settlement banks returned by the fake provider bank list. */
+  providerBanks?: Array<{ code: string; name: string }>;
   verifiedPayment?: VerifiedProviderPayment;
   webhookEvent?: VerifiedWebhookEvent;
   requireSignature?: string;
@@ -305,7 +313,28 @@ export function createTestContext(options?: {
       ];
       return accountSettings;
     },
-    getPayoutAccount: async () => {
+    getPayoutAccount: async (userId?: string) => {
+      calls.getPayoutAccount = [
+        ...(calls.getPayoutAccount ?? []),
+        [userId],
+      ];
+      if (options?.payoutSubaccountCodes) {
+        const code = options.payoutSubaccountCodes[userId ?? ""];
+        if (!code) return { hasAccount: false, payout: null };
+        return {
+          hasAccount: true,
+          payout: {
+            id: "payout-test-id",
+            bankName: "Test Bank",
+            accountNumber: "****0000",
+            verifiedAccountName: "Test Merchant",
+            subaccountCode: code,
+            settlementReady: true,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          },
+        };
+      }
       if (fakePayoutAccount) {
         return { hasAccount: true, payout: fakePayoutAccount };
       }
@@ -1244,6 +1273,24 @@ export function createTestContext(options?: {
       ];
       return { success: true, verifiedAccountName: "Test Merchant" };
     },
+    async listBanks() {
+      return {
+        success: true,
+        banks: options?.providerBanks ?? [{ code: "058", name: "Test Bank" }],
+      };
+    },
+    async findPaystackSubaccount(input: {
+      bankName: string;
+      accountNumber: string;
+    }) {
+      calls.findPaystackSubaccount = [
+        ...(calls.findPaystackSubaccount ?? []),
+        [input],
+      ];
+      return options?.existingProviderSubaccount
+        ? { success: true, subaccountCode: options.existingProviderSubaccount }
+        : { success: true };
+    },
     async createPaystackSubaccount(
       ownerId: string,
       bankName: string,
@@ -1255,6 +1302,14 @@ export function createTestContext(options?: {
         ...(calls.createPaystackSubaccount ?? []),
         [ownerId, bankName, accountName, accountNumber, percentageCharge],
       ];
+      const failures = subaccountCreationFailuresRemaining;
+      if (failures > 0) {
+        subaccountCreationFailuresRemaining -= 1;
+        return {
+          success: false,
+          error: "The settlement provider is temporarily unavailable.",
+        };
+      }
       return { success: true, subaccountCode: "ACCT_test_1" };
     },
     async updatePaystackSubaccount(input: {
@@ -1285,6 +1340,8 @@ export function createTestContext(options?: {
   };
 
   let verifyPaymentFailuresRemaining = options?.verifyPaymentFailures ?? 0;
+  let subaccountCreationFailuresRemaining =
+    options?.subaccountCreationFailures ?? 0;
 
   class TestEmailProvider implements EmailProvider {
     readonly name: "none" | "resend";

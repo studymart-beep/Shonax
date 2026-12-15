@@ -517,12 +517,47 @@ export class PaystackPaymentProvider implements PaymentProvider {
    * the human-readable bank name from the payout form. Resolve name -> code
    * via the bank list; a value that is already a 3-digit code passes through.
    */
+  private async fetchBanks(currency = "NGN"): Promise<PaystackObject[]> {
+    const body = await this.request(
+      `/bank?currency=${encodeURIComponent(currency)}`,
+    );
+    return Array.isArray(body.data) ? (body.data as PaystackObject[]) : [];
+  }
+
+  /** Settlement banks for the merchant bank picker. */
+  async listBanks(currency: string): Promise<{
+    success: boolean;
+    banks?: Array<{ code: string; name: string }>;
+    error?: string;
+  }> {
+    try {
+      const banks = await this.fetchBanks(currency);
+      const mapped = banks
+        .filter(
+          (bank) =>
+            typeof bank.code === "string" && typeof bank.name === "string",
+        )
+        .map((bank) => ({
+          code: String(bank.code),
+          name: String(bank.name),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+      return { success: true, banks: mapped };
+    } catch (error: any) {
+      this.logger.error({ err: error }, "Paystack bank list failed");
+      return {
+        success: false,
+        error: error.message || "The bank list is temporarily unavailable.",
+      };
+    }
+  }
+
   private async resolveBankCode(bankName: string): Promise<string | null> {
     const cleaned = bankName.trim();
     if (/^\d{3}$/.test(cleaned)) return cleaned;
 
-    const body = await this.request("/bank?currency=NGN");
-    const banks = Array.isArray(body.data) ? (body.data as PaystackObject[]) : [];
+    const banks = await this.fetchBanks("NGN");
     const normalize = (value: string) =>
       value.toLowerCase().replace(/[^a-z0-9]/g, "");
     const target = normalize(cleaned);
@@ -532,6 +567,80 @@ export class PaystackPaymentProvider implements PaymentProvider {
     );
 
     return match && typeof match.code === "string" ? match.code : null;
+  }
+
+  /**
+   * Look for an existing subaccount for this bank/account pair.
+   *
+   * Retry safety: if a previous attempt created the subaccount but its
+   * response was lost (or the local save failed), a retry must adopt that
+   * subaccount instead of creating a second one for the same bank account.
+   */
+  async findPaystackSubaccount(input: {
+    bankName: string;
+    accountNumber: string;
+  }): Promise<{ success: boolean; subaccountCode?: string; error?: string }> {
+    try {
+      const bankCode = await this.resolveBankCode(input.bankName);
+      if (!bankCode) {
+        return {
+          success: false,
+          error: `Bank "${input.bankName}" is not supported for settlement accounts yet.`,
+        };
+      }
+
+      const normalize = (value: string) =>
+        value.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const targetBank = normalize(input.bankName);
+      const targetAccount = input.accountNumber.replace(/\s+/g, "");
+
+      // Paystack paginates the subaccount list. Bound the walk so a provider
+      // problem can never turn onboarding into an unbounded request loop.
+      for (let page = 1; page <= 10; page += 1) {
+        const body = await this.request(
+          `/subaccount?perPage=100&page=${page}`,
+        );
+        const rows = Array.isArray(body.data)
+          ? (body.data as PaystackObject[])
+          : [];
+
+        for (const row of rows) {
+          const accountNumber =
+            typeof row.account_number === "string"
+              ? row.account_number.replace(/\s+/g, "")
+              : "";
+          if (accountNumber !== targetAccount) continue;
+
+          const settlementBank =
+            typeof row.settlement_bank === "string"
+              ? row.settlement_bank
+              : "";
+          const bankMatches =
+            !settlementBank ||
+            normalize(settlementBank) === targetBank ||
+            settlementBank === bankCode;
+          if (!bankMatches) continue;
+
+          const code =
+            typeof row.subaccount_code === "string"
+              ? row.subaccount_code.trim()
+              : "";
+          if (/^ACCT_[A-Za-z0-9_]+$/.test(code)) {
+            return { success: true, subaccountCode: code };
+          }
+        }
+
+        if (rows.length < 100) break;
+      }
+
+      return { success: true };
+    } catch (error: any) {
+      this.logger.error({ err: error }, "Paystack subaccount lookup failed");
+      return {
+        success: false,
+        error: error.message || "Subaccount lookup failed.",
+      };
+    }
   }
 
   async createPaystackSubaccount(

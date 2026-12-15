@@ -5,6 +5,7 @@ import {
   getMfaStatus,
   getPayoutAccount,
   getPublicCurrencyCatalog,
+  getSettlementBanks,
 } from "@/lib/api/resources";
 import { getAccountSettingsCached } from "@/lib/dashboard/preferences";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
@@ -20,13 +21,14 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default async function SettingsPage() {
-  const [user, profile, settings, payout, catalog, mfa] = await Promise.all([
+  const [user, profile, settings, payout, catalog, mfa, banks] = await Promise.all([
     requireVerifiedUser(),
     getCurrentProfile(),
     getAccountSettingsCached(),
     getPayoutAccount(),
     getPublicCurrencyCatalog(),
     getMfaStatus(),
+    getSettlementBanks(),
   ]);
 
   const email = user.email ?? profile?.email ?? "";
@@ -58,6 +60,12 @@ export default async function SettingsPage() {
             : payout.reason === "not_configured"
               ? "We couldn't load your settlement account right now. Please try again later."
               : payout.message
+        }
+        banks={banks.ok ? banks.data.banks : []}
+        banksError={
+          banks.ok
+            ? (banks.data.message ?? null)
+            : "The supported bank list could not be loaded. You can still enter your bank name."
         }
         currencies={catalog.ok ? catalog.data.currencies : []}
         catalogError={

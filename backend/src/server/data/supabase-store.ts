@@ -511,19 +511,24 @@ export class SupabaseDataStore implements DataStore {
     userId: string,
     patch: { bankName: string; accountNumber: string; verifiedAccountName: string; subaccountCode?: string | null },
   ): Promise<{ hasAccount: boolean; payout: PayoutAccount }> {
+    const payload: Row = {
+      owner_id: userId,
+      bank_name: patch.bankName,
+      account_number: patch.accountNumber,
+      verified_account_name: patch.verifiedAccountName,
+      updated_at: new Date().toISOString(),
+    };
+
+    // Only send subaccount_code when the caller actually decided its value.
+    // Omitting it keeps the stored code on conflict, so an upsert can never
+    // silently disconnect an already-working merchant.
+    if (patch.subaccountCode !== undefined) {
+      payload.subaccount_code = patch.subaccountCode;
+    }
+
     const { data, error } = await this.client
       .from("payout_accounts")
-      .upsert(
-        {
-          owner_id: userId,
-          bank_name: patch.bankName,
-          account_number: patch.accountNumber,
-          verified_account_name: patch.verifiedAccountName,
-          subaccount_code: patch.subaccountCode ?? null,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "owner_id" },
-      )
+      .upsert(payload, { onConflict: "owner_id" })
       .select("id, bank_name, account_number, verified_account_name, subaccount_code, created_at, updated_at")
       .maybeSingle<Row>();
 

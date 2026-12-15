@@ -41,11 +41,13 @@ async function requireSettingsUser() {
 function failure(
   message: string,
   fieldErrors: Record<string, string> = {},
+  values?: SettingsActionState["values"],
 ): SettingsActionState {
   return {
     status: "error",
     message,
     fieldErrors,
+    ...(values ? { values } : {}),
   };
 }
 
@@ -223,7 +225,10 @@ export async function savePayoutAccountAction(
   }
 
   if (Object.keys(fieldErrors).length > 0) {
-    return failure("Please fix the highlighted fields.", fieldErrors);
+    return failure("Please fix the highlighted fields.", fieldErrors, {
+      bankName,
+      accountNumber,
+    });
   }
 
   const result = await savePayoutAccount({
@@ -242,6 +247,7 @@ export async function savePayoutAccountAction(
         : result.code === "confirmation_required"
           ? { confirmChange: "Confirm that you want to replace your settlement account." }
           : {},
+      { bankName, accountNumber },
     );
   }
 

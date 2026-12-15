@@ -21,6 +21,7 @@ import {
   validateUploadContent,
 } from "../uploads/file-validation.js";
 import { parseBody, parseParams, parseQuery } from "../middleware/validate.js";
+import { normalizeSettlementCode } from "../payments/subaccount.js";
 import { sendData } from "../response.js";
 import {
   checkoutSchema,
@@ -113,7 +114,12 @@ export function publicRouter(services: AppServices, _authenticate: RequestHandle
     if (services.provider.name === "paystack") {
       try {
         const payoutAccount = await store.getPayoutAccount(record.ownerId);
-        payoutReady = Boolean(payoutAccount.payout?.subaccountCode?.trim());
+        payoutReady = Boolean(
+          normalizeSettlementCode(
+            services.provider.name,
+            payoutAccount.payout?.subaccountCode,
+          ),
+        );
       } catch {
         payoutReady = false;
       }

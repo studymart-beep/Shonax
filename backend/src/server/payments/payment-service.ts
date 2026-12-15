@@ -2,6 +2,7 @@ import type {
   PaymentLinkField,
   PaymentStatus,
   PublicPaymentStatus,
+  SettlementBank,
 } from "../../contracts/index.js";
 import type { AppConfig } from "../config.js";
 import type {
@@ -23,6 +24,7 @@ import {
 import type { PaymentProvider, VerifiedWebhookEvent } from "./provider.js";
 import { generatePaymentReference } from "./references.js";
 import { normalizeRefundStatus } from "./refund-status.js";
+import { normalizeSettlementCode } from "./subaccount.js";
 
 export type CheckoutAnswerValue = string | string[];
 
@@ -558,13 +560,17 @@ export class PaymentService {
     // Paystack splits go to the merchant's subaccount. Resolve it before any
     // record is created so a merchant without a connected payout account
     // fails closed instead of silently routing 100% to the platform account.
+    // A stored value that is not a valid split identifier (for example a
+    // legacy numeric provider id) is treated as not connected.
     const payoutAccount = await this.store.getPayoutAccount(ownerId);
-    const subaccountCode =
-      payoutAccount?.payout?.subaccountCode?.trim() || null;
+    const subaccountCode = normalizeSettlementCode(
+      this.provider.name,
+      payoutAccount?.payout?.subaccountCode,
+    );
 
     if (this.provider.name === "paystack" && !subaccountCode) {
       throw ApiError.conflict(
-        "This merchant has not connected a payout account yet, so this payment cannot be received. No amount has been charged.",
+        "This merchant's payout account is not ready, so this payment cannot be received. The merchant must reconnect their settlement bank account. No amount has been charged.",
       );
     }
 
@@ -1683,6 +1689,42 @@ export class PaymentService {
     return { success: false, error: "Bank account resolution is not supported by this provider." };
   }
 
+  async listSettlementBanks(
+    currency = "NGN",
+  ): Promise<{ banks: SettlementBank[]; message?: string }> {
+    if (!this.provider.configured) {
+      return { banks: [], message: "Payment provider is not configured." };
+    }
+    if (!this.provider.listBanks) {
+      return { banks: [] };
+    }
+
+    const result = await this.provider.listBanks(currency);
+    return {
+      banks: result.banks ?? [],
+      ...(result.error ? { message: result.error } : {}),
+    };
+  }
+
+  private async findExistingSubaccount(
+    bankName: string,
+    accountNumber: string,
+  ): Promise<string | null> {
+    if (!this.provider.findPaystackSubaccount) return null;
+    try {
+      const result = await this.provider.findPaystackSubaccount({
+        bankName,
+        accountNumber,
+      });
+      return result.success
+        ? normalizeSettlementCode("paystack", result.subaccountCode)
+        : null;
+    } catch {
+      // Lookup is a safety net, never a reason to block onboarding.
+      return null;
+    }
+  }
+
   async createPaystackSubaccount(
     ownerId: string,
     bankName: string,
@@ -1692,19 +1734,40 @@ export class PaymentService {
     if (!this.provider.configured) {
       return { success: false, error: "Payment provider is not configured." };
     }
-    if (this.provider.createPaystackSubaccount) {
-      // The split percentage configured on the subaccount must agree with
-      // the ledger commission rate (single source of truth above).
-      const rateBps = await this.resolveCommissionRateBps();
-      return this.provider.createPaystackSubaccount(
-        ownerId,
-        bankName,
-        accountName,
-        accountNumber,
-        rateBps / 100,
-      );
+    if (!this.provider.createPaystackSubaccount) {
+      return { success: false, error: "Subaccount creation is not supported by this provider." };
     }
-    return { success: false, error: "Subaccount creation is not supported by this provider." };
+
+    // The split percentage configured on the subaccount must agree with
+    // the ledger commission rate (single source of truth above).
+    const rateBps = await this.resolveCommissionRateBps();
+
+    // Adopt an existing provider subaccount for the same bank account before
+    // creating another one. This makes a retry after a lost response or a
+    // failed local save safe and prevents duplicate subaccounts.
+    const existing = await this.findExistingSubaccount(bankName, accountNumber);
+    if (existing) {
+      return { success: true, subaccountCode: existing };
+    }
+
+    const created = await this.provider.createPaystackSubaccount(
+      ownerId,
+      bankName,
+      accountName,
+      accountNumber,
+      rateBps / 100,
+    );
+
+    if (created.success) return created;
+
+    // Creation may have succeeded at the provider even though the response
+    // was lost. Look once more before reporting failure.
+    const recovered = await this.findExistingSubaccount(bankName, accountNumber);
+    if (recovered) {
+      return { success: true, subaccountCode: recovered };
+    }
+
+    return created;
   }
 
   async updatePaystackSubaccount(input: {
