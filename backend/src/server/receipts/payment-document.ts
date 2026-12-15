@@ -1,4 +1,9 @@
 import type { PaymentStatus } from "../../contracts/index.js";
+import {
+  buildUnicodeFontObjects,
+  encodeUnicodePdfText,
+  hasUnicodePdfText,
+} from "./pdf-unicode-font.js";
 
 export type PaymentDocumentInput = {
   status: PaymentStatus;
@@ -48,24 +53,39 @@ const TITLES: Record<PaymentDocumentKind, string> = {
 };
 
 function escapePdfText(value: string): string {
-  return value
-    .replace(/[^\x20-\x7E]/g, (ch) => {
-      // Keep printable ASCII; replace anything else with a safe marker so
-      // names/titles with accents never corrupt the content stream.
-      return ch.length === 1 && ch.charCodeAt(0) > 127 ? "-" : ch;
-    })
-    .replace(/\\/g, "\\\\")
-    .replace(/\(/g, "\\(")
-    .replace(/\)/g, "\\)");
+  let output = "";
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 63;
+    if (character === "\\" || character === "(" || character === ")") {
+      output += `\\${character}`;
+    } else if (code >= 32 && code <= 126) {
+      output += character;
+    } else if (code <= 255) {
+      // Helvetica uses WinAnsi; octal escapes keep Latin-1 accents readable.
+      output += `\\${code.toString(8).padStart(3, "0")}`;
+    } else {
+      output += "?";
+    }
+  }
+  return output;
 }
 
-function formatAmount(amountMinor: number, currency: string): string {
+export function formatDocumentAmount(
+  amountMinor: number,
+  currency: string,
+): string {
+  const code = currency.toUpperCase();
   const sign = amountMinor < 0 ? "-" : "";
   const abs = Math.abs(amountMinor);
   const major = Math.floor(abs / 100);
   const minor = abs % 100;
-  return `${sign}${currency} ${major}.${String(minor).padStart(2, "0")}`;
+  const value = `${major.toLocaleString("en-US")}.${String(minor).padStart(2, "0")}`;
+  // Naira uses its own sign; other currencies keep their explicit ISO code
+  // so a foreign amount can never be mistaken for naira.
+  return code === "NGN" ? `${sign}₦${value}` : `${sign}${code} ${value}`;
 }
+
+const formatAmount = formatDocumentAmount;
 
 function wrapLine(line: string, width = 92): string[] {
   if (line.length <= width) return [line];
@@ -158,28 +178,36 @@ export function renderPaymentDocument(input: PaymentDocumentInput): Buffer {
     y -= line.gapBefore;
     if (y < 56) break;
     commands.push(
-      `BT /F1 ${line.size} Tf 48 ${Math.round(y)} Td (${escapePdfText(line.text)}) Tj ET`,
+      hasUnicodePdfText(line.text)
+        ? `BT /F3 ${line.size} Tf 48 ${Math.round(y)} Td ${encodeUnicodePdfText(line.text)} Tj ET`
+        : `BT /F1 ${line.size} Tf 48 ${Math.round(y)} Td (${escapePdfText(line.text)}) Tj ET`,
     );
     y -= line.size + 6;
   }
   const content = `${commands.join("\n")}\n`;
 
+  // Objects 1-5 are the document; the embedded Unicode font starts at 6.
+  const unicodeFont = buildUnicodeFontObjects(6);
   const objects: string[] = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     `<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>`,
-    `<< /Length ${Buffer.byteLength(content, "utf8")} >>\nstream\n${content}endstream`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F3 ${unicodeFont.fontResourceId} 0 R >> >> >>`,
+    `<< /Length ${Buffer.byteLength(content, "latin1")} >>\nstream\n${content}endstream`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
   ];
+  for (const object of unicodeFont.objects) {
+    objects[object.id - 1] = object.body;
+  }
 
+  // latin1 preserves the binary font stream byte-for-byte.
   let pdf = "%PDF-1.4\n";
   const offsets: number[] = [];
   objects.forEach((body, index) => {
-    offsets.push(Buffer.byteLength(pdf, "utf8"));
+    offsets.push(Buffer.byteLength(pdf, "latin1"));
     pdf += `${index + 1} 0 obj\n${body}\nendobj\n`;
   });
 
-  const xrefStart = Buffer.byteLength(pdf, "utf8");
+  const xrefStart = Buffer.byteLength(pdf, "latin1");
   pdf += `xref\n0 ${objects.length + 1}\n`;
   pdf += "0000000000 65535 f \n";
   for (const offset of offsets) {
@@ -187,5 +215,5 @@ export function renderPaymentDocument(input: PaymentDocumentInput): Buffer {
   }
   pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
 
-  return Buffer.from(pdf, "utf8");
+  return Buffer.from(pdf, "latin1");
 }

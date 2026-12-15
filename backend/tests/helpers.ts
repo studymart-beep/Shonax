@@ -625,22 +625,35 @@ export function createTestContext(options?: {
     }),
     getPaymentLink: async (ownerId, id) =>
       ownerId === identities["customer-token"]!.id && id === link.id ? link : null,
-    getPublicPaymentLink: async (code) =>
-      code === link.code
-        ? {
-            link,
-            businessName: "Test Business",
-            ownerId: identities["customer-token"]!.id,
-          }
-        : null,
-    getPublicPaymentLinkBySlug: async (slug) =>
-      link.slug && slug.toLowerCase() === link.slug.toLowerCase()
-        ? {
-            link,
-            businessName: "Test Business",
-            ownerId: identities["customer-token"]!.id,
-          }
-        : null,
+    // Mirrors SupabaseDataStore: expiry is derived from the timestamp.
+    getPublicPaymentLink: async (code) => {
+      if (code !== link.code) return null;
+      const status =
+        link.status === "disabled"
+          ? "disabled"
+          : link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now()
+            ? "expired"
+            : "active";
+      return {
+        link: { ...link, status },
+        businessName: "Test Business",
+        ownerId: identities["customer-token"]!.id,
+      };
+    },
+    getPublicPaymentLinkBySlug: async (slug) => {
+      if (!link.slug || slug.toLowerCase() !== link.slug.toLowerCase()) return null;
+      const status =
+        link.status === "disabled"
+          ? "disabled"
+          : link.expiresAt && new Date(link.expiresAt).getTime() <= Date.now()
+            ? "expired"
+            : "active";
+      return {
+        link: { ...link, status },
+        businessName: "Test Business",
+        ownerId: identities["customer-token"]!.id,
+      };
+    },
     createPaymentLink: async (ownerId, input) => {
       const created = { ...link, ...(input as Record<string, unknown>) } as PaymentLink;
       return created;

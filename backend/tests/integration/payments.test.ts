@@ -50,6 +50,34 @@ test("a branded slug resolves the same public link while checkout keeps using th
   assert.equal(missing.status, 404);
 });
 
+test("branded slugs keep disabled and expired access rules", async () => {
+  const disabled = createTestContext({
+    link: { slug: "disabled-link", status: "disabled" },
+  });
+  const disabledResponse = await request(disabled.app).get(
+    "/api/v1/public/payment-links/by-slug/disabled-link",
+  );
+  assert.equal(disabledResponse.status, 200);
+  assert.equal(disabledResponse.body.data.status, "disabled");
+  assert.equal(disabledResponse.body.data.checkoutAvailable, false);
+
+  const expired = createTestContext({
+    link: { slug: "expired-link", expiresAt: "2020-01-01T00:00:00.000Z" },
+  });
+  const expiredResponse = await request(expired.app).get(
+    "/api/v1/public/payment-links/by-slug/expired-link",
+  );
+  assert.equal(expiredResponse.status, 200);
+  assert.equal(expiredResponse.body.data.status, "expired");
+  assert.equal(expiredResponse.body.data.checkoutAvailable, false);
+
+  // A deleted/unknown link is a 404, never another merchant's record.
+  const missing = await request(expired.app).get(
+    "/api/v1/public/payment-links/by-slug/unknown-link",
+  );
+  assert.equal(missing.status, 404);
+});
+
 test("unknown and disabled payment links are not open for checkout", async () => {
   const unknown = await request(createTestContext().app).get(
     "/api/v1/public/payment-links/does_not_exist",

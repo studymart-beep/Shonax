@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { inflateSync } from "node:zlib";
 import {
   documentKindForStatus,
+  formatDocumentAmount,
   renderPaymentDocument,
 } from "../../src/server/receipts/payment-document.js";
+import { encodeUnicodePdfText } from "../../src/server/receipts/pdf-unicode-font.js";
 
 const base = {
   reference: "shx_test_reference",
@@ -24,7 +27,14 @@ test("successful payment renders a paid receipt PDF with verified details", () =
   assert.ok(text.startsWith("%PDF-1.4"));
   assert.ok(text.endsWith("%%EOF\n"));
   assert.match(text, /PAYMENT RECEIPT/);
-  assert.match(text, /NGN 100\.00/);
+  // Naira text is rendered with the embedded Unicode font (hex glyph ids),
+  // because Helvetica cannot draw ₦.
+  assert.ok(
+    text.includes(encodeUnicodePdfText("Merchant amount: ₦100.00")),
+    "naira amount is encoded with the Unicode font",
+  );
+  assert.match(text, /\/Subtype \/CIDFontType2/);
+  assert.match(text, /\/ToUnicode/);
   assert.match(text, /shx_test_reference/);
   assert.match(text, /bank_transfer/);
   // Parentheses in merchant text are escaped, not injected into the stream.
@@ -63,4 +73,29 @@ test("refunded payments keep a receipt and state the refund", () => {
     assert.match(pdf, /PAYMENT RECEIPT/);
     assert.match(pdf, /refunded/);
   }
+});
+
+test("naira uses ₦ while genuine foreign currencies keep their ISO code", () => {
+  assert.equal(formatDocumentAmount(10_000, "NGN"), "₦100.00");
+  assert.equal(formatDocumentAmount(123_456_789, "NGN"), "₦1,234,567.89");
+  assert.equal(formatDocumentAmount(10_000, "USD"), "USD 100.00");
+  assert.equal(formatDocumentAmount(10_000, "GHS"), "GHS 100.00");
+});
+
+test("the embedded Unicode font is a valid TrueType stream mapped back to ₦", () => {
+  const text = renderPaymentDocument({ ...base, status: "successful" }).toString(
+    "latin1",
+  );
+  const match =
+    /<< \/Length (\d+) \/Filter \/FlateDecode \/Length1 (\d+) >>\nstream\n([\s\S]*?)\nendstream/.exec(
+      text,
+    );
+  assert.ok(match, "font stream exists");
+  const compressed = Buffer.from(match![3]!, "latin1");
+  const font = inflateSync(compressed);
+  assert.equal(font.length, Number(match![2]));
+  // TrueType sfnt version 1.0.
+  assert.equal(font.subarray(0, 4).toString("hex"), "00010000");
+  // The ToUnicode CMap maps the naira glyph back to U+20A6.
+  assert.match(text, /<[0-9a-f]{4}> <20a6>/);
 });

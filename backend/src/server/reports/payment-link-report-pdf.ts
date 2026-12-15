@@ -1,5 +1,10 @@
 import { currencyMinorUnit } from "../payments/currency-service.js";
 import {
+  buildUnicodeFontObjects,
+  encodeUnicodePdfText,
+  hasUnicodePdfText,
+} from "../receipts/pdf-unicode-font.js";
+import {
   formatReportDate,
   statusLabels,
   type PaymentReport,
@@ -38,6 +43,13 @@ function textAt(
   size: number,
   bold = false,
 ): string {
+  // Helvetica cannot draw ₦ (or other non-WinAnsi characters): use the
+  // embedded Unicode font for those strings. Plain ASCII keeps Helvetica.
+  if (hasUnicodePdfText(text)) {
+    return `BT /F3 ${size} Tf 1 0 0 1 ${x} ${y} Tm ${encodeUnicodePdfText(
+      text,
+    )} Tj ET`;
+  }
   return `BT /${bold ? "F2" : "F1"} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${pdfEscape(
     text,
   )}) Tj ET`;
@@ -114,11 +126,15 @@ function columnWidths(columns: ReportColumn[], contentWidth: number): number[] {
 }
 
 function majorAmountText(value: number, currency: string): string {
-  const exponent = currencyMinorUnit(currency);
-  return `${currency} ${value.toLocaleString("en-US", {
+  const code = currency.toUpperCase();
+  const exponent = currencyMinorUnit(code);
+  const amount = value.toLocaleString("en-US", {
     minimumFractionDigits: exponent,
     maximumFractionDigits: exponent,
-  })}`;
+  });
+  // Naira uses ₦; every other currency keeps its explicit ISO code so a
+  // genuine foreign amount is never relabelled as naira.
+  return code === "NGN" ? `₦${amount}` : `${code} ${amount}`;
 }
 
 function cellText(
@@ -247,6 +263,8 @@ export function renderPaymentReportPdf(report: PaymentReport): Buffer {
   });
 
   const pageIds = pages.map((_, index) => 5 + index * 2);
+  // The embedded Unicode font (for ₦) follows the page/content objects.
+  const unicodeFont = buildUnicodeFontObjects(5 + pages.length * 2);
   const objects: string[] = [];
   objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
   objects[2] = `<< /Type /Pages /Kids [${pageIds
@@ -260,10 +278,14 @@ export function renderPaymentReportPdf(report: PaymentReport): Buffer {
     const contentId = pageId + 1;
     const content = `${page.join("\n")}\n`;
     objects[pageId] =
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Contents ${contentId} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>`;
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] /Contents ${contentId} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 ${unicodeFont.fontResourceId} 0 R >> >> >>`;
     objects[contentId] =
       `<< /Length ${Buffer.byteLength(content, "latin1")} >>\nstream\n${content}endstream`;
   });
+
+  for (const object of unicodeFont.objects) {
+    objects[object.id] = object.body;
+  }
 
   let pdf = "%PDF-1.4\n";
   const offsets: number[] = [];
