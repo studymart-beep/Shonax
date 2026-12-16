@@ -48,6 +48,7 @@ function NavItem({
   return (
     <Link
       href={href}
+      prefetch
       aria-current={active ? "page" : undefined}
       className={
         horizontal

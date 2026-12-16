@@ -53,6 +53,7 @@ export function createDetailsHandler(services: AppServices): RequestHandler {
       configured: cache.enabled,
       adapter: null,
       reachable: false,
+      metrics: { hits: 0, misses: 0, errors: 0, hitRate: null },
     });
 
     sendData(res, {

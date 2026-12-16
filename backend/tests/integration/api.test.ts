@@ -139,8 +139,45 @@ test("admin health details report cache health without credentials", async () =>
     configured: false,
     adapter: null,
     reachable: false,
+    metrics: { hits: 0, misses: 0, errors: 0, hitRate: null },
   });
   assert.doesNotMatch(JSON.stringify(response.body), /redis:\/\//i);
+});
+
+test("the dashboard uses one summary query, one revenue range and includes payouts", async () => {
+  const context = createTestContext({
+    dashboardCounts: {
+      paymentLinkCount: 3,
+      customerCount: 2,
+      transactionCount: 9,
+    },
+    payoutTotals: [
+      {
+        currency: "NGN",
+        status: "paid",
+        amountMinor: 25_000,
+        count: 1,
+        lastPayoutAt: "2026-12-10T10:00:00.000Z",
+      },
+    ],
+  });
+
+  const response = await request(context.app)
+    .get("/api/v1/dashboard?range=weekly")
+    .set(privateHeaders());
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.data.summary.paymentLinkCount, 3);
+  assert.equal(response.body.data.summary.customerCount, 2);
+  assert.equal(response.body.data.summary.transactionCount, 9);
+  assert.equal(response.body.data.payouts[0].status, "paid");
+
+  // Only the selected range was requested from the store.
+  assert.equal(context.calls.getDashboardOverview?.[0]?.[0], "weekly");
+  // The counts came from the summary RPC, so no count-only list queries ran.
+  assert.equal(context.calls.listPaymentLinks, undefined);
+  assert.equal(context.calls.listCustomers, undefined);
+  assert.equal(context.calls.listTransactions, undefined);
 });
 
 test("unapproved browser origins are rejected by CORS", async () => {

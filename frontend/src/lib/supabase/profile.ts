@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
 import { isSupabaseConfigured } from "./config";
 import { getSupabaseServerClient } from "./server";
@@ -25,7 +26,7 @@ export type ShonaxProfile = {
  * The browser-scoped private cache lets a prefetched dashboard route reuse the
  * row; profile edits expire it through the `profile` tag.
  */
-export async function getCurrentProfile(): Promise<ShonaxProfile | null> {
+async function loadCurrentProfile(): Promise<ShonaxProfile | null> {
   "use cache: private";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   cacheTag(CACHE_TAGS.profile);
@@ -47,3 +48,9 @@ export async function getCurrentProfile(): Promise<ShonaxProfile | null> {
   if (error) return null;
   return data;
 }
+
+/**
+ * Request-deduped profile lookup: the dashboard layout and page (plus any
+ * other caller in the same navigation) share one Supabase query.
+ */
+export const getCurrentProfile = cache(loadCurrentProfile);

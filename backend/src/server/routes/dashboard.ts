@@ -45,23 +45,38 @@ export function dashboardRouter(
       cacheKeys.merchantDashboard(auth.userId, currency, query.range),
       CACHE_TTL_SECONDS.merchantDashboard,
       async () => {
-        // Counts ship with the overview so the dashboard makes one request
-        // instead of also calling the links, customers and transactions lists.
-        const [overview, links, customers, transactions] = await Promise.all([
-          store.getDashboardOverview(auth.userId, currency, query.range),
-          store.listPaymentLinks(auth.userId, { limit: 1, offset: 0 }),
-          store.listCustomers(auth.userId, { limit: 1, offset: 0 }),
-          store.listTransactions(auth.userId, { limit: 1, offset: 0 }),
-        ]);
-        return {
-          ...overview,
-          summary: {
-            ...overview.summary,
-            paymentLinkCount: links.total,
-            customerCount: customers.total,
-            transactionCount: transactions.total,
-          },
-        };
+        const overview = await store.getDashboardOverview(
+          auth.userId,
+          currency,
+          query.range,
+        );
+
+        // Counts now come from the summary RPC. Until that migration is
+        // applied, fall back to the three count queries so the page is never
+        // wrong (only slower for that deployment).
+        let summary = overview.summary;
+        if (
+          summary.paymentLinkCount === undefined ||
+          summary.customerCount === undefined ||
+          summary.transactionCount === undefined
+        ) {
+          const [links, customers, transactions] = await Promise.all([
+            store.listPaymentLinks(auth.userId, { limit: 1, offset: 0 }),
+            store.listCustomers(auth.userId, { limit: 1, offset: 0 }),
+            store.listTransactions(auth.userId, { limit: 1, offset: 0 }),
+          ]);
+          summary = {
+            ...summary,
+            paymentLinkCount: summary.paymentLinkCount ?? links.total,
+            customerCount: summary.customerCount ?? customers.total,
+            transactionCount: summary.transactionCount ?? transactions.total,
+          };
+        }
+
+        // One API request carries the Overview payout card too.
+        const payouts = await store.payoutTotalsByCurrency(auth.userId);
+
+        return { ...overview, summary, payouts };
       },
     );
 

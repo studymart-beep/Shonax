@@ -24,6 +24,13 @@ export type CacheHealth = {
   configured: boolean;
   adapter: string | null;
   reachable: boolean;
+  /** Process-lifetime counters for measuring the cache hit rate. */
+  metrics: {
+    hits: number;
+    misses: number;
+    errors: number;
+    hitRate: number | null;
+  };
 };
 
 /**
@@ -181,6 +188,9 @@ export class RedisCacheAdapter implements CacheAdapter {
 }
 
 export class CacheService {
+  private readonly metrics = { hits: 0, misses: 0, errors: 0 };
+  private readonly inflight = new Map<string, Promise<unknown>>();
+
   constructor(
     private readonly adapter: CacheAdapter | null = null,
     private readonly namespace = "shonax:v1",
@@ -198,9 +208,14 @@ export class CacheService {
     if (!this.adapter) return null;
     try {
       const raw = await this.adapter.get(this.namespaced(key));
-      if (raw === null) return null;
+      if (raw === null) {
+        this.metrics.misses += 1;
+        return null;
+      }
+      this.metrics.hits += 1;
       return JSON.parse(raw) as T;
     } catch {
+      this.metrics.errors += 1;
       return null;
     }
   }
@@ -214,13 +229,16 @@ export class CacheService {
         ttlSeconds,
       );
     } catch {
-      // Fail open.
+      this.metrics.errors += 1;
     }
   }
 
   /**
    * Read-through helper. A cache failure always falls back to `load()`, so
    * Redis can never make a request fail.
+   *
+   * Concurrent misses for the same key share one load: a popular admin
+   * summary must not run the same Supabase RPC once per waiting request.
    */
   async getOrLoad<T>(
     key: string,
@@ -228,11 +246,25 @@ export class CacheService {
     load: () => Promise<T>,
   ): Promise<T> {
     if (!this.adapter) return load();
+
     const cached = await this.get<T>(key);
     if (cached !== null) return cached;
-    const value = await load();
-    await this.set(key, value, ttlSeconds);
-    return value;
+
+    const existing = this.inflight.get(key);
+    if (existing) return existing as Promise<T>;
+
+    const pending = (async () => {
+      try {
+        const value = await load();
+        await this.set(key, value, ttlSeconds);
+        return value;
+      } finally {
+        this.inflight.delete(key);
+      }
+    })();
+
+    this.inflight.set(key, pending);
+    return pending;
   }
 
   async delete(keys: string[]): Promise<void> {
@@ -251,8 +283,22 @@ export class CacheService {
    * and whether it answers a PING.
    */
   async health(): Promise<CacheHealth> {
+    const total = this.metrics.hits + this.metrics.misses;
+    const metrics = {
+      ...this.metrics,
+      hitRate:
+        total === 0
+          ? null
+          : Math.round((this.metrics.hits / total) * 1000) / 1000,
+    };
+
     if (!this.adapter) {
-      return { configured: false, adapter: null, reachable: false };
+      return {
+        configured: false,
+        adapter: null,
+        reachable: false,
+        metrics,
+      };
     }
     let reachable = false;
     try {
@@ -264,6 +310,7 @@ export class CacheService {
       configured: true,
       adapter: this.adapter.name,
       reachable,
+      metrics,
     };
   }
 

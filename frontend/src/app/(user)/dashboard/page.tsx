@@ -32,7 +32,6 @@ import {
 } from "@/lib/dashboard/payments";
 import { isEmailVerified, requireVerifiedUser } from "@/lib/supabase/auth";
 import { getCurrentProfile } from "@/lib/supabase/profile";
-import { getPayoutSummary } from "@/lib/api/resources";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -45,14 +44,13 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ period?: string | string[] }>;
 }) {
-  const [user, profile, format, resolvedSearchParams, paymentData, payoutSummary] =
+  const [user, profile, format, resolvedSearchParams, paymentData] =
     await Promise.all([
       requireVerifiedUser(),
       getCurrentProfile(),
       getDisplayFormat(),
       searchParams,
       getDashboardPaymentData(),
-      getPayoutSummary(),
     ]);
   const period = resolveSalesPeriod(resolvedSearchParams.period);
 
@@ -78,7 +76,7 @@ export default async function DashboardPage({
   const attempts = summary ? eligibleAttemptCount(summary) : 0;
   const rate = summary ? successRatePercent(summary) : null;
 
-  const payoutTotals = payoutSummary.ok ? payoutSummary.data.totals : null;
+  const payoutTotals = paymentData.state === "ready" ? paymentData.payouts : null;
   const ngnPayoutTotals =
     payoutTotals?.filter((row) => row.currency === "NGN") ?? null;
   const settledPayoutMinor = ngnPayoutTotals

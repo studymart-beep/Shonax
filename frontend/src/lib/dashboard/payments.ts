@@ -1,6 +1,7 @@
 import type {
   DashboardSummary,
   PaymentStatus as ApiPaymentStatus,
+  PayoutStatusTotal,
   RevenueRange,
   RevenueSeries,
   Transaction as ApiTransaction,
@@ -62,6 +63,8 @@ export type DashboardPaymentData =
       summary: PaymentSummary;
       series: RevenueSeries;
       transactions: RecentTransaction[];
+      /** Per-currency payout totals; null when the aggregate is unavailable. */
+      payouts: PayoutStatusTotal[] | null;
     }
   | {
       state: "unavailable";
@@ -145,5 +148,6 @@ export async function getDashboardPaymentData(): Promise<DashboardPaymentData> {
     summary: result.data.summary,
     series: result.data.series,
     transactions: result.data.transactions.map(mapTransaction),
+    payouts: result.data.payouts ?? null,
   };
 }

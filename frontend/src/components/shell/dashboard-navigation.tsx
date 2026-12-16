@@ -43,6 +43,7 @@ function DesktopNavLinks({ activeHref }: { activeHref: string | null }) {
                 <Link
                   key={item.id}
                   href={item.href}
+                  prefetch
                   aria-current={active ? "page" : undefined}
                   className={navLinkClasses(active)}
                 >

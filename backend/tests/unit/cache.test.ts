@@ -128,6 +128,7 @@ test("cache health reports reachability without configuration details", async ()
     configured: true,
     adapter: "memory",
     reachable: true,
+    metrics: { hits: 0, misses: 0, errors: 0, hitRate: null },
   });
 
   const failing = new CacheService(new FailingAdapter(), "test");
@@ -135,6 +136,7 @@ test("cache health reports reachability without configuration details", async ()
     configured: true,
     adapter: "failing",
     reachable: false,
+    metrics: { hits: 0, misses: 0, errors: 0, hitRate: null },
   });
 
   const disabled = new CacheService(null, "test");
@@ -142,7 +144,45 @@ test("cache health reports reachability without configuration details", async ()
     configured: false,
     adapter: null,
     reachable: false,
+    metrics: { hits: 0, misses: 0, errors: 0, hitRate: null },
   });
+});
+
+test("cache metrics count hits and misses for the production hit rate", async () => {
+  const cache = new CacheService(new MemoryCacheAdapter(), "test");
+
+  await cache.set("key", { value: 1 }, 60);
+  await cache.get("key");
+  await cache.get("key");
+  await cache.get("missing");
+
+  const health = await cache.health();
+  assert.equal(health.metrics.hits, 2);
+  assert.equal(health.metrics.misses, 1);
+  assert.equal(health.metrics.errors, 0);
+  assert.equal(health.metrics.hitRate, 0.667);
+});
+
+test("concurrent misses for one key run the loader once", async () => {
+  const cache = new CacheService(new MemoryCacheAdapter(), "test");
+  let loads = 0;
+  let release!: (value: string) => void;
+  const gate = new Promise<string>((resolve) => {
+    release = resolve;
+  });
+
+  const load = async () => {
+    loads += 1;
+    return gate;
+  };
+
+  const first = cache.getOrLoad("shared", 60, load);
+  const second = cache.getOrLoad("shared", 60, load);
+  release("value");
+
+  assert.equal(await first, "value");
+  assert.equal(await second, "value");
+  assert.equal(loads, 1);
 });
 
 test("cache errors are sanitized before they can be logged", () => {

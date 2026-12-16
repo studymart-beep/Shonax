@@ -67,6 +67,12 @@ export function createTestContext(options?: {
     string,
     { fullName: string; email: string; businessName: string | null }
   >;
+  /** Workspace counts returned by the dashboard summary RPC. */
+  dashboardCounts?: {
+    paymentLinkCount: number;
+    customerCount: number;
+    transactionCount: number;
+  };
   verifiedPayment?: VerifiedProviderPayment;
   webhookEvent?: VerifiedWebhookEvent;
   requireSignature?: string;
@@ -639,19 +645,36 @@ export function createTestContext(options?: {
       pendingCount: 0,
       failedCount: 0,
       activeLinkCount: 0,
+      ...(options?.dashboardCounts ?? {}),
     }),
-    getDashboardOverview: async () => ({
-      summary: {
-        currency: "USD",
-        revenueMinor: 0,
-        successfulCount: 0,
-        pendingCount: 0,
-        failedCount: 0,
-        activeLinkCount: 0,
-      },
-      series: { daily: [], weekly: [], monthly: [] },
-      transactions: [],
-    }),
+    getDashboardOverview: async (
+      _ownerId: string,
+      _currency: string,
+      range: string,
+    ) => {
+      calls.getDashboardOverview = [
+        ...(calls.getDashboardOverview ?? []),
+        [range],
+      ];
+      return {
+        summary: {
+          currency: "USD",
+          revenueMinor: 0,
+          successfulCount: 0,
+          pendingCount: 0,
+          failedCount: 0,
+          activeLinkCount: 0,
+          ...(options?.dashboardCounts ?? {}),
+        },
+        series: {
+          daily: [],
+          weekly: [],
+          monthly: [],
+          [range]: [],
+        },
+        transactions: [],
+      };
+    },
     listPaymentLinks: async (ownerId: string, options: unknown) => {
       calls.listPaymentLinks = [
         ...(calls.listPaymentLinks ?? []),

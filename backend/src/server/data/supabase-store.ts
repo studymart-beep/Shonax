@@ -641,23 +641,39 @@ export class SupabaseDataStore implements DataStore {
       pendingCount: number(raw.pendingCount ?? raw.pending_count),
       failedCount: number(raw.failedCount ?? raw.failed_count),
       activeLinkCount: number(raw.activeLinkCount ?? raw.active_link_count),
+      // Undefined (not zero) when the deployed RPC predates these counts, so
+      // the route can fall back to count queries instead of showing 0.
+      ...(raw.paymentLinkCount === undefined && raw.payment_link_count === undefined
+        ? {}
+        : { paymentLinkCount: number(raw.paymentLinkCount ?? raw.payment_link_count) }),
+      ...(raw.customerCount === undefined && raw.customer_count === undefined
+        ? {}
+        : { customerCount: number(raw.customerCount ?? raw.customer_count) }),
+      ...(raw.transactionCount === undefined && raw.transaction_count === undefined
+        ? {}
+        : { transactionCount: number(raw.transactionCount ?? raw.transaction_count) }),
     };
   }
 
   async getDashboardOverview(
     ownerId: string,
     currency: string,
-    _range: RevenueRange,
+    range: RevenueRange,
   ): Promise<DashboardOverview> {
-    const [summary, daily, weekly, monthly, transactions] = await Promise.all([
+    // Only the range the page is showing is aggregated. Switching period is a
+    // navigation, so the other two series would always be thrown away.
+    const [summary, points, transactions] = await Promise.all([
       this.getDashboardSummary(ownerId, currency),
-      this.revenueSeries(ownerId, currency, "daily"),
-      this.revenueSeries(ownerId, currency, "weekly"),
-      this.revenueSeries(ownerId, currency, "monthly"),
+      this.revenueSeries(ownerId, currency, range),
       this.listTransactions(ownerId, { limit: 5, offset: 0 }),
     ]);
 
-    const series: RevenueSeries = { daily, weekly, monthly };
+    const series: RevenueSeries = {
+      daily: [],
+      weekly: [],
+      monthly: [],
+      [range]: points,
+    };
 
     return {
       summary,

@@ -110,6 +110,12 @@ export type DashboardOverview = {
   summary: DashboardSummary;
   series: RevenueSeries;
   transactions: Transaction[];
+  /**
+   * Per-currency payout totals, included so the Overview page needs one API
+   * request instead of a separate payout-summary round trip. Null means the
+   * payout aggregate is unavailable, never zero.
+   */
+  payouts?: PayoutStatusTotal[] | null;
 };
 
 export type AccountProfile = {
