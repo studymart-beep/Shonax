@@ -1,14 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import Redis from "ioredis";
 import {
   CacheService,
   MemoryCacheAdapter,
+  sanitizeCacheError,
   type CacheAdapter,
 } from "../../src/server/cache/cache.js";
 import {
   configureMemoryCacheForTests,
   getCache,
   invalidateAdminCache,
+  invalidateAllFinancialCaches,
   invalidateMerchantCache,
   resetCache,
 } from "../../src/server/cache/index.js";
@@ -25,6 +28,9 @@ class FailingAdapter implements CacheAdapter {
     throw new Error("redis down");
   }
   async scanDelete(): Promise<void> {
+    throw new Error("redis down");
+  }
+  async ping(): Promise<boolean> {
     throw new Error("redis down");
   }
   async close(): Promise<void> {}
@@ -97,4 +103,73 @@ test("merchant invalidation clears only that merchant's keys", async () => {
   assert.equal(await cache.get("admin:overview:NGN"), null);
 
   resetCache();
+});
+
+test("a full financial invalidation clears every merchant and admin key", async () => {
+  configureMemoryCacheForTests();
+  const cache = getCache();
+
+  await cache.set("merchant:a:dashboard:NGN:daily", { total: 1 }, 60);
+  await cache.set("merchant:b:payouts:x", [{ id: "2" }], 60);
+  await cache.set("admin:payouts:x", [{ id: "3" }], 60);
+
+  await invalidateAllFinancialCaches();
+
+  assert.equal(await cache.get("merchant:a:dashboard:NGN:daily"), null);
+  assert.equal(await cache.get("merchant:b:payouts:x"), null);
+  assert.equal(await cache.get("admin:payouts:x"), null);
+
+  resetCache();
+});
+
+test("cache health reports reachability without configuration details", async () => {
+  const healthy = new CacheService(new MemoryCacheAdapter(), "test");
+  assert.deepEqual(await healthy.health(), {
+    configured: true,
+    adapter: "memory",
+    reachable: true,
+  });
+
+  const failing = new CacheService(new FailingAdapter(), "test");
+  assert.deepEqual(await failing.health(), {
+    configured: true,
+    adapter: "failing",
+    reachable: false,
+  });
+
+  const disabled = new CacheService(null, "test");
+  assert.deepEqual(await disabled.health(), {
+    configured: false,
+    adapter: null,
+    reachable: false,
+  });
+});
+
+test("cache errors are sanitized before they can be logged", () => {
+  assert.equal(
+    sanitizeCacheError(
+      new Error("connect ECONNREFUSED redis://default:supersecret@cache:6379"),
+    ),
+    "connect ECONNREFUSED redis://[redacted]@cache:6379",
+  );
+  assert.equal(
+    sanitizeCacheError(new Error("WRONGPASS invalid username-password pair")),
+    "WRONGPASS invalid username-password pair",
+  );
+});
+
+test("ioredis parses Upstash URLs and enables TLS only for rediss://", () => {
+  const tls = new Redis("rediss://default:password@example.upstash.io:6379", {
+    lazyConnect: true,
+  });
+  assert.equal(tls.options.host, "example.upstash.io");
+  assert.equal(tls.options.port, 6379);
+  assert.ok(tls.options.tls, "rediss:// must enable TLS");
+  tls.disconnect();
+
+  const plain = new Redis("redis://example.upstash.io:6379", {
+    lazyConnect: true,
+  });
+  assert.equal(plain.options.tls, undefined);
+  plain.disconnect();
 });

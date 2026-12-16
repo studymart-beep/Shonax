@@ -5,6 +5,7 @@ import { auditActor, requireAuthUser, requireStore } from "../app.js";
 import type { DataStore } from "../data/types.js";
 import {
   getCache,
+  invalidateAllFinancialCaches,
   invalidateFinancialCaches,
 } from "../cache/index.js";
 import {
@@ -555,7 +556,7 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       metadata: { status: body.status },
     });
 
-    await invalidateFinancialCaches();
+    await invalidateAllFinancialCaches();
     sendData(res, { id, status: body.status });
   });
 

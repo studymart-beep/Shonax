@@ -63,3 +63,15 @@ export async function invalidateFinancialCaches(
   if (ownerId) tasks.push(invalidateMerchantCache(ownerId));
   await Promise.all(tasks);
 }
+
+/**
+ * Invalidate every merchant scope plus admin summaries. Used by rare admin
+ * actions that change a record whose owner is not in hand (for example a
+ * dispute status update), so no merchant keeps a stale financial balance.
+ */
+export async function invalidateAllFinancialCaches(): Promise<void> {
+  await Promise.all([
+    getCache().deletePrefix("admin:"),
+    getCache().deletePrefix("merchant:"),
+  ]);
+}

@@ -61,6 +61,13 @@ The API is exposed under `/api/v1`. Success responses use
   exposed to `frontend/` or `admin/`.
 - `helmet`, explicit CORS origins, request IDs, per-IP rate limiting, bounded
   request bodies, structured logging, and graceful shutdown are enabled.
+- Redis is an optional read-model cache only. Without `REDIS_URL` the API reads
+  Supabase directly, and a Redis failure always falls back to the database.
+  Cached values exclude credentials, sessions and personal details, and are
+  invalidated on financial writes. The administrator-only
+  `GET /api/v1/health/details` reports `checks.cache` as
+  `{ configured, adapter, reachable }` without ever returning the Redis URL or
+  credentials.
 - Payment status changes only after server-side provider verification or a
   verified webhook signature. Browser redirects and request bodies cannot mark a
   payment successful.
@@ -210,7 +217,7 @@ Set these environment variables in Render (never commit them):
 | `REGISTRATION_EMAIL_WINDOW_MS` | No | Per-email cooldown window, default `900000` (15 min) |
 | `REGISTRATION_IP_LIMIT` | No | Secondary per-IP registration guard, default `60` per window (generous for shared networks) |
 | `REGISTRATION_IP_WINDOW_MS` | No | Per-IP registration window, default `900000` (15 min) |
-| `REDIS_URL` | No | Redis connection URL for the read-model cache, e.g. `redis://host:6379`. When empty, no caching is used and the API reads Supabase directly |
+| `REDIS_URL` | No | Redis connection URL for the read-model cache, e.g. `redis://host:6379`. Upstash and any TLS endpoint must use `rediss://` (ioredis enables TLS from the scheme). When empty, no caching is used and the API reads Supabase directly |
 | `CACHE_ENABLED` | No | Default `true`; set `false` to disable caching even when `REDIS_URL` is set |
 | `CACHE_NAMESPACE` | No | Key prefix for cached read models, default `shonax:v1` |
 | `ENABLE_API_DOCS` | No | Default `true` |

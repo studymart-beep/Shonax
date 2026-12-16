@@ -122,6 +122,27 @@ test("administrators can load the financial summary", async () => {
   assert.equal(response.body.data.merchantsTotal, 1);
 });
 
+test("admin health details report cache health without credentials", async () => {
+  const { app } = createTestContext();
+
+  const denied = await request(app)
+    .get("/api/v1/health/details")
+    .set(privateHeaders("customer-token"));
+  assert.equal(denied.status, 403);
+
+  const response = await request(app)
+    .get("/api/v1/health/details")
+    .set(privateHeaders("admin-token"));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body.data.checks.cache, {
+    configured: false,
+    adapter: null,
+    reachable: false,
+  });
+  assert.doesNotMatch(JSON.stringify(response.body), /redis:\/\//i);
+});
+
 test("unapproved browser origins are rejected by CORS", async () => {
   const { app } = createTestContext();
   const response = await request(app)

@@ -37,6 +37,28 @@ test("wildcard and pathful CORS origins are rejected", () => {
   );
 });
 
+test("Redis configuration only accepts redis:// or rediss:// URLs", () => {
+  assert.throws(
+    () =>
+      loadConfig({
+        NODE_ENV: "test",
+        REDIS_URL: "https://cache.example.com",
+      }),
+    ConfigurationError,
+  );
+
+  const tls = loadConfig({
+    NODE_ENV: "test",
+    REDIS_URL: "rediss://cache.example.com:6379",
+  });
+  assert.equal(tls.cache.enabled, true);
+  assert.equal(tls.cache.redisUrl, "rediss://cache.example.com:6379");
+
+  const plain = loadConfig({ NODE_ENV: "test" });
+  assert.equal(plain.cache.enabled, true);
+  assert.equal(plain.cache.redisUrl, null);
+});
+
 test("payment link validation rejects zero amounts and forged success status", () => {
   assert.equal(
     paymentLinkCreateSchema.safeParse({

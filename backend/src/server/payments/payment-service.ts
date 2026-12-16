@@ -358,6 +358,7 @@ export class PaymentService {
         ipAddress: null,
         userAgent: null,
       });
+      await invalidateFinancialCaches(payment.ownerId);
       await this.notifyPayment(payment, "failed");
       return { status: "failed", mismatch: true };
     }
@@ -376,6 +377,12 @@ export class PaymentService {
       // accrue or notify from this stale snapshot; report the stored status.
       const current = await this.store.getPaymentById(payment.id);
       return { status: current?.status ?? previousStatus, mismatch: false };
+    }
+
+    // Successful payments invalidate through accrueCommission below; every
+    // other status change still alters cached payment history.
+    if (verified.status !== "successful") {
+      await invalidateFinancialCaches(payment.ownerId);
     }
 
     // Reconciliation evidence only. The actual fee and the fee-inclusive
@@ -1281,6 +1288,10 @@ export class PaymentService {
       expectedStatus: payment.status,
     });
 
+    if (applied) {
+      await invalidateFinancialCaches(payment.ownerId);
+    }
+
     if (applied && this.notifications) {
       try {
         await this.notifications.buyerPaymentEmail(
@@ -1392,6 +1403,7 @@ export class PaymentService {
           paymentMethod: current.paymentMethod ?? undefined,
           expectedStatus: current.status,
         });
+        await invalidateFinancialCaches(current.ownerId);
       }
       return restored;
     }
@@ -1408,6 +1420,9 @@ export class PaymentService {
         paymentMethod: current.paymentMethod ?? undefined,
         expectedStatus: current.status,
       });
+      if (applied) {
+        await invalidateFinancialCaches(current.ownerId);
+      }
       if (applied && this.notifications) {
         try {
           await this.notifications.paymentStatusChanged(current, "disputed");

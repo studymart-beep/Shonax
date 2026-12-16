@@ -16,7 +16,24 @@ export interface CacheAdapter {
   set(key: string, value: string, ttlSeconds: number): Promise<void>;
   del(keys: string[]): Promise<void>;
   scanDelete(prefix: string): Promise<void>;
+  ping(): Promise<boolean>;
   close(): Promise<void>;
+}
+
+export type CacheHealth = {
+  configured: boolean;
+  adapter: string | null;
+  reachable: boolean;
+};
+
+/**
+ * Strip any connection URL userinfo from a client error before it is logged.
+ * ioredis errors normally contain only host/port, but credentials must never
+ * be able to reach the logs through an error message.
+ */
+export function sanitizeCacheError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replace(/(rediss?:\/\/)[^@\s]+@/gi, "$1[redacted]@");
 }
 
 export class MemoryCacheAdapter implements CacheAdapter {
@@ -64,6 +81,10 @@ export class MemoryCacheAdapter implements CacheAdapter {
     }
   }
 
+  async ping(): Promise<boolean> {
+    return true;
+  }
+
   async close(): Promise<void> {
     this.entries.clear();
   }
@@ -82,6 +103,8 @@ export class RedisCacheAdapter implements CacheAdapter {
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
       connectTimeout: 2_000,
+      keepAlive: 10_000,
+      connectionName: "shonax-api",
       retryStrategy: (times) => Math.min(times * 250, 5_000),
     });
 
@@ -89,7 +112,7 @@ export class RedisCacheAdapter implements CacheAdapter {
       if (this.warned) return;
       this.warned = true;
       this.logger.warn(
-        { err: error },
+        { cacheError: sanitizeCacheError(error) },
         "Redis cache unavailable; requests continue against the database",
       );
     });
@@ -146,6 +169,14 @@ export class RedisCacheAdapter implements CacheAdapter {
 
   async close(): Promise<void> {
     this.client.disconnect();
+  }
+
+  async ping(): Promise<boolean> {
+    try {
+      return (await this.client.ping()) === "PONG";
+    } catch {
+      return false;
+    }
   }
 }
 
@@ -212,6 +243,28 @@ export class CacheService {
   async deletePrefix(prefix: string): Promise<void> {
     if (!this.adapter) return;
     await this.adapter.scanDelete(this.namespaced(prefix));
+  }
+
+  /**
+   * Safe connection health for the admin health endpoint. It never returns
+   * the connection URL or credentials, only whether an adapter is configured
+   * and whether it answers a PING.
+   */
+  async health(): Promise<CacheHealth> {
+    if (!this.adapter) {
+      return { configured: false, adapter: null, reachable: false };
+    }
+    let reachable = false;
+    try {
+      reachable = await this.adapter.ping();
+    } catch {
+      reachable = false;
+    }
+    return {
+      configured: true,
+      adapter: this.adapter.name,
+      reachable,
+    };
   }
 
   async close(): Promise<void> {

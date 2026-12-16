@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import type { AppServices } from "../app.js";
+import { getCache } from "../cache/index.js";
 import { describeConfig } from "../config.js";
 import { sendData } from "../response.js";
 
@@ -47,6 +48,12 @@ export function createReadinessHandler(services: AppServices): RequestHandler {
 export function createDetailsHandler(services: AppServices): RequestHandler {
   return async (_req, res) => {
     const ready = await databaseOk(services);
+    const cache = getCache();
+    const cacheHealth = await withTimeout(cache.health(), 1_000, {
+      configured: cache.enabled,
+      adapter: null,
+      reachable: false,
+    });
 
     sendData(res, {
       status: ready ? "ok" : "degraded",
@@ -58,6 +65,8 @@ export function createDetailsHandler(services: AppServices): RequestHandler {
         notifications: services.config.notifications.configured
           ? "configured"
           : "unconfigured",
+        // Never includes the Redis URL or credentials.
+        cache: cacheHealth,
       },
       config: describeConfig(services.config),
     });

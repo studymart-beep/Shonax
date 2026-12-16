@@ -49,7 +49,14 @@ const envSchema = z.object({
     .default(15 * 60_000),
   // Optional Redis read-model cache. Without REDIS_URL the API runs exactly
   // as before against Supabase (no in-memory fallback in production).
-  REDIS_URL: z.string().trim().min(1).optional(),
+  // Upstash (and any TLS endpoint) must use the rediss:// scheme; ioredis
+  // enables TLS from the URL scheme, so certificates are verified normally.
+  REDIS_URL: z
+    .string()
+    .trim()
+    .min(1)
+    .regex(/^rediss?:\/\//, "must be a redis:// or rediss:// connection URL")
+    .optional(),
   CACHE_ENABLED: booleanish.default(true),
   CACHE_NAMESPACE: z.string().trim().min(1).default("shonax:v1"),
   ENABLE_API_DOCS: booleanish.default(true),
@@ -601,6 +608,7 @@ export function describeConfig(config: AppConfig) {
     paystackMode: config.payments.paystack.mode,
     fxProvider: config.fx.provider,
     apiDocsEnabled: config.apiDocsEnabled,
+    cacheEnabled: config.cache.enabled,
     corsOriginCount: config.corsOrigins.length,
     uploadBucket: config.uploads.bucket,
   };
