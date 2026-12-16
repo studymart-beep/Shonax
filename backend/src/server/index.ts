@@ -16,10 +16,18 @@ import { CurrencyService } from "./payments/currency-service.js";
 import { PaymentService } from "./payments/payment-service.js";
 import { DataStoreSettlementService } from "./payments/settlement.js";
 import { SupabaseCheckoutStorage } from "./storage/checkout-storage.js";
+import { configureCache, getCache } from "./cache/index.js";
 
 function bootstrap(): AppServices {
   const config = loadConfig();
   const logger = createLogger(config);
+
+  configureCache({
+    enabled: config.cache.enabled,
+    redisUrl: config.cache.redisUrl,
+    namespace: config.cache.namespace,
+    logger,
+  });
 
   const auth = config.supabase.configured
     ? new SupabaseAuthService(config, logger)
@@ -199,8 +207,12 @@ try {
         services.logger.error({ err: error }, "HTTP server close failed");
         process.exit(1);
       }
-      services.logger.info("SHONAX API stopped");
-      process.exit(0);
+      void getCache()
+        .close()
+        .finally(() => {
+          services.logger.info("SHONAX API stopped");
+          process.exit(0);
+        });
     });
   }
 

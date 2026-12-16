@@ -8,6 +8,7 @@ import {
   LinkIcon,
   ShieldCheckIcon,
   UsersIcon,
+  WalletIcon,
 } from "@/components/ui/icons";
 import { ProfileSummary } from "@/components/dashboard/profile-summary";
 import { QuickActions } from "@/components/dashboard/quick-actions";
@@ -31,6 +32,7 @@ import {
 } from "@/lib/dashboard/payments";
 import { isEmailVerified, requireVerifiedUser } from "@/lib/supabase/auth";
 import { getCurrentProfile } from "@/lib/supabase/profile";
+import { getPayoutSummary } from "@/lib/api/resources";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -43,13 +45,14 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ period?: string | string[] }>;
 }) {
-  const [user, profile, format, resolvedSearchParams, paymentData] =
+  const [user, profile, format, resolvedSearchParams, paymentData, payoutSummary] =
     await Promise.all([
       requireVerifiedUser(),
       getCurrentProfile(),
       getDisplayFormat(),
       searchParams,
       getDashboardPaymentData(),
+      getPayoutSummary(),
     ]);
   const period = resolveSalesPeriod(resolvedSearchParams.period);
 
@@ -74,6 +77,25 @@ export default async function DashboardPage({
   const totalTransactions = summary?.transactionCount ?? null;
   const attempts = summary ? eligibleAttemptCount(summary) : 0;
   const rate = summary ? successRatePercent(summary) : null;
+
+  const payoutTotals = payoutSummary.ok ? payoutSummary.data.totals : null;
+  const ngnPayoutTotals =
+    payoutTotals?.filter((row) => row.currency === "NGN") ?? null;
+  const settledPayoutMinor = ngnPayoutTotals
+    ? ngnPayoutTotals
+        .filter((row) => row.status === "paid")
+        .reduce((sum, row) => sum + row.amountMinor, 0)
+    : null;
+  const settledPayoutCount = ngnPayoutTotals
+    ? ngnPayoutTotals
+        .filter((row) => row.status === "paid")
+        .reduce((sum, row) => sum + row.count, 0)
+    : 0;
+  const pendingPayoutMinor = ngnPayoutTotals
+    ? ngnPayoutTotals
+        .filter((row) => row.status === "pending" || row.status === "processing")
+        .reduce((sum, row) => sum + row.amountMinor, 0)
+    : null;
 
   const formatCount = (value: number | null) =>
     value === null ? null : value.toLocaleString(format.language ?? "en");
@@ -153,7 +175,34 @@ export default async function DashboardPage({
             pending={totalCustomers === null}
           />
 
-          <div className="col-span-2 flex min-w-0 items-center gap-4 rounded-2xl bg-[#F0E9FA] fixed-light p-4 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-5 lg:col-span-4">
+          <Link
+            href={ROUTES.dashboardPayouts}
+            className="col-span-2 block min-w-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:col-span-1 lg:col-span-2"
+          >
+            <StatCard
+              label="Payout"
+              value={
+                settledPayoutMinor !== null
+                  ? formatMinorCurrency(settledPayoutMinor, "NGN", format)
+                  : null
+              }
+              note={
+                settledPayoutMinor === null
+                  ? "Payout history unavailable"
+                  : pendingPayoutMinor && pendingPayoutMinor > 0
+                    ? `${formatMinorCurrency(pendingPayoutMinor, "NGN", format)} pending settlement`
+                    : settledPayoutCount > 0
+                      ? `${settledPayoutCount} settled payout${settledPayoutCount === 1 ? "" : "s"}`
+                      : "No payouts yet · view payout details"
+              }
+              icon={WalletIcon}
+              tone="purple"
+              pending={settledPayoutMinor === null}
+              className="h-full"
+            />
+          </Link>
+
+          <div className="col-span-2 flex min-w-0 items-center gap-4 rounded-2xl bg-[#F0E9FA] fixed-light p-4 shadow-[0_18px_40px_-38px_rgba(16,61,50,0.45)] sm:p-5 lg:col-span-2">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#7C3AED] text-on-brand">
               <CheckIcon className="h-5 w-5" />
             </span>

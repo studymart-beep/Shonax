@@ -47,6 +47,11 @@ const envSchema = z.object({
     .int()
     .min(1000)
     .default(15 * 60_000),
+  // Optional Redis read-model cache. Without REDIS_URL the API runs exactly
+  // as before against Supabase (no in-memory fallback in production).
+  REDIS_URL: z.string().trim().min(1).optional(),
+  CACHE_ENABLED: booleanish.default(true),
+  CACHE_NAMESPACE: z.string().trim().min(1).default("shonax:v1"),
   ENABLE_API_DOCS: booleanish.default(true),
 
   SUPABASE_URL: optionalUrl,
@@ -167,6 +172,11 @@ export type AppConfig = {
     emailWindowMs: number;
     ipLimit: number;
     ipWindowMs: number;
+  };
+  cache: {
+    enabled: boolean;
+    redisUrl: string | null;
+    namespace: string;
   };
   apiDocsEnabled: boolean;
   supabase: {
@@ -496,6 +506,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       emailWindowMs: value.REGISTRATION_EMAIL_WINDOW_MS,
       ipLimit: value.REGISTRATION_IP_LIMIT,
       ipWindowMs: value.REGISTRATION_IP_WINDOW_MS,
+    },
+    cache: {
+      enabled: value.CACHE_ENABLED,
+      redisUrl: value.REDIS_URL ?? null,
+      namespace: value.CACHE_NAMESPACE,
     },
     apiDocsEnabled: value.ENABLE_API_DOCS,
     supabase: {

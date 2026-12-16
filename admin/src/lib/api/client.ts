@@ -8,6 +8,7 @@ import type {
   AdminOverview,
   AdminPaymentLink,
   AdminPayout,
+  AdminPayoutStatusSummary,
   AdminRefund,
   AdminSession,
   AdminTransaction,
@@ -290,8 +291,18 @@ export function getAdminPayouts(
       limit: options.limit,
       offset: options.offset,
       status: options.status,
+      search: options.search,
     })}`,
   );
+}
+
+export function getAdminPayoutSummary(): Promise<
+  AdminApiResult<{
+    currency: string;
+    totals: AdminPayoutStatusSummary[] | null;
+  }>
+> {
+  return adminApiFetch("/api/v1/admin/settlements/summary");
 }
 
 export function getAdminRefunds(

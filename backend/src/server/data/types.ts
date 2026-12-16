@@ -5,6 +5,7 @@ import type {
   AdminMerchantTotals,
   AdminOverview,
   AdminPaymentLinkStats,
+  AdminPayoutStatusSummary,
   AdminUser,
   AuditLog,
   CheckoutSubmission,
@@ -30,6 +31,7 @@ import type {
   PaymentStatus,
   Payout,
   PayoutAccount,
+  PayoutStatusTotal,
   PlatformSettings,
   ProviderEvent,
   Refund,
@@ -51,6 +53,7 @@ export type ListOptions = {
 /** Extra server-side filters used only by administrator listings. */
 export type AdminListOptions = ListOptions & {
   ownerId?: string;
+  ownerIds?: string[];
   action?: string;
   actorId?: string;
   actorRole?: string;
@@ -583,6 +586,8 @@ export interface DataStore {
 
   listCustomers(ownerId: string, options: ListOptions): Promise<ListResult<Customer>>;
   listPayouts(ownerId: string, options: ListOptions): Promise<ListResult<Payout>>;
+  /** Per-currency, per-status payout totals for one merchant. */
+  payoutTotalsByCurrency(ownerId: string): Promise<PayoutStatusTotal[] | null>;
   getReportSummary(ownerId: string, range: ReportRange): Promise<ReportSummary>;
 
   findOrCreateCustomer(ownerId: string, input: CustomerInput): Promise<string | null>;
@@ -768,7 +773,20 @@ export interface DataStore {
   ): Promise<Record<string, { fullName: string; email: string; businessName: string | null }>>;
   adminListProviderEvents(options: ListOptions): Promise<ListResult<ProviderEvent>>;
   adminListCommissions(options: ListOptions): Promise<ListResult<Commission>>;
-  adminListPayouts(options: ListOptions): Promise<ListResult<Payout & { ownerId: string }>>;
+  adminListPayouts(options: AdminListOptions): Promise<ListResult<Payout & { ownerId: string }>>;
+  /** Platform-wide payout totals per status for one currency. */
+  adminPayoutSummary(currency: string): Promise<AdminPayoutStatusSummary[] | null>;
+  /** Profile ids matching a merchant name/business/email search. */
+  searchProfileIds(search: string): Promise<string[]>;
+  /** Settlement bank details (masked) keyed by owner id. */
+  payoutAccountsByOwnerIds(
+    ownerIds: string[],
+  ): Promise<
+    Record<
+      string,
+      { bankName: string; accountNumber: string; verifiedAccountName: string | null }
+    >
+  >;
   adminListRefunds(options: ListOptions): Promise<ListResult<Refund>>;
   adminListDisputes(options: ListOptions): Promise<ListResult<Dispute>>;
   adminUpdateDispute(id: string, status: string): Promise<void>;

@@ -18,7 +18,8 @@ import type {
   PaymentLinkStats,
   PaymentLinkSummary,
   PaymentLinkWithStats,
-  Payout,
+  MerchantPayout,
+  PayoutStatusTotal,
   PayoutAccountResponse,
   PayoutBanksResponse,
   PublicPaymentLink,
@@ -318,7 +319,7 @@ export async function listCustomers(
 
 export async function listPayouts(
   options: { limit?: number; offset?: number; status?: string } = {},
-): Promise<ApiResult<Payout[]>> {
+): Promise<ApiResult<MerchantPayout[]>> {
   "use cache: private";
   cacheLife({ stale: 30, revalidate: 30, expire: 120 });
   cacheTag(CACHE_TAGS.payments);
@@ -330,6 +331,17 @@ export async function listPayouts(
       status: options.status,
     })}`,
   );
+}
+
+/** Exact payout totals from the settlement ledger, per currency/status. */
+export async function getPayoutSummary(): Promise<
+  ApiResult<{ totals: PayoutStatusTotal[] | null }>
+> {
+  "use cache: private";
+  cacheLife({ stale: 30, revalidate: 30, expire: 120 });
+  cacheTag(CACHE_TAGS.payments);
+
+  return await serverApiFetch("/api/v1/payouts/summary");
 }
 
 export async function getReportSummary(input: {

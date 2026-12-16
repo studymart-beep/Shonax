@@ -210,6 +210,9 @@ Set these environment variables in Render (never commit them):
 | `REGISTRATION_EMAIL_WINDOW_MS` | No | Per-email cooldown window, default `900000` (15 min) |
 | `REGISTRATION_IP_LIMIT` | No | Secondary per-IP registration guard, default `60` per window (generous for shared networks) |
 | `REGISTRATION_IP_WINDOW_MS` | No | Per-IP registration window, default `900000` (15 min) |
+| `REDIS_URL` | No | Redis connection URL for the read-model cache, e.g. `redis://host:6379`. When empty, no caching is used and the API reads Supabase directly |
+| `CACHE_ENABLED` | No | Default `true`; set `false` to disable caching even when `REDIS_URL` is set |
+| `CACHE_NAMESPACE` | No | Key prefix for cached read models, default `shonax:v1` |
 | `ENABLE_API_DOCS` | No | Default `true` |
 | `LOG_LEVEL` | No | Default `info` |
 | `SUPABASE_CHECKOUT_BUCKET` | No | Private storage bucket for checkout files (default `checkout-uploads`, created by migration) |

@@ -13,6 +13,7 @@ import {
   SlidersIcon,
   TrendingUpIcon,
   UsersIcon,
+  WalletIcon,
 } from "@/components/ui/icons";
 import type { DashboardNavIcon } from "@/components/shell/dashboard-nav";
 import { ROUTES } from "@/lib/routes";
@@ -47,6 +48,12 @@ const items: {
     description: "Track performance & insights",
     href: ROUTES.dashboardReports,
     icon: BarChartIcon,
+  },
+  {
+    label: "Payouts",
+    description: "Settlement and payout history",
+    href: ROUTES.dashboardPayouts,
+    icon: WalletIcon,
   },
   {
     label: "Settings",

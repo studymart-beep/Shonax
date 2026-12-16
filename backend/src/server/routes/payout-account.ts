@@ -6,6 +6,7 @@ import { parseBody } from "../middleware/validate.js";
 import { ApiError } from "../errors.js";
 import { z } from "zod";
 import type { CustomerPayoutAccount, PayoutAccount } from "../../contracts/index.js";
+import { invalidateFinancialCaches } from "../cache/index.js";
 import { normalizeSettlementCode } from "../payments/subaccount.js";
 
 /** Unwrap known API errors (validation, database 503, …) instead of masking them as 500. */
@@ -299,6 +300,7 @@ export function payoutAccountRouter(
             );
           }
 
+          await invalidateFinancialCaches(auth.userId);
           return sendData(res, {
             hasAccount: true,
             payout: toCustomerPayout(services, saved.payout),
@@ -360,6 +362,7 @@ export function payoutAccountRouter(
           );
         }
 
+        await invalidateFinancialCaches(auth.userId);
         sendData(res, { hasAccount: true, payout: toCustomerPayout(services, payout) });
       } catch (error) {
         services.logger.error({ err: error }, "payout-account post error");

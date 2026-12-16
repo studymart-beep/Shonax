@@ -10,7 +10,7 @@ export const ROUTES = {
   paymentLinks: "/admin/payment-links",
   transactions: "/admin/transactions",
   revenue: "/admin/revenue",
-  settlements: "/admin/settlements",
+  payouts: "/admin/payouts",
   activity: "/admin/activity",
   settings: "/admin/settings",
 } as const;

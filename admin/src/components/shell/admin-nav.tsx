@@ -20,7 +20,7 @@ const navItems = [
   { label: "Payment Links", href: ROUTES.paymentLinks, icon: CreditCardIcon },
   { label: "Transactions", href: ROUTES.transactions, icon: LayersIcon },
   { label: "Revenue & Commission", href: ROUTES.revenue, icon: PercentIcon },
-  { label: "Settlements", href: ROUTES.settlements, icon: BanknoteIcon },
+  { label: "Payouts", href: ROUTES.payouts, icon: BanknoteIcon },
   { label: "Activity Logs", href: ROUTES.activity, icon: ActivityIcon },
   { label: "Settings", href: ROUTES.settings, icon: SlidersIcon },
 ];

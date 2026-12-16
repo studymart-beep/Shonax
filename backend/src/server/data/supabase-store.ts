@@ -8,6 +8,7 @@ import type {
   AdminMerchantTotals,
   AdminOverview,
   AdminPaymentLinkStats,
+  AdminPayoutStatusSummary,
   AdminUser,
   AuditLog,
   CheckoutSubmission,
@@ -34,6 +35,7 @@ import type {
   PaymentStatus,
   Payout,
   PayoutAccount,
+  PayoutStatusTotal,
   PlatformSettings,
   ProviderEvent,
   Refund,
@@ -1961,7 +1963,7 @@ export class SupabaseDataStore implements DataStore {
     let query = this.client
       .from("payouts")
       .select(
-        "id, reference, amount_minor, currency, status, period_start, period_end, metadata, created_at, updated_at",
+        "id, reference, amount_minor, currency, status, period_start, period_end, metadata, provider, provider_payout_id, created_at, updated_at",
         { count: "exact" },
       )
       .eq("owner_id", ownerId)
@@ -1989,6 +1991,27 @@ export class SupabaseDataStore implements DataStore {
       }),
       total: count ?? 0,
     };
+  }
+
+  async payoutTotalsByCurrency(
+    ownerId: string,
+  ): Promise<PayoutStatusTotal[] | null> {
+    const { data, error } = await this.client.rpc("merchant_payout_summary", {
+      p_owner_id: ownerId,
+    });
+
+    if (error) {
+      if (isMissingRpc(error)) return null;
+      this.fail("payoutTotalsByCurrency", error);
+    }
+
+    return ((data ?? []) as Row[]).map((row) => ({
+      currency: text(row.currency),
+      status: text(row.status) as PayoutStatusTotal["status"],
+      amountMinor: number(row.amount_minor),
+      count: number(row.payout_count),
+      lastPayoutAt: nullableText(row.last_payout_at),
+    }));
   }
 
   async getReportSummary(ownerId: string, range: ReportRange): Promise<ReportSummary> {
@@ -3266,18 +3289,35 @@ export class SupabaseDataStore implements DataStore {
   }
 
   async adminListPayouts(
-    options: ListOptions,
+    options: AdminListOptions,
   ): Promise<ListResult<Payout & { ownerId: string }>> {
     let query = this.client
       .from("payouts")
       .select(
-        "id, owner_id, reference, amount_minor, currency, status, period_start, period_end, metadata, created_at, updated_at",
+        "id, owner_id, reference, amount_minor, currency, status, period_start, period_end, metadata, provider, provider_payout_id, created_at, updated_at",
         { count: "exact" },
       )
       .order("created_at", { ascending: false })
       .range(options.offset, options.offset + options.limit - 1);
 
     if (options.status) query = query.eq("status", options.status);
+    if (options.ownerId) query = query.eq("owner_id", options.ownerId);
+
+    const search = options.search
+      ? sanitizePostgrestSearch(options.search)
+      : "";
+    if (search) {
+      const filters = [
+        `reference.ilike.%${search}%`,
+        `provider_payout_id.ilike.%${search}%`,
+      ];
+      if (options.ownerIds && options.ownerIds.length > 0) {
+        filters.push(`owner_id.in.(${options.ownerIds.join(",")})`);
+      }
+      query = query.or(filters.join(","));
+    } else if (options.ownerIds && options.ownerIds.length > 0) {
+      query = query.in("owner_id", options.ownerIds);
+    }
 
     const { data, error, count } = await query;
     if (error) this.fail("adminListPayouts", error);
@@ -3298,6 +3338,73 @@ export class SupabaseDataStore implements DataStore {
       }),
       total: count ?? 0,
     };
+  }
+
+  async adminPayoutSummary(
+    currency: string,
+  ): Promise<AdminPayoutStatusSummary[] | null> {
+    const { data, error } = await this.client.rpc("admin_payout_summary", {
+      p_currency: currency,
+    });
+
+    if (error) {
+      if (isMissingRpc(error)) return null;
+      this.fail("adminPayoutSummary", error);
+    }
+
+    return ((data ?? []) as Row[]).map((row) => ({
+      status: text(row.status) as Payout["status"],
+      amountMinor: number(row.amount_minor),
+      count: number(row.payout_count),
+    }));
+  }
+
+  async searchProfileIds(search: string): Promise<string[]> {
+    const term = sanitizePostgrestSearch(search);
+    if (!term) return [];
+
+    const { data, error } = await this.client
+      .from("profiles")
+      .select("id")
+      .or(
+        `full_name.ilike.%${term}%,email.ilike.%${term}%,business_name.ilike.%${term}%`,
+      )
+      .limit(50);
+
+    if (error) this.fail("searchProfileIds", error);
+    return ((data ?? []) as Row[]).map((row) => text(row.id));
+  }
+
+  async payoutAccountsByOwnerIds(
+    ownerIds: string[],
+  ): Promise<
+    Record<
+      string,
+      { bankName: string; accountNumber: string; verifiedAccountName: string | null }
+    >
+  > {
+    const unique = [...new Set(ownerIds.filter(Boolean))];
+    if (unique.length === 0) return {};
+
+    const { data, error } = await this.client
+      .from("payout_accounts")
+      .select("owner_id, bank_name, account_number, verified_account_name")
+      .in("owner_id", unique);
+
+    if (error) this.fail("payoutAccountsByOwnerIds", error);
+
+    const result: Record<
+      string,
+      { bankName: string; accountNumber: string; verifiedAccountName: string | null }
+    > = {};
+    for (const row of (data ?? []) as Row[]) {
+      result[text(row.owner_id)] = {
+        bankName: text(row.bank_name),
+        accountNumber: text(row.account_number),
+        verifiedAccountName: nullableText(row.verified_account_name),
+      };
+    }
+    return result;
   }
 
   async adminListRefunds(options: ListOptions): Promise<ListResult<Refund>> {
@@ -3669,6 +3776,8 @@ function mapPayout(row: Row): Payout {
     periodEnd: nullableText(row.period_end),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
+    provider: nullableText(row.provider),
+    providerPayoutId: nullableText(row.provider_payout_id),
   };
 }
 

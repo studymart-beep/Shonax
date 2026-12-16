@@ -4,6 +4,15 @@ import type { PaymentLinkWithStats, PaymentStatus, PaymentLinkOverview } from ".
 import { PAYMENT_REPORT_TRANSACTION_COLUMNS } from "../../contracts/index.js";
 import type { AppServices } from "../app.js";
 import { auditActor, requireAuthUser, requireCheckoutStorage, requireStore } from "../app.js";
+import {
+  getCache,
+  invalidateMerchantCache,
+} from "../cache/index.js";
+import {
+  CACHE_TTL_SECONDS,
+  cacheFingerprint,
+  cacheKeys,
+} from "../cache/keys.js";
 import { ApiError } from "../errors.js";
 import { parseBody, parseParams, parseQuery } from "../middleware/validate.js";
 import { assertPlatformCurrency } from "../payments/platform-currency.js";
@@ -84,28 +93,38 @@ export function paymentLinksRouter(
     const auth = requireAuthUser(req);
     const store = requireStore(services);
     const options = parseQuery(req, paginationSchema);
-    const result = await store.listPaymentLinks(auth.userId, options);
-    const stats = await store.listPaymentLinkStats(
-      auth.userId,
-      result.items.map((link) => link.id),
+
+    const cache = getCache();
+    const payload = await cache.getOrLoad(
+      cacheKeys.merchantLinks(auth.userId, cacheFingerprint(options)),
+      CACHE_TTL_SECONDS.merchantLinks,
+      async () => {
+        const result = await store.listPaymentLinks(auth.userId, options);
+        const stats = await store.listPaymentLinkStats(
+          auth.userId,
+          result.items.map((link) => link.id),
+        );
+
+        const items: PaymentLinkWithStats[] = result.items.map((link) => ({
+          ...link,
+          stats: stats[link.id] ?? {
+            paymentLinkId: link.id,
+            successfulPayments: 0,
+            pendingPayments: 0,
+            failedPayments: 0,
+            collected: [],
+            lastPaymentAt: null,
+          },
+        }));
+
+        return { items, total: result.total };
+      },
     );
 
-    const items: PaymentLinkWithStats[] = result.items.map((link) => ({
-      ...link,
-      stats: stats[link.id] ?? {
-        paymentLinkId: link.id,
-        successfulPayments: 0,
-        pendingPayments: 0,
-        failedPayments: 0,
-        collected: [],
-        lastPaymentAt: null,
-      },
-    }));
-
-    sendData(res, items, 200, {
+    sendData(res, payload.items, 200, {
       limit: options.limit,
       offset: options.offset,
-      total: result.total,
+      total: payload.total,
     });
   });
 
@@ -143,6 +162,7 @@ export function paymentLinksRouter(
 
     await notifyLinkActivity(services, auth.userId, link, "created");
 
+    await invalidateMerchantCache(auth.userId);
     sendData(res, link, 201);
   });
 
@@ -500,6 +520,7 @@ export function paymentLinksRouter(
 
     await notifyLinkActivity(services, auth.userId, link, "updated");
 
+    await invalidateMerchantCache(auth.userId);
     sendData(res, link);
   });
 
@@ -529,6 +550,7 @@ export function paymentLinksRouter(
       metadata: { expiresAt: link.expiresAt, previousStatus: current.status },
     });
     await notifyLinkActivity(services, auth.userId, link, "updated");
+    await invalidateMerchantCache(auth.userId);
     sendData(res, link);
   });
 
@@ -555,6 +577,7 @@ export function paymentLinksRouter(
     });
 
     await notifyLinkActivity(services, auth.userId, link, "disabled");
+    await invalidateMerchantCache(auth.userId);
     sendData(res, { id, status: "disabled" });
   });
 
@@ -612,6 +635,7 @@ export function paymentLinksRouter(
       },
     });
 
+    await invalidateMerchantCache(auth.userId);
     sendData(res, {
       id,
       deleted: true,

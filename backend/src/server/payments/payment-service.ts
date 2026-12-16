@@ -14,6 +14,7 @@ import type {
   StoredRefund,
 } from "../data/types.js";
 import { ApiError } from "../errors.js";
+import { invalidateFinancialCaches } from "../cache/index.js";
 import type { Logger } from "../logger.js";
 import type { NotificationService } from "../notifications/notification-service.js";
 import { calculateCommissionMinor } from "./commission.js";
@@ -1245,6 +1246,8 @@ export class PaymentService {
     }
 
     await this.store.insertFinancialAdjustments(entries);
+    // Refund ledger changed: drop every cached financial read model.
+    await invalidateFinancialCaches(payment.ownerId);
 
     const totalRefunded = refunds.reduce(
       (sum, refund) => sum + refund.amountMinor,
@@ -1495,6 +1498,7 @@ export class PaymentService {
     }
 
     await this.store.insertFinancialAdjustments(entries);
+    await invalidateFinancialCaches(payment.ownerId);
 
     if (finalState !== "pending") {
       await this.store.setFinancialAdjustmentStatus(keys, finalState);
@@ -1685,6 +1689,10 @@ export class PaymentService {
       provider: this.provider.name,
       commissionBps: rateBps,
     });
+
+    // A collected payment changes merchant balances, payout records and the
+    // admin summaries at once.
+    await invalidateFinancialCaches(payment.ownerId);
   }
 
   async resolveBankAccount(

@@ -672,12 +672,39 @@ export type Payout = {
   periodEnd: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Settlement provider that executed the payout, when recorded. */
+  provider?: string | null;
+  /** Provider payout/settlement reference, when recorded. */
+  providerPayoutId?: string | null;
   /**
    * Sum of applied merchant ledger adjustments for the payment behind this
    * settlement (negative after a refund/chargeback). The stored payout amount
    * is never rewritten; the effective balance is amountMinor + this.
    */
   adjustmentsMinor?: number;
+};
+
+/** Per-currency, per-status payout totals for one merchant. */
+export type PayoutStatusTotal = {
+  currency: string;
+  status: PayoutStatus;
+  amountMinor: number;
+  count: number;
+  lastPayoutAt: string | null;
+};
+
+/** Merchant payout row with the destination bank account (masked). */
+export type MerchantPayout = Payout & {
+  bankName: string | null;
+  bankAccountNumber: string | null;
+  accountName: string | null;
+};
+
+/** Aggregate payout totals for the admin summary cards. */
+export type AdminPayoutStatusSummary = {
+  status: PayoutStatus;
+  amountMinor: number;
+  count: number;
 };
 
 export type ReportSummary = {
@@ -906,7 +933,12 @@ export type AdminTransaction = Transaction &
     commissionMinor: number | null;
   };
 
-export type AdminPayout = Payout & AdminOwnerInfo;
+export type AdminPayout = Payout &
+  AdminOwnerInfo & {
+    bankName: string | null;
+    bankAccountNumber: string | null;
+    accountName: string | null;
+  };
 
 export type AdminCommission = Commission & AdminOwnerInfo;
 

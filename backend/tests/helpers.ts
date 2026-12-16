@@ -49,6 +49,24 @@ export function createTestContext(options?: {
   subaccountCreationFailures?: number;
   /** Settlement banks returned by the fake provider bank list. */
   providerBanks?: Array<{ code: string; name: string }>;
+  /** Payout records returned by the merchant and admin payout lists. */
+  payouts?: import("../src/contracts/index.js").Payout[];
+  /** Merchant payout totals; null simulates a missing aggregate migration. */
+  payoutTotals?: import("../src/contracts/index.js").PayoutStatusTotal[] | null;
+  /** Admin payout totals; null simulates a missing aggregate migration. */
+  adminPayoutTotals?: import("../src/contracts/index.js").AdminPayoutStatusSummary[] | null;
+  /** Owner ids returned by a merchant-name search. */
+  profileSearchIds?: string[];
+  /** Bank details keyed by owner id for admin payout rows. */
+  payoutAccounts?: Record<
+    string,
+    { bankName: string; accountNumber: string; verifiedAccountName: string | null }
+  >;
+  /** Profile directory returned by profilesByIds. */
+  profiles?: Record<
+    string,
+    { fullName: string; email: string; businessName: string | null }
+  >;
   verifiedPayment?: VerifiedProviderPayment;
   webhookEvent?: VerifiedWebhookEvent;
   requireSignature?: string;
@@ -634,9 +652,41 @@ export function createTestContext(options?: {
       series: { daily: [], weekly: [], monthly: [] },
       transactions: [],
     }),
-    listPaymentLinks: async () => ({ items: [], total: 0 }),
+    listPaymentLinks: async (ownerId: string, options: unknown) => {
+      calls.listPaymentLinks = [
+        ...(calls.listPaymentLinks ?? []),
+        [ownerId, options],
+      ];
+      return { items: [], total: 0 };
+    },
     listCustomers: async () => ({ items: [], total: 0 }),
-    listPayouts: async () => ({ items: [], total: 0 }),
+    listPayouts: async (ownerId: string) => {
+      calls.listPayouts = [...(calls.listPayouts ?? []), [ownerId]];
+      const items = options?.payouts ?? [];
+      return { items, total: items.length };
+    },
+    payoutTotalsByCurrency: async () =>
+      options?.payoutTotals === undefined ? [] : options.payoutTotals,
+    adminPayoutSummary: async () =>
+      options?.adminPayoutTotals === undefined
+        ? []
+        : options.adminPayoutTotals,
+    searchProfileIds: async (search: string) => {
+      calls.searchProfileIds = [...(calls.searchProfileIds ?? []), [search]];
+      return options?.profileSearchIds ?? [];
+    },
+    payoutAccountsByOwnerIds: async () => options?.payoutAccounts ?? {},
+    adminListPayouts: async (adminOptions: { status?: string; ownerIds?: string[] }) => {
+      calls.adminListPayouts = [
+        ...(calls.adminListPayouts ?? []),
+        [adminOptions],
+      ];
+      const items = (options?.payouts ?? []).map((payout) => ({
+        ...payout,
+        ownerId: identities["customer-token"]!.id,
+      }));
+      return { items, total: items.length };
+    },
     adminOverview: async () => ({
       users: 1,
       activePaymentLinks: 0,
@@ -673,7 +723,7 @@ export function createTestContext(options?: {
     adminListPaymentLinks: async () => ({ items: [], total: 0 }),
     adminPaymentLinkStats: async () => ({}),
     adminMerchantTotals: async () => ({}),
-    profilesByIds: async () => ({}),
+    profilesByIds: async () => options?.profiles ?? {},
     adminListAuditLogs: async () => ({ items: [], total: 0 }),
     adminGetPlatformSettings: async () => ({
       commissionRateBps: 250,

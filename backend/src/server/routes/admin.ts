@@ -3,6 +3,15 @@ import { z } from "zod";
 import type { AppServices } from "../app.js";
 import { auditActor, requireAuthUser, requireStore } from "../app.js";
 import type { DataStore } from "../data/types.js";
+import {
+  getCache,
+  invalidateFinancialCaches,
+} from "../cache/index.js";
+import {
+  CACHE_TTL_SECONDS,
+  cacheFingerprint,
+  cacheKeys,
+} from "../cache/keys.js";
 import { ApiError } from "../errors.js";
 import { parseBody, parseParams, parseQuery } from "../middleware/validate.js";
 import { normalizeRefundStatus } from "../payments/refund-status.js";
@@ -55,7 +64,12 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
 
   router.get("/overview", async (_req, res) => {
     const store = requireStore(services);
-    const overview = await store.adminOverview(services.config.defaultCurrency);
+    const cache = getCache();
+    const overview = await cache.getOrLoad(
+      cacheKeys.adminOverview(services.config.defaultCurrency),
+      CACHE_TTL_SECONDS.adminSummary,
+      () => store.adminOverview(services.config.defaultCurrency),
+    );
     sendData(res, {
       ...overview,
       provider: {
@@ -67,8 +81,11 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
 
   router.get("/finance-summary", async (_req, res) => {
     const store = requireStore(services);
-    const summary = await store.adminFinancialSummary(
-      services.config.defaultCurrency,
+    const cache = getCache();
+    const summary = await cache.getOrLoad(
+      cacheKeys.adminFinanceSummary(services.config.defaultCurrency),
+      CACHE_TTL_SECONDS.adminSummary,
+      () => store.adminFinancialSummary(services.config.defaultCurrency),
     );
     if (!summary) {
       throw ApiError.unavailable(
@@ -176,7 +193,12 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
   router.get("/payment-links", async (req, res) => {
     const store = requireStore(services);
     const options = parseQuery(req, adminPaymentLinkQuerySchema);
-    const result = await store.adminListPaymentLinks(options);
+    const cache = getCache();
+    const result = await cache.getOrLoad(
+      cacheKeys.adminPaymentLinks(cacheFingerprint(options)),
+      CACHE_TTL_SECONDS.adminList,
+      () => store.adminListPaymentLinks(options),
+    );
     const owners = await ownerDirectory(
       store,
       result.items.map((item) => item.ownerId),
@@ -243,12 +265,39 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     );
   });
 
+  router.get("/settlements/summary", async (_req, res) => {
+    const store = requireStore(services);
+    const cache = getCache();
+    const totals = await cache.getOrLoad(
+      cacheKeys.adminPayoutSummary(services.config.defaultCurrency),
+      CACHE_TTL_SECONDS.adminSummary,
+      () => store.adminPayoutSummary(services.config.defaultCurrency),
+    );
+    sendData(res, {
+      currency: services.config.defaultCurrency,
+      totals,
+    });
+  });
+
   router.get("/settlements", async (req, res) => {
     const store = requireStore(services);
     const options = parseQuery(req, paginationSchema);
-    const result = await store.adminListPayouts(options);
+    const ownerIds = options.search
+      ? await store.searchProfileIds(options.search)
+      : undefined;
+    const cache = getCache();
+    const result = await cache.getOrLoad(
+      cacheKeys.adminPayouts(
+        cacheFingerprint({ ...options, ownerIds: ownerIds ?? null }),
+      ),
+      CACHE_TTL_SECONDS.adminList,
+      () => store.adminListPayouts({ ...options, ownerIds }),
+    );
     const owners = await ownerDirectory(
       store,
+      result.items.map((item) => item.ownerId),
+    );
+    const bankAccounts = await store.payoutAccountsByOwnerIds(
       result.items.map((item) => item.ownerId),
     );
 
@@ -257,6 +306,9 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       result.items.map((item) => ({
         ...item,
         ...owners(item.ownerId),
+        bankName: bankAccounts[item.ownerId]?.bankName ?? null,
+        bankAccountNumber: bankAccounts[item.ownerId]?.accountNumber ?? null,
+        accountName: bankAccounts[item.ownerId]?.verifiedAccountName ?? null,
       })),
       200,
       {
@@ -464,6 +516,7 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       },
     });
 
+    await invalidateFinancialCaches(payment.ownerId);
     sendData(res, { id: refundId, providerStatus: normalizedStatus }, 201);
   });
 
@@ -502,6 +555,7 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       metadata: { status: body.status },
     });
 
+    await invalidateFinancialCaches();
     sendData(res, { id, status: body.status });
   });
 
@@ -560,6 +614,7 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       metadata: { fields: Object.keys(body) },
     });
 
+    await invalidateFinancialCaches();
     sendData(res, settings);
   });
 
