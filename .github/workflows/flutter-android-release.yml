@@ -1,0 +1,92 @@
+name: Flutter Android Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "mobile_flutter/**"
+      - ".github/workflows/flutter-android-release.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    name: Build signed Flutter release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SHONAX_KEYSTORE_PASSWORD: ${{ secrets.SHONAX_KEYSTORE_PASSWORD }}
+      SHONAX_KEY_ALIAS: ${{ secrets.SHONAX_KEY_ALIAS }}
+      SHONAX_KEY_PASSWORD: ${{ secrets.SHONAX_KEY_PASSWORD }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+          if [ -d "$ANDROID_SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$ANDROID_SDK_ROOT/platforms/android-37" ]; then
+            ln -s android-37.0 "$ANDROID_SDK_ROOT/platforms/android-37"
+          fi
+
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not configured"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/shonax-android"
+          chmod 700 "$RUNNER_TEMP/shonax-android"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/shonax-android/shonax-release.jks"
+          chmod 600 "$RUNNER_TEMP/shonax-android/shonax-release.jks"
+          echo "SHONAX_KEYSTORE_FILE=$RUNNER_TEMP/shonax-android/shonax-release.jks" >> "$GITHUB_ENV"
+
+      - name: Install Flutter dependencies
+        working-directory: mobile_flutter
+        run: flutter pub get
+
+      - name: Build signed release APK
+        working-directory: mobile_flutter
+        run: flutter build apk --release
+
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+          APK="mobile_flutter/build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$APK"
+          "$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_SDK_ROOT/build-tools/37.0.0/aapt2" dump badging "$APK" | head -n 12
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: shonax-flutter-release-apk
+          path: mobile_flutter/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Clean up decoded keystore
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/shonax-android"
