@@ -2,12 +2,12 @@ name: Flutter Android Release APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - "mobile_flutter/**"
-      - ".github/workflows/flutter-android-release.yml"
+    push:
+      branches:
+        - main
+      paths:
+        - "mobile_flutter/**"
+        - ".github/workflows/flutter-android-release.yml"
 
 permissions:
   contents: read
@@ -21,6 +21,8 @@ jobs:
       SHONAX_KEYSTORE_PASSWORD: ${{ secrets.SHONAX_KEYSTORE_PASSWORD }}
       SHONAX_KEY_ALIAS: ${{ secrets.SHONAX_KEY_ALIAS }}
       SHONAX_KEY_PASSWORD: ${{ secrets.SHONAX_KEY_PASSWORD }}
+      ANDROID_HOME: /data/data/com.termux/files/home/android-sdk
+      ANDROID_SDK_ROOT: /data/data/com.termux/files/home/android-sdk
 
     steps:
       - name: Check out repository
@@ -39,14 +41,11 @@ jobs:
           cache: true
 
       - name: Accept Android SDK licences non-interactively
-        run: yes | sdkmanager --licenses > /dev/null || true
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
 
       - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
           if [ -d "$ANDROID_SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$ANDROID_SDK_ROOT/platforms/android-37" ]; then
             ln -s android-37.0 "$ANDROID_SDK_ROOT/platforms/android-37"
