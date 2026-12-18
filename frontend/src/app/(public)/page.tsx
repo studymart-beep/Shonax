@@ -10,6 +10,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   ClipboardListIcon,
+  DownloadIcon,
   GlobeIcon,
   LinkIcon,
   LockIcon,
@@ -19,6 +20,7 @@ import {
   UserRoundIcon,
 } from "@/components/ui/icons";
 import { DashboardPreview } from "@/components/public/dashboard-preview";
+import { DownloadOptions } from "@/components/public/download-options";
 
 export const metadata: Metadata = {
   title: { absolute: "SHONAX — Payments Made Simple." },
@@ -192,6 +194,13 @@ export default function HomePage() {
                 Create Your Payment Link
                 <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
               </Link>
+              <Link
+                href={ROUTES.download}
+                className={buttonClasses("secondary", "lg")}
+              >
+                <DownloadIcon className="h-4 w-4 text-brand-text" />
+                Download the App
+              </Link>
               <a
                 href="#how-it-works"
                 className={buttonClasses("secondary", "lg")}
@@ -231,6 +240,28 @@ export default function HomePage() {
 
           <div className="pb-8 pt-2 lg:pb-10">
             <DashboardPreview />
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- Native apps ---------- */}
+      <section id="download" className="scroll-mt-24 bg-[#f8f7f2] fixed-light py-16 sm:py-20">
+        <div className="mx-auto w-full max-w-5xl px-5 sm:px-8">
+          <SectionEyebrow label="SHONAX Mobile" />
+          <h2 className="mx-auto mt-3 max-w-2xl text-center text-3xl font-extrabold tracking-tight text-brand-text sm:text-4xl">
+            Your payment workspace, wherever you are.
+          </h2>
+          <p className="mx-auto mt-3 max-w-2xl text-center text-sm leading-7 text-ink/65">
+            The native app uses the same secure SHONAX APIs as the dashboard.
+            Download links appear only when a verified release is available.
+          </p>
+          <div className="mx-auto mt-9 max-w-3xl">
+            <DownloadOptions compact />
+          </div>
+          <div className="mt-8 text-center">
+            <Link href={ROUTES.download} className="text-sm font-semibold text-brand-text underline underline-offset-4">
+              View all download options
+            </Link>
           </div>
         </div>
       </section>

@@ -5,6 +5,7 @@
  */
 export const ROUTES = {
   home: "/",
+  download: "/download",
   terms: "/terms",
   privacy: "/privacy",
   signup: "/signup",

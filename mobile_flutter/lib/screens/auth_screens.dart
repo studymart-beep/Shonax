@@ -1,0 +1,863 @@
+library shonax_app.screens;
+
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../app_config.dart';
+import '../core/api_client.dart';
+import '../core/app_scope.dart';
+import '../core/auth_service.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+
+class AuthShell extends StatelessWidget {
+  const AuthShell({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.child,
+    this.footer,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget child;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: ShonaxColors.ivory,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: ResponsiveContainer(
+            maxWidth: 480,
+            padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const BrandMark(height: 54),
+                const SizedBox(height: 34),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.8,
+                    color: ShonaxColors.emerald,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  subtitle,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    height: 1.55,
+                    color: Color(0xFF66726B),
+                  ),
+                ),
+                const SizedBox(height: 26),
+                child,
+                if (footer != null) ...[const SizedBox(height: 22), footer!],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ErrorBanner extends StatelessWidget {
+  const ErrorBanner({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFCE7E7),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFF3C4C4)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.error_outline, size: 18, color: ShonaxColors.danger),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(fontSize: 13, color: ShonaxColors.danger),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class SuccessBanner extends StatelessWidget {
+  const SuccessBanner({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: ShonaxColors.emeraldSoft,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.check_circle_outline, size: 18, color: ShonaxColors.success),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(fontSize: 13, color: ShonaxColors.emeraldStrong),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _obscure = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final outcome = await AppScope.of(context).auth.signIn(
+            email: _email.text,
+            password: _password.text,
+          );
+      if (!mounted) return;
+      if (outcome.needsVerification) {
+        Navigator.of(context).pushNamed('/verify', arguments: _email.text.trim());
+      } else if (outcome.needsMfa) {
+        Navigator.of(context).pushReplacementNamed('/mfa');
+      }
+    } on AuthFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AuthShell(
+      title: 'Log in to SHONAX',
+      subtitle: 'Manage your payment links, payments and settlements in one place.',
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_error != null) ErrorBanner(message: _error!),
+            AppTextField(
+              controller: _email,
+              label: 'Email address',
+              hint: 'you@example.com',
+              prefixIcon: Icons.mail_outline_rounded,
+              keyboardType: TextInputType.emailAddress,
+              validator: (value) => value == null || !value.contains('@')
+                  ? 'Enter a valid email address.'
+                  : null,
+            ),
+            const SizedBox(height: 14),
+            AppTextField(
+              controller: _password,
+              label: 'Password',
+              hint: 'Enter your password',
+              prefixIcon: Icons.lock_outline_rounded,
+              obscureText: _obscure,
+              validator: (value) => value == null || value.isEmpty
+                  ? 'Enter your password.'
+                  : null,
+              suffix: IconButton(
+                onPressed: () => setState(() => _obscure = !_obscure),
+                icon: Icon(
+                  _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                  size: 20,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pushNamed('/forgot'),
+                child: const Text('Forgot password?'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton(
+              onPressed: _busy ? null : _submit,
+              child: _busy
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Log In'),
+            ),
+          ],
+        ),
+      ),
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Text('New to SHONAX? ', style: TextStyle(fontSize: 13)),
+          TextButton(
+            onPressed: () => Navigator.of(context).pushNamed('/signup'),
+            child: const Text('Create Account'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SignupScreen extends StatefulWidget {
+  const SignupScreen({super.key});
+
+  @override
+  State<SignupScreen> createState() => _SignupScreenState();
+}
+
+class _SignupScreenState extends State<SignupScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _phone = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _accepted = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _phone.dispose();
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openLegal(String path) async {
+    final uri = Uri.parse('${AppConfig.siteUrl}$path');
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+      setState(() => _error = 'Could not open $path.');
+    }
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (!_accepted) {
+      setState(() => _error = 'Accept the terms and privacy policy to continue.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await AppScope.of(context).auth.signUp(
+            fullName: _name.text,
+            email: _email.text,
+            phone: _phone.text,
+            password: _password.text,
+          );
+      if (!mounted) return;
+      await Navigator.of(context).pushReplacementNamed(
+        '/verify',
+        arguments: _email.text.trim(),
+      );
+    } on AuthFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AuthShell(
+      title: 'Create your account',
+      subtitle: 'Individual accounts only. Set up your workspace in a couple of minutes.',
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_error != null) ErrorBanner(message: _error!),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: ShonaxColors.emeraldSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.person_outline, size: 18, color: ShonaxColors.emerald),
+                  SizedBox(width: 9),
+                  Text(
+                    'Account type: Individual',
+                    style: TextStyle(fontSize: 13, color: ShonaxColors.emeraldStrong),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            AppTextField(
+              controller: _name,
+              label: 'Full name',
+              prefixIcon: Icons.person_outline,
+              validator: (value) => value == null || value.trim().length < 2
+                  ? 'Enter your full name.'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              controller: _email,
+              label: 'Email address',
+              prefixIcon: Icons.mail_outline_rounded,
+              keyboardType: TextInputType.emailAddress,
+              validator: (value) => value == null || !value.contains('@')
+                  ? 'Enter a valid email address.'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              controller: _phone,
+              label: 'Phone number',
+              prefixIcon: Icons.phone_outlined,
+              keyboardType: TextInputType.phone,
+              validator: (value) => value == null || value.trim().length < 7
+                  ? 'Enter a valid phone number.'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              controller: _password,
+              label: 'Password',
+              prefixIcon: Icons.lock_outline_rounded,
+              obscureText: true,
+              validator: (value) => value == null || value.length < 8
+                  ? 'Use at least 8 characters.'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              controller: _confirm,
+              label: 'Confirm password',
+              prefixIcon: Icons.lock_outline_rounded,
+              obscureText: true,
+              validator: (value) => value != _password.text
+                  ? 'Passwords do not match.'
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Checkbox(
+                  value: _accepted,
+                  onChanged: (value) => setState(() => _accepted = value ?? false),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 11),
+                    child: Text.rich(
+                      TextSpan(
+                        text: 'I agree to the ',
+                        style: const TextStyle(fontSize: 12.5),
+                        children: [
+                          WidgetSpan(
+                            child: InkWell(
+                              onTap: () => _openLegal('/terms'),
+                              child: const Text(
+                                'Terms',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: ShonaxColors.emerald,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const TextSpan(text: ' and '),
+                          WidgetSpan(
+                            child: InkWell(
+                              onTap: () => _openLegal('/privacy'),
+                              child: const Text(
+                                'Privacy Policy',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: ShonaxColors.emerald,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton(
+              onPressed: _busy ? null : _submit,
+              child: _busy
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Create Account'),
+            ),
+          ],
+        ),
+      ),
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Text('Already registered? ', style: TextStyle(fontSize: 13)),
+          TextButton(
+            onPressed: () => Navigator.of(context).pushReplacementNamed('/login'),
+            child: const Text('Log In'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ForgotPasswordScreen extends StatefulWidget {
+  const ForgotPasswordScreen({super.key});
+
+  @override
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  final _email = TextEditingController();
+  bool _busy = false;
+  String? _error;
+  String? _message;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _message = null;
+    });
+    try {
+      await AppScope.of(context).auth.sendPasswordReset(_email.text);
+      if (mounted) {
+        setState(() => _message = 'A secure reset link has been sent to your email.');
+      }
+    } on AuthFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AuthShell(
+        title: 'Reset your password',
+        subtitle: 'We will send a secure reset link to your registered email address.',
+        child: Form(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error != null) ErrorBanner(message: _error!),
+              if (_message != null) SuccessBanner(message: _message!),
+              AppTextField(
+                controller: _email,
+                label: 'Email address',
+                prefixIcon: Icons.mail_outline_rounded,
+                keyboardType: TextInputType.emailAddress,
+              ),
+              const SizedBox(height: 18),
+              ElevatedButton(
+                onPressed: _busy ? null : _submit,
+                child: _busy
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Send Reset Link'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pushReplacementNamed('/login'),
+                child: const Text('Back to Log In'),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class ResetPasswordScreen extends StatefulWidget {
+  const ResetPasswordScreen({super.key, required this.onDone});
+
+  final VoidCallback onDone;
+
+  @override
+  State<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
+}
+
+class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_password.text != _confirm.text) {
+      setState(() => _error = 'Passwords do not match.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final auth = AppScope.of(context).auth;
+      if (auth.session == null) {
+        throw const AuthFailure(
+          'This reset link is no longer active. Request a new one and open it on this device.',
+        );
+      }
+      await auth.updatePassword(_password.text);
+      if (!mounted) return;
+      widget.onDone();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Password updated. You are signed in.')),
+      );
+      Navigator.of(context).pushReplacementNamed('/dashboard');
+    } on AuthFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AuthShell(
+        title: 'Choose a new password',
+        subtitle: 'Use at least 8 characters. Your SHONAX account stays protected.',
+        child: Form(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_error != null) ErrorBanner(message: _error!),
+              AppTextField(
+                controller: _password,
+                label: 'New password',
+                prefixIcon: Icons.lock_outline_rounded,
+                obscureText: true,
+              ),
+              const SizedBox(height: 12),
+              AppTextField(
+                controller: _confirm,
+                label: 'Confirm new password',
+                prefixIcon: Icons.lock_outline_rounded,
+                obscureText: true,
+              ),
+              const SizedBox(height: 18),
+              ElevatedButton(
+                onPressed: _busy ? null : _submit,
+                child: _busy
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Update Password'),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class VerifyEmailScreen extends StatefulWidget {
+  const VerifyEmailScreen({super.key, this.email, this.info});
+
+  final String? email;
+  final String? info;
+
+  @override
+  State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
+}
+
+class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
+  bool _busy = false;
+  String? _message;
+  String? _error;
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = AppScope.of(context).auth;
+    final email = widget.email ?? auth.email ?? 'your email address';
+    return AuthShell(
+      title: 'Verify your email',
+      subtitle: 'Open the confirmation link we sent to $email, then return to SHONAX.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.info != null) SuccessBanner(message: widget.info!),
+          if (_error != null) ErrorBanner(message: _error!),
+          if (_message != null) SuccessBanner(message: _message!),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: ShonaxColors.emeraldSoft,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Icon(Icons.mark_email_read_outlined,
+                size: 40, color: ShonaxColors.emerald),
+          ),
+          const SizedBox(height: 22),
+          ElevatedButton(
+            onPressed: _busy
+                ? null
+                : () async {
+                    setState(() => _busy = true);
+                    try {
+                      await auth.resendVerification(email);
+                      if (mounted) setState(() => _message = 'Confirmation email sent again.');
+                    } on AuthFailure catch (error) {
+                      if (mounted) setState(() => _error = error.message);
+                    } finally {
+                      if (mounted) setState(() => _busy = false);
+                    }
+                  },
+            child: const Text('Resend Confirmation Email'),
+          ),
+          TextButton(
+            onPressed: () async {
+              await auth.signOut();
+              if (context.mounted) Navigator.of(context).pushReplacementNamed('/login');
+            },
+            child: const Text('Use a different account'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class MfaScreen extends StatefulWidget {
+  const MfaScreen({super.key});
+
+  @override
+  State<MfaScreen> createState() => _MfaScreenState();
+}
+
+class _MfaScreenState extends State<MfaScreen> {
+  final _code = TextEditingController();
+  final _recovery = TextEditingController();
+  bool _busy = false;
+  bool _showRecovery = false;
+  String? _error;
+  String? _factorName;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFactor();
+  }
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _recovery.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadFactor() async {
+    try {
+      final factors = await AppScope.of(context).auth._mfaFactorsForDisplay();
+      if (!mounted) return;
+      setState(() => _factorName = factors);
+    } catch (_) {
+      // Verification still works without a friendly name.
+    }
+  }
+
+  Future<void> _verify() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await AppScope.of(context).auth.verifyMfa(_code.text);
+    } on AuthFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _recover() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await AppScope.of(context).auth.recoverMfa(_recovery.text);
+    } on AuthFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AuthShell(
+        title: 'Two-step verification',
+        subtitle: 'Enter the 6-digit code from your authenticator app to continue.',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_error != null) ErrorBanner(message: _error!),
+            if (_factorName != null)
+              Container(
+                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: ShonaxColors.emeraldSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Connected method: $_factorName',
+                  style: const TextStyle(fontSize: 13, color: ShonaxColors.emeraldStrong),
+                ),
+              ),
+            AppTextField(
+              controller: _code,
+              label: 'Verification code',
+              hint: '000000',
+              prefixIcon: Icons.verified_user_outlined,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton(
+              onPressed: _busy ? null : _verify,
+              child: _busy
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Verify and Continue'),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => setState(() => _showRecovery = !_showRecovery),
+              child: Text(_showRecovery ? 'Use authenticator code' : 'Lost your device?'),
+            ),
+            if (_showRecovery) ...[
+              const SizedBox(height: 8),
+              AppTextField(
+                controller: _recovery,
+                label: 'Recovery code',
+                prefixIcon: Icons.key_outlined,
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: _busy ? null : _recover,
+                child: const Text('Use Recovery Code'),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Using a recovery code removes the existing verification method. You will be asked to sign in again.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF67736C)),
+              ),
+            ],
+            TextButton(
+              onPressed: () async {
+                await AppScope.of(context).auth.signOut();
+                if (context.mounted) Navigator.of(context).pushReplacementNamed('/login');
+              },
+              child: const Text('Log out'),
+            ),
+          ],
+        ),
+      );
+}
+
+extension _MfaDisplay on AuthService {
+  Future<String> _mfaFactorsForDisplay() async {
+    // Exposed through the public Supabase client so the UI never handles
+    // factor IDs or secrets; only a friendly label is displayed.
+    final client = Supabase.instance.client.auth;
+    final factors = await client.mfa.listFactors();
+    if (factors.totp.isNotEmpty) {
+      return factors.totp.first.friendlyName ?? 'Authenticator app';
+    }
+    if (factors.all.isNotEmpty) {
+      return factors.all.first.friendlyName ?? 'Two-step verification';
+    }
+    return 'Two-step verification';
+  }
+}
