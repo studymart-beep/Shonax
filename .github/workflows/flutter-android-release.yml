@@ -21,8 +21,8 @@ jobs:
       SHONAX_KEYSTORE_PASSWORD: ${{ secrets.SHONAX_KEYSTORE_PASSWORD }}
       SHONAX_KEY_ALIAS: ${{ secrets.SHONAX_KEY_ALIAS }}
       SHONAX_KEY_PASSWORD: ${{ secrets.SHONAX_KEY_PASSWORD }}
-      ANDROID_HOME: /data/data/com.termux/files/home/android-sdk
-      ANDROID_SDK_ROOT: /data/data/com.termux/files/home/android-sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Check out repository
@@ -42,11 +42,11 @@ jobs:
 
       - name: Accept Android SDK licences non-interactively
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+          /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
           if [ -d "$ANDROID_SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$ANDROID_SDK_ROOT/platforms/android-37" ]; then
             ln -s android-37.0 "$ANDROID_SDK_ROOT/platforms/android-37"
           fi
