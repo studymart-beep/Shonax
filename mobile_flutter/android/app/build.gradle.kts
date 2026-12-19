@@ -84,10 +84,15 @@ kotlin {
     }
 }
 
-dependencies {
-    implementation("com.google.android.play:feature-delivery:2.1.0")
-}
+
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Play Core tasks classes are referenced by Flutter's engine
+    // (PlayStoreDeferredComponentManager) even though SHONAX is a standalone
+    // APK that never uses Play Feature Delivery. Kept so R8 does not strip them.
+    implementation("com.google.android.play:feature-delivery:2.1.0")
 }
