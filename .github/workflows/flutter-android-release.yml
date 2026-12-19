@@ -2,12 +2,12 @@ name: Flutter Android Release APK
 
 on:
   workflow_dispatch:
-    push:
-      branches:
-        - main
-      paths:
-        - "mobile_flutter/**"
-        - ".github/workflows/flutter-android-release.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "mobile_flutter/**"
+      - ".github/workflows/flutter-android-release.yml"
 
 permissions:
   contents: read
