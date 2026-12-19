@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - inspect/fix-r8
     paths:
       - "mobile_flutter/**"
       - ".github/workflows/flutter-android-release.yml"
