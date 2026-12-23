@@ -11,11 +11,21 @@ import {
 import {
   APK_FILE_NAME,
   APK_MIME_TYPE,
+  APK_PLATFORM_LABEL,
+  APK_SIZE_LABEL,
+  APK_VERSION,
   OPEN_DOWNLOADS_INTENT,
   downloadStorageKey,
   isAndroidUserAgent,
   isRecentDownload,
 } from "@/lib/downloads/android";
+
+const APK_DETAILS: [string, string][] = [
+  ["File", APK_FILE_NAME],
+  ["Version", APK_VERSION],
+  ["Size", APK_SIZE_LABEL],
+  ["Platform", APK_PLATFORM_LABEL],
+];
 
 const DOWNLOAD_EVENT = "shonax-apk-download-changed";
 const noSubscription = () => () => {};
@@ -138,6 +148,17 @@ export function AndroidDownload({ apkUrl }: { apkUrl: string }) {
               ) : null}
             </div>
 
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl bg-ivory/70 px-3 py-2.5 text-[11px] sm:grid-cols-4">
+              {APK_DETAILS.map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                  <dt className="text-ink/45">{label}</dt>
+                  <dd className="mt-0.5 break-words font-semibold leading-4 text-ink/75">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+
             {!isAndroid ? (
               <p className="mt-2 text-[11px] leading-5 text-ink/45">
                 The APK installs on Android phones and tablets only.
@@ -190,8 +211,9 @@ export function AndroidDownload({ apkUrl }: { apkUrl: string }) {
             <InfoIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <p>
               Android decides whether the installer opens automatically; no
-              website can install an app silently. If the download failed or
-              was interrupted, tap Download again above.
+              website can install an app silently. If Chrome warns about
+              downloading an APK, choose “Download anyway”. If the download
+              failed or was interrupted, tap Download again above.
             </p>
           </div>
 

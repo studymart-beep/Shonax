@@ -10,6 +10,11 @@
 export const APK_FILE_NAME = "SHONAX.apk";
 export const APK_MIME_TYPE = "application/vnd.android.package-archive";
 
+// Update these together with each published release.
+export const APK_VERSION = "1.0.1";
+export const APK_SIZE_LABEL = "56.5 MB";
+export const APK_PLATFORM_LABEL = "Android 10 and above";
+
 /** How long a started download is remembered to avoid repeat downloads. */
 export const RECENT_DOWNLOAD_WINDOW_MS = 24 * 60 * 60 * 1000;
 
