@@ -36,6 +36,13 @@ yarn-error.log*
 !frontend/.env.example
 !admin/.env.example
 
+# signing credentials: keystores and property files with passwords are
+# supplied out-of-band and must never be committed
+*.jks
+*.keystore
+keystore.properties
+key.properties
+
 # vercel
 .vercel
 
