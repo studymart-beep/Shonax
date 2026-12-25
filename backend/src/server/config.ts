@@ -59,7 +59,8 @@ const envSchema = z.object({
     .optional(),
   CACHE_ENABLED: booleanish.default(true),
   CACHE_NAMESPACE: z.string().trim().min(1).default("shonax:v1"),
-  ENABLE_API_DOCS: booleanish.default(true),
+  // API docs are an operator aid and are off unless explicitly enabled.
+  ENABLE_API_DOCS: booleanish.default(false),
 
   SUPABASE_URL: optionalUrl,
   SUPABASE_ANON_KEY: z.string().trim().optional(),
@@ -166,6 +167,12 @@ const envSchema = z.object({
     .max(3_600_000)
     .default(60_000),
   MFA_RECOVERY_CODE_COUNT: z.coerce.number().int().min(5).max(20).default(10),
+  MFA_RECOVERY_LIMIT: z.coerce.number().int().min(1).default(5),
+  MFA_RECOVERY_WINDOW_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .default(15 * 60_000),
 });
 
 export type AppConfig = {
@@ -242,6 +249,8 @@ export type AppConfig = {
   };
   mfa: {
     recoveryCodeCount: number;
+    recoveryLimit: number;
+    recoveryWindowMs: number;
   };
   databaseHealthTimeoutMs: number;
   paymentReconciliationIntervalMs: number;
@@ -586,6 +595,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     mfa: {
       recoveryCodeCount: value.MFA_RECOVERY_CODE_COUNT,
+      recoveryLimit: value.MFA_RECOVERY_LIMIT,
+      recoveryWindowMs: value.MFA_RECOVERY_WINDOW_MS,
     },
     databaseHealthTimeoutMs: value.DATABASE_HEALTH_TIMEOUT_MS,
     paymentReconciliationIntervalMs: value.PAYMENT_RECONCILIATION_INTERVAL_MS,

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Role } from "../../auth/roles.js";
 import type {
@@ -1113,10 +1114,21 @@ export class SupabaseDataStore implements DataStore {
   }
 
   async listPaymentLinkAudit(
-    _ownerId: string,
+    ownerId: string,
     linkId: string,
     limit: number,
   ): Promise<PaymentLinkAuditEntry[]> {
+    // Ownership is enforced before reading audit rows; the audit table itself
+    // has no owner column, so we only expose rows for a link the caller owns.
+    const { data: link, error: linkError } = await this.client
+      .from("payment_links")
+      .select("id")
+      .eq("id", linkId)
+      .eq("owner_id", ownerId)
+      .maybeSingle<{ id: string }>();
+    if (linkError) this.fail("listPaymentLinkAudit.owner", linkError);
+    if (!link) return [];
+
     const { data, error } = await this.client
       .from("audit_logs")
       .select("id, action, actor_id, actor_role, metadata, created_at")
@@ -1842,7 +1854,10 @@ export class SupabaseDataStore implements DataStore {
       .range(options.offset, options.offset + options.limit - 1);
 
     if (options.status) query = query.eq("status", options.status);
-    if (options.search) query = query.ilike("reference", `%${options.search}%`);
+    if (options.search) {
+      const search = sanitizePostgrestSearch(options.search);
+      if (search) query = query.ilike("reference", `%${search}%`);
+    }
     if (options.from) query = query.gte("created_at", options.from);
     if (options.to) query = query.lte("created_at", options.to);
 
@@ -2609,14 +2624,17 @@ export class SupabaseDataStore implements DataStore {
 
   async findRefundByProviderReference(
     providerReference: string,
+    paymentId?: string,
   ): Promise<StoredRefund | null> {
-    const { data, error } = await this.client
+    let query = this.client
       .from("refunds")
       .select(
         "id, payment_id, owner_id, amount_minor, currency, status, reason, provider_refund_id, provider_refund_reference, created_at",
       )
-      .eq("provider_refund_reference", providerReference)
-      .maybeSingle<Row>();
+      .eq("provider_refund_reference", providerReference);
+    if (paymentId) query = query.eq("payment_id", paymentId);
+
+    const { data, error } = await query.maybeSingle<Row>();
 
     if (error) this.fail("findRefundByProviderReference", error);
     return data ? mapStoredRefund(data) : null;
@@ -2657,6 +2675,8 @@ export class SupabaseDataStore implements DataStore {
           .from("disputes")
           .select("id")
           .eq("provider_dispute_id", input.providerDisputeId)
+          .eq("payment_id", input.paymentId)
+          .eq("owner_id", input.ownerId)
           .maybeSingle<{ id: string }>()
       : null;
 
@@ -2792,6 +2812,27 @@ export class SupabaseDataStore implements DataStore {
     return { id: data.id, duplicate: false };
   }
 
+  async claimProviderEvent(
+    id: string,
+    previousError: string | null,
+  ): Promise<boolean> {
+    const token = `processing:${randomUUID()}`;
+    let query = this.client
+      .from("payment_provider_events")
+      .update({ processing_error: token, processed_at: null })
+      .eq("id", id)
+      .is("processed_at", null);
+
+    query =
+      previousError === null
+        ? query.is("processing_error", null)
+        : query.eq("processing_error", previousError);
+
+    const { data, error } = await query.select("id").maybeSingle<{ id: string }>();
+    if (error) this.fail("claimProviderEvent", error);
+    return Boolean(data?.id);
+  }
+
   async finishProviderEvent(
     id: string,
     status: "processed" | "failed",
@@ -2821,8 +2862,9 @@ export class SupabaseDataStore implements DataStore {
     });
 
     if (error) {
-      // Audit failures are logged but never hide the result of a safe read.
-      this.logger.error({ err: error }, "Audit log write failed");
+      // Security-sensitive audit writes must fail closed so callers cannot
+      // complete a privileged action without an audit trail.
+      this.fail("audit", error);
     }
   }
 
@@ -3378,7 +3420,10 @@ export class SupabaseDataStore implements DataStore {
       .range(options.offset, options.offset + options.limit - 1);
 
     if (options.status) query = query.eq("status", options.status);
-    if (options.search) query = query.ilike("reference", `%${options.search}%`);
+    if (options.search) {
+      const search = sanitizePostgrestSearch(options.search);
+      if (search) query = query.ilike("reference", `%${search}%`);
+    }
     if (options.from) query = query.gte("created_at", options.from);
     if (options.to) query = query.lte("created_at", options.to);
 
@@ -3525,7 +3570,8 @@ export class SupabaseDataStore implements DataStore {
       .range(options.offset, options.offset + options.limit - 1);
 
     if (options.search) {
-      query = query.ilike("provider_event_id", `%${options.search}%`);
+      const search = sanitizePostgrestSearch(options.search);
+      if (search) query = query.ilike("provider_event_id", `%${search}%`);
     }
 
     const { data, error, count } = await query;

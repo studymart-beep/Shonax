@@ -80,7 +80,8 @@ export function createApp(services: AppServices) {
       },
     }),
   );
-  app.use(express.urlencoded({ extended: false, limit: services.config.bodyLimit }));
+  // Every API endpoint accepts JSON only (or a signed raw webhook body), so
+  // form-urlencoded parsing is deliberately not registered.
   app.use("/api/v1", apiRateLimiter(services.config));
 
   app.get("/health", (_req, res) => {

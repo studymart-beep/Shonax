@@ -1,5 +1,5 @@
 import { rateLimit } from "express-rate-limit";
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import type { AppConfig } from "../config.js";
 
 export function apiRateLimiter(config: AppConfig): RequestHandler {
@@ -33,6 +33,34 @@ export function publicRateLimiter(config: AppConfig): RequestHandler {
         error: {
           code: "rate_limited",
           message: "Too many requests. Please try again later.",
+        },
+        requestId: res.req.requestId,
+      });
+    },
+  });
+}
+
+/**
+ * Per-account limit for backup recovery-code attempts. Applied after bearer
+ * authentication so the key is the authenticated user id, not a spoofable
+ * header. Combined with the global API limiter this bounds both online
+ * guessing per account and spray attempts across accounts.
+ */
+export function mfaRecoveryRateLimiter(config: AppConfig): RequestHandler {
+  return rateLimit({
+    windowMs: config.mfa.recoveryWindowMs,
+    limit: config.mfa.recoveryLimit,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    keyGenerator: (req) => {
+      const auth = (req as Request).auth;
+      return auth?.userId ? `mfa-recovery:${auth.userId}` : "mfa-recovery:anonymous";
+    },
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: {
+          code: "mfa_recovery_rate_limited",
+          message: "Too many recovery attempts. Please wait and try again.",
         },
         requestId: res.req.requestId,
       });

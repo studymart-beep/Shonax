@@ -755,6 +755,7 @@ export interface DataStore {
 
   findRefundByProviderReference(
     providerReference: string,
+    paymentId?: string,
   ): Promise<StoredRefund | null>;
 
   /** Oldest pending refund for a payment with this amount, for webhook matching. */
@@ -781,6 +782,11 @@ export interface DataStore {
   ): Promise<void>;
 
   recordProviderEvent(input: ProviderEventInput): Promise<ProviderEventRecord>;
+  /**
+   * Claim a previously-failed or in-flight duplicate event for reprocessing.
+   * Returns true only for the caller that won the compare-and-set claim.
+   */
+  claimProviderEvent(id: string, previousError: string | null): Promise<boolean>;
   finishProviderEvent(
     id: string,
     status: "processed" | "failed",

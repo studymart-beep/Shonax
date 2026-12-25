@@ -353,6 +353,14 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     const result = body.ownerId
       ? await services.payoutSettlementService.reconcileMerchant(body.ownerId)
       : await services.payoutSettlementService.reconcile(20);
+    const store = requireStore(services);
+    await store.audit({
+      ...auditActor(req),
+      action: "admin.settlements.reconciled",
+      resourceType: "payout",
+      resourceId: body.ownerId ?? null,
+      metadata: { ownerScoped: Boolean(body.ownerId) },
+    });
     sendData(res, result);
   });
 
@@ -373,6 +381,14 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       z.object({ reference: z.string().trim().min(1).max(128) }),
     );
     const result = await services.paymentService.reconcileByReference(reference);
+    const store = requireStore(services);
+    await store.audit({
+      ...auditActor(req),
+      action: "admin.payment.reconciled",
+      resourceType: "payment",
+      resourceId: reference,
+      metadata: { reference, status: result.status },
+    });
     sendData(res, result);
   });
 
@@ -380,11 +396,40 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     const store = requireStore(services);
     const options = parseQuery(req, paginationSchema);
     const result = await store.adminListRefunds(options);
+    const owners = await ownerDirectory(
+      store,
+      result.items.map((item) => item.ownerId),
+    );
 
-    // Best-effort reconciliation: refresh pending refunds that already
-    // have a provider reference so their stored status (and the payment's
-    // refunded state) eventually converges without manual intervention.
-    // Failures here never fail the list request.
+    sendData(
+      res,
+      result.items.map((item) => ({ ...item, ...owners(item.ownerId) })),
+      200,
+      {
+        limit: options.limit,
+        offset: options.offset,
+        total: result.total,
+      },
+    );
+  });
+
+  /**
+   * Reconcile pending refunds against the provider and backfill ledger rows.
+   * Side-effecting work is kept out of GET /refunds.
+   */
+  router.post("/refunds/reconcile", async (req, res) => {
+    const store = requireStore(services);
+    const body = parseBody(
+      req,
+      z.object({
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+        offset: z.coerce.number().int().min(0).default(0),
+      }),
+    );
+    const result = await store.adminListRefunds(body);
+    let updated = 0;
+    let ledgerRepairs = 0;
+
     if (services.provider.getRefundStatus && services.provider.configured) {
       for (const refund of result.items) {
         if (refund.status !== "pending" || !refund.providerRefundId) continue;
@@ -401,21 +446,21 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
                 ? { providerRefundReference: current.reference }
                 : {}),
             });
-            refund.status = normalized;
+            updated += 1;
             if (normalized === "succeeded") {
-              await services.paymentService?.applySucceededRefunds(
-                refund.paymentId,
-              );
+              await services.paymentService?.applySucceededRefunds(refund.paymentId);
+              ledgerRepairs += 1;
             }
           }
-        } catch {
-          // Leave the stored status untouched; next list refresh retries.
+        } catch (error) {
+          services.logger.warn(
+            { err: error, refundId: refund.id },
+            "Refund reconciliation failed; next refresh retries",
+          );
         }
       }
     }
 
-    // Backfill/repair the append-only ledger for already-succeeded refunds.
-    // Deterministic keys make this a no-op when everything is recorded.
     const succeededPayments = new Set(
       result.items
         .filter((refund) => refund.status === "succeeded")
@@ -424,6 +469,7 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
     for (const paymentId of succeededPayments) {
       try {
         await services.paymentService?.applySucceededRefunds(paymentId);
+        ledgerRepairs += 1;
       } catch (error) {
         services.logger.warn(
           { err: error, paymentId },
@@ -432,21 +478,15 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       }
     }
 
-    const owners = await ownerDirectory(
-      store,
-      result.items.map((item) => item.ownerId),
-    );
+    await store.audit({
+      ...auditActor(req),
+      action: "admin.refunds.reconciled",
+      resourceType: "refund",
+      resourceId: null,
+      metadata: { scanned: result.items.length, updated, ledgerRepairs },
+    });
 
-    sendData(
-      res,
-      result.items.map((item) => ({ ...item, ...owners(item.ownerId) })),
-      200,
-      {
-        limit: options.limit,
-        offset: options.offset,
-        total: result.total,
-      },
-    );
+    sendData(res, { scanned: result.items.length, updated, ledgerRepairs });
   });
 
   router.post("/refunds", async (req, res) => {
@@ -481,6 +521,14 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       );
     }
 
+    await store.audit({
+      ...auditActor(req),
+      action: "admin.refund.requested",
+      resourceType: "payment",
+      resourceId: payment.id,
+      metadata: { reference: payment.reference, amountMinor: body.amountMinor, currency: payment.currency },
+    });
+
     // Record first (pending), then call the provider. If the process dies
     // between the two, the pending record is reconciled on the next admin
     // list instead of silently losing the refund attempt.
@@ -494,6 +542,22 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       providerRefundId: null,
       status: "pending",
     });
+
+    // Re-check the cap after insertion to reduce concurrent over-refund risk.
+    const totalAfterInsert = await store.sumRefundsForPayment(payment.id);
+    if (totalAfterInsert > refundableAmountMinor) {
+      await store.adminUpdateRefund(refundId, { status: "failed" }).catch(() => undefined);
+      await store.audit({
+        ...auditActor(req),
+        action: "admin.refund.rejected",
+        resourceType: "refund",
+        resourceId: refundId,
+        metadata: { reason: "cap_exceeded_after_insert", paymentId: payment.id },
+      });
+      throw ApiError.validation(
+        "Refund amount exceeds the refundable amount remaining for this payment.",
+      );
+    }
 
     // Paystack refund references are 8-64 chars of letters, digits,
     // underscores and hyphens; the row id makes this retry-safe.
@@ -513,6 +577,13 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       });
     } catch (error) {
       await store.adminUpdateRefund(refundId, { status: "failed" }).catch(() => undefined);
+      await store.audit({
+        ...auditActor(req),
+        action: "admin.refund.failed",
+        resourceType: "refund",
+        resourceId: refundId,
+        metadata: { paymentId: payment.id, reason: "provider_call_failed" },
+      }).catch(() => undefined);
       throw error;
     }
 

@@ -190,6 +190,13 @@ export function payoutAccountRouter(
           // Step 2: update the existing subaccount (never create a second).
           // The requested change is audited first so a failure halfway
           // through still has a record of the intended target.
+          const maskAccount = (value: string | null | undefined) => {
+            const digits = (value ?? "").replace(/\D/g, "");
+            return digits ? `****${digits.slice(-4)}` : "****";
+          };
+          const redactName = (value: string | null | undefined) =>
+            value?.trim() ? "[redacted]" : null;
+
           await store.audit({
             ...auditActor(req),
             action: "account.payout-account.update_requested",
@@ -197,10 +204,10 @@ export function payoutAccountRouter(
             resourceId: auth.userId,
             metadata: {
               previousBankName: existing.payout.bankName,
-              previousAccountNumber: existing.payout.accountNumber,
+              previousAccountNumber: maskAccount(existing.payout.accountNumber),
               targetBankName: bankName,
               targetAccountNumber: `****${last4}`,
-              targetVerifiedAccountName: verifiedAccountName,
+              targetAccountNameChanged: true,
               subaccountCode: existingSubaccount,
             },
           });
@@ -255,7 +262,7 @@ export function payoutAccountRouter(
                   metadata: {
                     targetBankName: bankName,
                     targetAccountNumber: `****${last4}`,
-                    targetVerifiedAccountName: verifiedAccountName,
+                    targetAccountNameChanged: true,
                     subaccountCode: existingSubaccount,
                   },
                 })
@@ -276,11 +283,11 @@ export function payoutAccountRouter(
             resourceId: auth.userId,
             metadata: {
               previousBankName: existing.payout.bankName,
-              previousAccountNumber: existing.payout.accountNumber,
-              previousVerifiedAccountName: existing.payout.verifiedAccountName,
+              previousAccountNumber: maskAccount(existing.payout.accountNumber),
+              previousAccountNamePresent: Boolean(existing.payout.verifiedAccountName),
               bankName,
               accountNumber: `****${last4}`,
-              verifiedAccountName,
+              accountNameChanged: true,
               subaccountCode: existingSubaccount,
             },
           });
