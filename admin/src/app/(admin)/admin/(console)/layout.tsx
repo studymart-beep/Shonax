@@ -84,6 +84,9 @@ export default async function AdminConsoleLayout({
     if (session.status === 401) {
       redirect(ROUTES.adminLogin);
     }
+    if (session.status === 403 && session.code === "mfa_required") {
+      redirect(`${ROUTES.adminLogin}?mfa=1`);
+    }
     if (session.status === 403) {
       return <AdminAccessDenied email={email} />;
     }

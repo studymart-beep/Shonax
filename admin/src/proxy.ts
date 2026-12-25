@@ -33,7 +33,12 @@ export async function proxy(request: NextRequest) {
         );
         response = NextResponse.next({ request });
         cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options),
+          response.cookies.set(name, value, {
+            ...options,
+            path: options?.path ?? "/",
+            sameSite: "lax",
+            secure: process.env.NODE_ENV === "production",
+          }),
         );
       },
     },

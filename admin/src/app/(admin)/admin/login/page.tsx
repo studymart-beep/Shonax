@@ -21,8 +21,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function AdminLoginPage() {
+type AdminLoginPageProps = {
+  searchParams?: Promise<{ mfa?: string }>;
+};
+
+export default async function AdminLoginPage({
+  searchParams,
+}: AdminLoginPageProps = {}) {
   let signedIn = false;
+  let mfaPending = false;
 
   if (isSupabaseConfigured()) {
     try {
@@ -31,13 +38,23 @@ export default async function AdminLoginPage() {
         data: { user },
       } = await supabase.auth.getUser();
       signedIn = Boolean(user);
+      if (signedIn) {
+        const { data: assurance } =
+          await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        mfaPending =
+          assurance?.currentLevel !== "aal2" &&
+          assurance?.nextLevel === "aal2";
+      }
     } catch {
       // Rendering the form is the safe fallback; the console layout still
       // enforces the administrator role for anything it can reach.
     }
   }
 
-  if (signedIn) redirect(ROUTES.admin);
+  if (signedIn && !mfaPending) redirect(ROUTES.admin);
+
+  const params = searchParams ? await searchParams : {};
+  const initialMfa = mfaPending || params.mfa === "1";
 
   const frontendBase = (
     process.env.NEXT_PUBLIC_FRONTEND_URL?.trim() ||
@@ -110,7 +127,7 @@ export default async function AdminLoginPage() {
               sign-up.
             </p>
 
-            <AdminLoginForm />
+            <AdminLoginForm initialMfa={initialMfa} />
 
             <div className="mt-6 border-t border-white/10 pt-5 text-center text-xs text-white/55">
               Looking for your user workspace?{" "}

@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 import type { ProfileUpdateState } from "@/lib/dashboard/profile";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { ROUTES } from "@/lib/routes";
-import { getVerifiedUser, isEmailVerified } from "@/lib/supabase/auth";
+import {
+  getMfaAssurance,
+  getVerifiedUser,
+  isEmailVerified,
+} from "@/lib/supabase/auth";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
@@ -37,6 +41,16 @@ export async function updateProfileAction(
   if (!isEmailVerified(user)) {
     redirect(
       `${ROUTES.verifyEmail}?email=${encodeURIComponent(user.email ?? "")}`,
+    );
+  }
+
+  // Profile writes go directly to Supabase (not through the API), so enforce
+  // the same aal2 requirement here as the backend middleware does. Fail closed
+  // when the assurance level cannot be determined.
+  const assurance = await getMfaAssurance();
+  if (!assurance || assurance.requiresMfa) {
+    redirect(
+      `${ROUTES.login}?mfa=1&next=${encodeURIComponent(ROUTES.dashboardSettings)}`,
     );
   }
 

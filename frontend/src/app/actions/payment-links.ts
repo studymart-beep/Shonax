@@ -9,7 +9,11 @@ import {
   type PaymentLinkField,
   type PaymentLinkFieldType,
 } from "@shonax/backend/contracts";
-import { ROUTES, paymentLinkDetailRoute } from "@/lib/routes";
+import {
+  ROUTES,
+  paymentLinkDetailRoute,
+  safeReturnToPath,
+} from "@/lib/routes";
 import { CACHE_TAGS, paymentLinkTag } from "@/lib/cache-tags";
 import { majorToMinor } from "@/lib/dashboard/format";
 import type { PaymentLinkFormState } from "@/lib/dashboard/payment-link-form-state";
@@ -370,10 +374,11 @@ export async function disablePaymentLinkAction(formData: FormData): Promise<void
   revalidatePath(ROUTES.dashboardPaymentLinks);
   revalidatePath(paymentLinkDetailRoute(id));
   expireLinkCaches(id);
-  const safeReturnTo =
-    returnTo.startsWith("/dashboard/payment-links") && !returnTo.startsWith("//")
-      ? returnTo
-      : ROUTES.dashboardPaymentLinks;
+  const safeReturnTo = safeReturnToPath(
+    returnTo,
+    ROUTES.dashboardPaymentLinks,
+    ROUTES.dashboardPaymentLinks,
+  );
   redirect(safeReturnTo);
 }
 

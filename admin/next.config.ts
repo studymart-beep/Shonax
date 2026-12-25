@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { buildSecurityHeaders } from "./src/lib/security-headers.ts";
 
 /**
  * Fail a Vercel production build when required configuration is missing
@@ -43,9 +44,18 @@ if (process.env.VERCEL_ENV === "production") {
   }
 }
 
+const securityHeaders = buildSecurityHeaders({
+  NODE_ENV: process.env.NODE_ENV,
+  VERCEL_ENV: process.env.VERCEL_ENV,
+  SHONAX_API_URL: process.env.SHONAX_API_URL,
+  NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+});
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  poweredByHeader: false,
   transpilePackages: ["@shonax/backend"],
   turbopack: {
     rules: {
@@ -54,6 +64,14 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: securityHeaders,
+      },
+    ];
   },
 };
 
