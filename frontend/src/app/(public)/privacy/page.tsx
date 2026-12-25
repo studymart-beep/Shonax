@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { LegalPage, type LegalSection } from "@/components/public/legal-page";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata({
   title: "Privacy Policy",
+  ogTitle: "SHONAX Privacy Policy",
   description:
-    "What personal information SHONAX collects, why it is collected, how long it is kept and who it is shared with.",
-};
+    "SHONAX Privacy Policy: what personal information is collected, why it is collected, how long it is kept and who it is shared with.",
+  path: "/privacy",
+});
 
 const sections: LegalSection[] = [
   {

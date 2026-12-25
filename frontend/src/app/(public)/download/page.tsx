@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { DownloadOptions } from "@/components/public/download-options";
+import { publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: { absolute: "Download the SHONAX App" },
+export const metadata: Metadata = publicPageMetadata({
+  title: "Download the App",
+  ogTitle: "Download the SHONAX App",
   description:
-    "Get the native SHONAX app for Android and iOS. Download links appear only when a verified release is available.",
-};
+    "Download the native SHONAX app to manage payment links, payments and reports. Installers are shown only when a verified release is available.",
+  path: "/download",
+});
 
 export default function DownloadPage() {
   return (

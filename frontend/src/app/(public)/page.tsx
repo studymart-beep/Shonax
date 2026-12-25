@@ -21,12 +21,20 @@ import {
 } from "@/components/ui/icons";
 import { DashboardPreview } from "@/components/public/dashboard-preview";
 import { DownloadOptions } from "@/components/public/download-options";
+import { getHomeStructuredData, publicPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: { absolute: "SHONAX — Payments Made Simple." },
+export const metadata: Metadata = publicPageMetadata({
+  title: "Payment Links & Online Payment Collection in Nigeria",
+  ogTitle: "SHONAX — Payment Links & Online Payment Collection in Nigeria",
   description:
-    "Create payment links, build custom forms, accept payments in Nigerian Naira and track performance in real-time with SHONAX. Payments Made Simple.",
-};
+    "Create payment links and custom payment forms, accept payments online in Nigeria in Naira, and track payment records with SHONAX.",
+  path: "/",
+});
+
+const structuredDataJson = JSON.stringify(getHomeStructuredData()).replace(
+  /</g,
+  "\\u003c",
+);
 
 const features = [
   {
@@ -41,7 +49,7 @@ const features = [
   },
   {
     icon: GlobeIcon,
-    title: "Multi-Currency",
+    title: "Naira Payments",
     body: "Accept payments in Nigerian Naira.",
   },
   {
@@ -126,6 +134,10 @@ const heroTrust = [
 export default function HomePage() {
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: structuredDataJson }}
+      />
       {/* ---------- Hero ---------- */}
       <section className="relative overflow-hidden bg-[linear-gradient(180deg,#fdfbf2_0%,#faf6e9_72%,#f8f7f2_100%)]">
         {/* Decorative shapes, matching the reference artwork */}
