@@ -40,8 +40,16 @@ yarn-error.log*
 # supplied out-of-band and must never be committed
 *.jks
 *.keystore
+*.p12
+*.mobileprovision
 keystore.properties
 key.properties
+GoogleService-Info.plist
+google-services.json
+
+# Mobile release artifacts (published out-of-band)
+*.apk
+*.aab
 
 # Flutter machine-specific SDK path; never share or commit
 mobile_flutter/local.properties
