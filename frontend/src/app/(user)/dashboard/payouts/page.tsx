@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { DashboardPageHeader } from "@/components/dashboard/page-header";
 import { ListPager } from "@/components/dashboard/list-pager";
 import { Badge, Notice } from "@/components/ui/feedback";
@@ -49,6 +50,7 @@ export default async function PayoutsPage({
 
   return (
     <div className="space-y-5">
+      <AutoRefresh />
       <DashboardPageHeader
         title="Payouts"
         description="Settlement records paid to your connected bank account."
@@ -120,8 +122,10 @@ export default async function PayoutsPage({
                           <dt className="text-ink/45">Bank account</dt>
                           <dd className="mt-0.5 text-ink/75">
                             {payout.bankName
-                              ? `${payout.bankName} · ${payout.bankAccountNumber}`
-                              : "No settlement account connected"}
+                              ? `${payout.bankName} · ${payout.bankAccountNumber ?? ""}`
+                              : payout.destinationRecorded
+                                ? "No settlement account connected"
+                                : "Settlement destination not recorded"}
                             {payout.accountName ? (
                               <span className="block text-ink/50">
                                 {payout.accountName}
