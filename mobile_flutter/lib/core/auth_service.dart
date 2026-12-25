@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../app_config.dart';
 import 'api_client.dart';
 import 'repository.dart';
+import 'security.dart';
 
 class AuthFailure implements Exception {
   const AuthFailure(this.message);
@@ -187,26 +188,5 @@ class AuthService {
     _repository.invalidate();
   }
 
-  String _friendlyAuthMessage(String message) {
-    final lower = message.toLowerCase();
-    if (lower.contains('invalid login credentials')) {
-      return 'The email or password is incorrect.';
-    }
-    if (lower.contains('email not confirmed')) {
-      return 'Confirm your email address before logging in.';
-    }
-    if (lower.contains('user already registered')) {
-      return 'An account already exists for this email address.';
-    }
-    if (lower.contains('rate limit') || lower.contains('too many')) {
-      return 'Too many attempts. Please wait a moment and try again.';
-    }
-    if (lower.contains('weak password') || lower.contains('password should be')) {
-      return 'Choose a stronger password with at least 8 characters.';
-    }
-    if (lower.contains('invalid totp') || lower.contains('invalid code')) {
-      return 'That verification code is incorrect or has expired.';
-    }
-    return message;
-  }
+  String _friendlyAuthMessage(String message) => friendlyAuthMessage(message);
 }

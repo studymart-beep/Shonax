@@ -26,11 +26,21 @@ Future<void> shareDownloadedFile(
   final path =
       '${directory.path}/${DateTime.now().microsecondsSinceEpoch}_$fileName';
   final output = File(path);
-  await output.writeAsBytes(file.bytes, flush: true);
-  await SharePlus.instance.share(
-    ShareParams(
-      subject: subject ?? fileName,
-      files: [XFile(path, mimeType: file.contentType)],
-    ),
-  );
+  try {
+    await output.writeAsBytes(file.bytes, flush: true);
+    await SharePlus.instance.share(
+      ShareParams(
+        subject: subject ?? fileName,
+        files: [XFile(path, mimeType: file.contentType)],
+      ),
+    );
+  } finally {
+    try {
+      if (await output.exists()) {
+        await output.delete();
+      }
+    } catch (_) {
+      // Best-effort cleanup only; do not leak file contents or paths.
+    }
+  }
 }

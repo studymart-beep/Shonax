@@ -12,6 +12,7 @@ import '../core/api_client.dart';
 import '../core/app_scope.dart';
 import '../core/file_share.dart';
 import '../core/formatters.dart';
+import '../core/security.dart';
 import '../models/models.dart';
 import 'auth_screens.dart';
 import '../theme.dart';
@@ -177,10 +178,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           );
       if (!mounted) return;
       final destination = Uri.tryParse(checkout.checkoutUrl);
-      if (destination == null ||
-          !(destination.scheme == 'https' || destination.scheme == 'http')) {
+      if (destination == null || !isAllowedCheckoutUrl(checkout.checkoutUrl)) {
         throw const ApiException(
-          message: 'The payment provider did not return a valid checkout URL.',
+          message: 'The payment provider did not return a valid secure checkout URL.',
           code: 'invalid_checkout_url',
         );
       }

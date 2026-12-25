@@ -10,6 +10,7 @@ import 'core/app_scope.dart';
 import 'core/auth_service.dart';
 import 'core/repository.dart';
 import 'core/secure_storage.dart';
+import 'core/security.dart';
 import 'screens/auth_screens.dart';
 import 'screens/checkout_screen.dart';
 import 'screens/link_editor_screen.dart';
@@ -32,21 +33,30 @@ Future<void> main() async {
       localStorage: const SecureLocalStorage(),
       pkceAsyncStorage: const SecurePkceStorage(),
       detectSessionInUri: true,
-      detectSessionInUriPredicate: (uri) =>
-          uri.scheme == AppConfig.authScheme &&
-          (uri.host == AppConfig.authCallbackHost ||
-              uri.path == '/auth/callback'),
+      // Only the explicit auth callback should be consumed as a Supabase auth
+      // session URL. Other deep links (checkout/payment-result) are handled by
+      // the app router and must never be treated as auth callbacks.
+      detectSessionInUriPredicate: isAuthCallbackUri,
     ),
   );
 
   final supabase = Supabase.instance.client;
+  late final AppRepository repository;
   final api = ApiClient(
     supabase: supabase,
     onUnauthorized: () async {
-      await supabase.auth.signOut();
+      // Invalidate cached private data before/after sign-out so a 401 cannot
+      // leave stale authenticated state behind.
+      repository.invalidate();
+      try {
+        await supabase.auth.signOut(scope: SignOutScope.local);
+      } catch (_) {
+        // Local session removal is best-effort; auth state listeners will
+        // still route the UI to the signed-out flow when session is gone.
+      }
     },
   );
-  final repository = AppRepository(api);
+  repository = AppRepository(api);
   final services = AppServices(
     api: api,
     repository: repository,
