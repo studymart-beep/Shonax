@@ -11,6 +11,7 @@ export const ROUTES = {
   transactions: "/admin/transactions",
   revenue: "/admin/revenue",
   payouts: "/admin/payouts",
+  notifications: "/admin/notifications",
   activity: "/admin/activity",
   settings: "/admin/settings",
 } as const;

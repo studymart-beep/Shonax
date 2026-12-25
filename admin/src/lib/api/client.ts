@@ -5,6 +5,7 @@ import type {
   AdminFinancialSummary,
   AdminMerchant,
   AdminMerchantDetail,
+  AdminNotificationList,
   AdminOverview,
   AdminPaymentLink,
   AdminPayout,
@@ -345,6 +346,42 @@ export function getAdminAuditLogs(
 
 export function getAdminSettings(): Promise<AdminApiResult<PlatformSettings>> {
   return adminApiFetch<PlatformSettings>("/api/v1/admin/settings");
+}
+
+export function getAdminNotifications(
+  options: AdminListQuery & { unreadOnly?: boolean } = {},
+): Promise<AdminApiResult<AdminNotificationList>> {
+  return adminApiFetch<AdminNotificationList>(
+    `/api/v1/admin/notifications${queryString({
+      limit: options.limit,
+      offset: options.offset,
+      status: options.unreadOnly ? "unread" : undefined,
+    })}`,
+  );
+}
+
+export function getAdminNotificationUnreadCount(): Promise<
+  AdminApiResult<{ unreadCount: number }>
+> {
+  return adminApiFetch("/api/v1/admin/notifications/unread-count");
+}
+
+export function markAdminNotificationRead(
+  id: string,
+): Promise<AdminApiResult<{ read: boolean }>> {
+  return adminApiFetch(
+    `/api/v1/admin/notifications/${encodeURIComponent(id)}/read`,
+    { method: "POST", body: {} },
+  );
+}
+
+export function markAllAdminNotificationsRead(): Promise<
+  AdminApiResult<{ updated: number }>
+> {
+  return adminApiFetch("/api/v1/admin/notifications/read-all", {
+    method: "POST",
+    body: {},
+  });
 }
 
 export type AdminSettlementPreview = {

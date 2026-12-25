@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { AdminPayout } from "@shonax/backend/contracts";
+import { AutoRefresh } from "@/components/shell/auto-refresh";
 import { getAdminPayouts, getAdminPayoutSummary } from "@/lib/api/client";
 import { formatCount, formatDate, formatMoney } from "@/lib/format";
 import {
@@ -71,7 +72,8 @@ const columns: DataTableColumn<AdminPayout>[] = [
     render: (payout) => (
       <div className="min-w-0">
         <p className="truncate text-xs text-white/70">
-          {payout.bankName || "No account"}
+          {payout.bankName ||
+            (payout.destinationRecorded ? "No account" : "Not recorded")}
         </p>
         <p className="mt-0.5 truncate font-mono text-[11px] text-white/40">
           {payout.bankAccountNumber || "—"}
@@ -187,6 +189,7 @@ export default async function PayoutsPage({
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
+      <AutoRefresh />
       <PageHeader
         eyebrow="Payouts"
         title="Merchant payouts."
