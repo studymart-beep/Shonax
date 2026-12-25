@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { buildSecurityHeaders } from "./src/lib/security-headers.ts";
+import { buildSecurityHeaders } from "./src/lib/security-headers";
 
 /**
  * Fail a Vercel production build when required configuration is missing

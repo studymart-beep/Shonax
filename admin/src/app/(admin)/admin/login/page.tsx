@@ -27,7 +27,7 @@ type AdminLoginPageProps = {
 
 export default async function AdminLoginPage({
   searchParams,
-}: AdminLoginPageProps = {}) {
+}: AdminLoginPageProps) {
   let signedIn = false;
   let mfaPending = false;
 
