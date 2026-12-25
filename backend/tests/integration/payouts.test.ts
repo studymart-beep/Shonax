@@ -24,6 +24,9 @@ const paidPayout: Payout = {
   provider: "paystack",
   providerPayoutId: "TRF_test_123",
   adjustmentsMinor: -500,
+  destinationBankName: "Test Bank",
+  destinationAccountNumber: "****0000",
+  destinationAccountName: "Test Merchant",
 };
 
 test("a merchant sees only their own payout records with bank details", async () => {
@@ -55,6 +58,40 @@ test("a merchant sees only their own payout records with bank details", async ()
     .set(otherHeaders);
   assert.equal(other.status, 200);
   assert.equal(context.calls.listPayouts?.[1]?.[0], OTHER_ID);
+});
+
+test("historical payouts never borrow the merchant's current bank account", async () => {
+  const legacyPayout: Payout = {
+    ...paidPayout,
+    id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    reference: "SETTLE-NGN-LEGACY",
+    destinationBankName: null,
+    destinationAccountNumber: null,
+    destinationAccountName: null,
+  };
+  const context = createTestContext({
+    payoutSubaccountCode: "ACCT_test_merchant",
+    payouts: [legacyPayout],
+    payoutAccounts: {
+      [OWNER_ID]: {
+        bankName: "Current Bank",
+        accountNumber: "****9999",
+        verifiedAccountName: "Current Name",
+      },
+    },
+  });
+
+  const response = await request(context.app)
+    .get("/api/v1/payouts")
+    .set(customerHeaders);
+
+  assert.equal(response.status, 200);
+  const payout = response.body.data[0];
+  // Nothing recorded at settlement time: report that, never today's account.
+  assert.equal(payout.bankName, null);
+  assert.equal(payout.bankAccountNumber, null);
+  assert.equal(payout.accountName, null);
+  assert.equal(payout.destinationRecorded, false);
 });
 
 test("the merchant payout summary is scoped to the signed-in merchant", async () => {

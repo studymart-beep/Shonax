@@ -21,6 +21,7 @@ import type { NotificationService } from "./notifications/notification-service.j
 import type { PaymentProvider } from "./payments/provider.js";
 import type { CurrencyService } from "./payments/currency-service.js";
 import { PaymentService } from "./payments/payment-service.js";
+import { PayoutSettlementService } from "./payments/payout-settlement.js";
 import { DataStoreSettlementService } from "./payments/settlement.js";
 import type { CheckoutStorage } from "./storage/checkout-storage.js";
 import { sendError } from "./response.js";
@@ -35,6 +36,7 @@ export type AppServices = {
   paymentService: PaymentService | null;
   currencyService: CurrencyService | null;
   settlementService: DataStoreSettlementService | null;
+  payoutSettlementService?: PayoutSettlementService | null;
   storage?: CheckoutStorage | null;
   emailProvider?: EmailProvider | null;
   notificationService?: NotificationService | null;

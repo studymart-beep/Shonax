@@ -477,6 +477,119 @@ test("subaccount update reports failure when the provider read-back still has th
   assert.match(String(result.error), /did not confirm/i);
 });
 
+test("settlement list sends the merchant subaccount filter and maps records", async (t) => {
+  const captured = mockPaystackFetch(t, (request) => {
+    const url = new URL(request.url);
+    // Emulate Paystack's filtering contract: only the requested subaccount's
+    // settlements are returned when the filter is present and correct.
+    if (url.searchParams.get("subaccount") !== "ACCT_test_merchant") {
+      return { status: true, data: [], meta: { page: 1, pageCount: 1 } };
+    }
+    return {
+      status: true,
+      data: [
+        {
+          id: 3090024,
+          status: "SUCCESS",
+          currency: "ngn",
+          total_amount: 10000,
+          effective_amount: 9900,
+          settlement_date: "2026-12-20T00:00:00.000Z",
+          createdAt: "2026-12-20T01:00:00.000Z",
+          updatedAt: "2026-12-20T02:00:00.000Z",
+        },
+      ],
+      meta: { page: 1, pageCount: 1 },
+    };
+  });
+
+  const provider = testProvider();
+  const result = await provider.listSettlements!({
+    subaccountCode: "ACCT_test_merchant",
+    status: "success",
+    from: "2026-12-01T00:00:00.000Z",
+    to: "2026-12-25T00:00:00.000Z",
+    perPage: 50,
+    page: 2,
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.settlements!.length, 1);
+  const settlement = result.settlements![0]!;
+  assert.equal(settlement.id, "3090024");
+  assert.equal(settlement.status, "success");
+  assert.equal(settlement.currency, "NGN");
+  assert.equal(settlement.totalAmountMinor, 10000);
+  assert.equal(settlement.effectiveAmountMinor, 9900);
+
+  assert.equal(captured.length, 1);
+  assert.equal(captured[0]!.method, "GET");
+  const sent = new URL(captured[0]!.url);
+  assert.equal(sent.pathname, "/settlement");
+  assert.equal(sent.searchParams.get("subaccount"), "ACCT_test_merchant");
+  assert.equal(sent.searchParams.get("status"), "success");
+  assert.equal(sent.searchParams.get("from"), "2026-12-01T00:00:00.000Z");
+  assert.equal(sent.searchParams.get("to"), "2026-12-25T00:00:00.000Z");
+  assert.equal(sent.searchParams.get("perPage"), "50");
+  assert.equal(sent.searchParams.get("page"), "2");
+});
+
+test("settlement transactions are read by settlement id with pagination", async (t) => {
+  const captured = mockPaystackFetch(t, () => ({
+    status: true,
+    data: [
+      {
+        id: 2067030515,
+        reference: "PAY-1",
+        amount: 10000,
+        currency: "ngn",
+        status: "SUCCESS",
+      },
+    ],
+    meta: { page: 1, pageCount: 2 },
+  }));
+
+  const provider = testProvider();
+  const result = await provider.listSettlementTransactions!("3090024", {
+    perPage: 100,
+    page: 3,
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.pageCount, 2);
+  assert.equal(result.transactions!.length, 1);
+  assert.equal(result.transactions![0]!.reference, "PAY-1");
+  assert.equal(result.transactions![0]!.amountMinor, 10000);
+  assert.equal(result.transactions![0]!.currency, "NGN");
+  assert.equal(result.transactions![0]!.status, "success");
+
+  const sent = new URL(captured[0]!.url);
+  assert.equal(sent.pathname, "/settlement/3090024/transactions");
+  assert.equal(sent.searchParams.get("perPage"), "100");
+  assert.equal(sent.searchParams.get("page"), "3");
+});
+
+test("settlement lookup failures degrade without throwing", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ status: false, message: "boom" }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    })) as typeof fetch;
+
+  const provider = testProvider();
+  const list = await provider.listSettlements!({
+    subaccountCode: "ACCT_test_merchant",
+  });
+  const transactions = await provider.listSettlementTransactions!("3090024");
+
+  assert.equal(list.success, false);
+  assert.equal(transactions.success, false);
+});
+
 test("refund requests carry the deterministic SHONAX reference", async (t) => {
   const captured = mockPaystackFetch(t, () => ({
     status: true,

@@ -6,6 +6,7 @@ import type {
   AdminCurrencyCollection,
   AdminFinancialSummary,
   AdminMerchantTotals,
+  AdminNotification,
   AdminOverview,
   AdminPaymentLinkStats,
   AdminPayoutStatusSummary,
@@ -67,6 +68,7 @@ import type {
   CheckoutSubmissionInput,
   CheckoutSubmissionSnapshot,
   CheckoutUploadRecord,
+  CreateAdminNotificationInput,
   CreateCheckoutUploadInput,
   CreateFxQuoteInput,
   CreateNotificationInput,
@@ -78,11 +80,14 @@ import type {
   FxQuoteRecord,
   ListOptions,
   ListResult,
+  MarkPayoutSettledInput,
+  MarkPayoutSettledResult,
   NotificationDeliveryInput,
   NotificationDeliveryUpdate,
   PaymentLinkInput,
   PaymentLinkUpdate,
   PaymentLinkExportPayment,
+  PendingPayoutRecord,
   ProviderEventInput,
   ProviderEventRecord,
   PublicPaymentLinkRecord,
@@ -251,6 +256,23 @@ const DELIVERY_STATUS_VALUES: NotificationDeliveryStatus[] = [
   "skipped",
   "not_configured",
 ];
+
+function mapAdminNotification(row: Row): AdminNotification {
+  return {
+    id: text(row.id),
+    category: text(row.category),
+    title: text(row.title),
+    body: text(row.body),
+    metadata:
+      row.metadata &&
+      typeof row.metadata === "object" &&
+      !Array.isArray(row.metadata)
+        ? (row.metadata as Record<string, unknown>)
+        : {},
+    readAt: nullableText(row.read_at),
+    createdAt: iso(row.created_at),
+  };
+}
 
 function mapNotificationDelivery(row: Row): NotificationDeliveryRecord {
   const status = text(row.status);
@@ -2030,6 +2052,139 @@ export class SupabaseDataStore implements DataStore {
     }));
   }
 
+  async listPendingPayouts(options: {
+    limit: number;
+    ownerId?: string;
+    createdAfterIso?: string;
+  }): Promise<PendingPayoutRecord[]> {
+    let query = this.client
+      .from("payouts")
+      .select("id, owner_id, reference, amount_minor, currency, status, created_at")
+      .in("status", ["pending", "processing"])
+      .order("created_at", { ascending: true })
+      .limit(options.limit);
+
+    if (options.ownerId) query = query.eq("owner_id", options.ownerId);
+    if (options.createdAfterIso) {
+      query = query.gte("created_at", options.createdAfterIso);
+    }
+
+    const { data, error } = await query;
+    if (error) this.fail("listPendingPayouts", error);
+
+    return ((data ?? []) as Row[]).map((row) => ({
+      id: text(row.id),
+      ownerId: text(row.owner_id),
+      reference: text(row.reference),
+      amountMinor: number(row.amount_minor),
+      currency: text(row.currency),
+      status: text(row.status) as PendingPayoutRecord["status"],
+      createdAt: iso(row.created_at),
+    }));
+  }
+
+  async getPayoutByOwnerReference(
+    ownerId: string,
+    reference: string,
+  ): Promise<Payout | null> {
+    const { data, error } = await this.client
+      .from("payouts")
+      .select(PAYOUT_COLUMNS)
+      .eq("owner_id", ownerId)
+      .eq("reference", reference)
+      .maybeSingle<Row>();
+
+    if (error) this.fail("getPayoutByOwnerReference", error);
+    return data ? mapPayout(data) : null;
+  }
+
+  async markPayoutSettled(
+    input: MarkPayoutSettledInput,
+  ): Promise<MarkPayoutSettledResult> {
+    const read = async (id: string) => {
+      const { data, error } = await this.client
+        .from("payouts")
+        .select(PAYOUT_COLUMNS)
+        .eq("id", id)
+        .maybeSingle<Row>();
+      if (error) this.fail("markPayoutSettled.read", error);
+      return data;
+    };
+
+    const existing = await read(input.payoutId);
+    if (!existing) return { outcome: "skipped", payout: null };
+
+    const existingMeta =
+      existing.metadata &&
+      typeof existing.metadata === "object" &&
+      !Array.isArray(existing.metadata)
+        ? (existing.metadata as Row)
+        : {};
+    const existingStatus = text(existing.status);
+
+    if (existingStatus === "paid") {
+      const sameSettlement =
+        nullableText(existingMeta.settlementReference) ===
+          input.settlementReference &&
+        nullableText(existingMeta.settlementTransactionId) ===
+          input.settlementTransactionId;
+      return {
+        outcome: sameSettlement ? "already_settled" : "skipped",
+        payout: mapPayout(existing),
+      };
+    }
+
+    if (existingStatus !== "pending" && existingStatus !== "processing") {
+      return { outcome: "skipped", payout: mapPayout(existing) };
+    }
+
+    const mergedMetadata = {
+      ...existingMeta,
+      settlementId: input.settlementId,
+      settlementReference: input.settlementReference,
+      settlementTransactionId: input.settlementTransactionId,
+      settledAt: input.settledAt,
+      settlementAmountMinor: input.settlementAmountMinor,
+      settlementCurrency: input.settlementCurrency,
+      settlementPaymentReference: input.paymentReference,
+    };
+
+    // Compare-and-set: only one writer can move this row out of its current
+    // non-terminal status, so a duplicate settlement can never pay it twice.
+    const { data, error } = await this.client
+      .from("payouts")
+      .update({ status: "paid", metadata: mergedMetadata })
+      .eq("id", input.payoutId)
+      .eq("status", existingStatus)
+      .select(PAYOUT_COLUMNS);
+
+    if (error) this.fail("markPayoutSettled.update", error);
+
+    const updated = ((data ?? []) as Row[])[0];
+    if (updated) return { outcome: "updated", payout: mapPayout(updated) };
+
+    // Another writer won the race. Report whether it stored this settlement.
+    const current = await read(input.payoutId);
+    if (!current) return { outcome: "skipped", payout: null };
+    const currentMeta =
+      current.metadata &&
+      typeof current.metadata === "object" &&
+      !Array.isArray(current.metadata)
+        ? (current.metadata as Row)
+        : {};
+    const sameSettlement =
+      text(current.status) === "paid" &&
+      nullableText(currentMeta.settlementReference) ===
+        input.settlementReference &&
+      nullableText(currentMeta.settlementTransactionId) ===
+        input.settlementTransactionId;
+
+    return {
+      outcome: sameSettlement ? "already_settled" : "skipped",
+      payout: mapPayout(current),
+    };
+  }
+
   async getReportSummary(ownerId: string, range: ReportRange): Promise<ReportSummary> {
     const { data, error } = await this.client.rpc("get_owner_report_summary", {
       p_owner_id: ownerId,
@@ -2279,6 +2434,12 @@ export class SupabaseDataStore implements DataStore {
   }): Promise<void> {
     if (!Number.isInteger(input.amountMinor) || input.amountMinor <= 0) return;
 
+    // Snapshot the destination in effect when this ledger row is created.
+    // A later bank-account change must never rewrite what history shows.
+    const payoutAccount = await this.getPayoutAccount(input.ownerId)
+      .then((account) => account.payout)
+      .catch(() => null);
+
     // Deterministic reference makes retries idempotent (unique constraint).
     const reference = `po_${input.reference}`;
     const { data, error } = await this.client
@@ -2297,6 +2458,14 @@ export class SupabaseDataStore implements DataStore {
             paymentReference: input.reference,
             commissionBps: input.commissionBps,
             source: "provider_split",
+            ...(payoutAccount
+              ? {
+                  destinationBankName: payoutAccount.bankName,
+                  destinationAccountNumber: payoutAccount.accountNumber,
+                  destinationAccountName:
+                    payoutAccount.verifiedAccountName,
+                }
+              : {}),
           },
         },
         { onConflict: "reference", ignoreDuplicates: true },
@@ -2755,6 +2924,108 @@ export class SupabaseDataStore implements DataStore {
       .select("id");
 
     if (error) this.fail("markAllNotificationsRead", error);
+    return data?.length ?? 0;
+  }
+
+  async createAdminNotification(
+    input: CreateAdminNotificationInput,
+  ): Promise<CreateNotificationResult> {
+    const { data, error } = await this.client
+      .from("admin_notifications")
+      .insert({
+        category: input.category,
+        title: input.title,
+        body: input.body,
+        metadata: input.metadata,
+        dedupe_key: input.dedupeKey,
+      })
+      .select("id")
+      .maybeSingle<{ id: string }>();
+
+    if (error) {
+      // 23505 = unique_violation on dedupe_key: this event was already shown.
+      if ((error as { code?: string }).code === "23505") {
+        const existing = await this.client
+          .from("admin_notifications")
+          .select("id")
+          .eq("dedupe_key", input.dedupeKey)
+          .maybeSingle<{ id: string }>();
+        if (existing.error) {
+          this.fail("createAdminNotification.existing", existing.error);
+        }
+        return { id: existing.data?.id ?? "", created: false };
+      }
+      this.fail("createAdminNotification", error);
+    }
+
+    return { id: data?.id ?? "", created: true };
+  }
+
+  async listAdminNotifications(options: {
+    limit: number;
+    offset: number;
+    unreadOnly?: boolean;
+  }): Promise<{ items: AdminNotification[]; total: number }> {
+    let listQuery = this.client
+      .from("admin_notifications")
+      .select(
+        "id, category, title, body, metadata, read_at, created_at",
+        { count: "exact" },
+      )
+      .order("created_at", { ascending: false })
+      .range(options.offset, options.offset + options.limit - 1);
+
+    if (options.unreadOnly) listQuery = listQuery.is("read_at", null);
+
+    const { data, error, count } = await listQuery;
+    if (error) this.fail("listAdminNotifications", error);
+
+    return {
+      items: ((data ?? []) as Row[]).map(mapAdminNotification),
+      total: count ?? 0,
+    };
+  }
+
+  async adminNotificationUnreadCount(): Promise<number> {
+    const { count, error } = await this.client
+      .from("admin_notifications")
+      .select("id", { head: true, count: "exact" })
+      .is("read_at", null);
+
+    if (error) this.fail("adminNotificationUnreadCount", error);
+    return count ?? 0;
+  }
+
+  async markAdminNotificationRead(id: string): Promise<boolean> {
+    const { data, error } = await this.client
+      .from("admin_notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("id", id)
+      .is("read_at", null)
+      .select("id");
+
+    if (error) this.fail("markAdminNotificationRead", error);
+    if (data && data.length > 0) return true;
+
+    const existing = await this.client
+      .from("admin_notifications")
+      .select("id")
+      .eq("id", id)
+      .maybeSingle<{ id: string }>();
+    if (existing.error) {
+      this.fail("markAdminNotificationRead.existing", existing.error);
+    }
+    return Boolean(existing.data);
+  }
+
+  async markAllAdminNotificationsRead(): Promise<number> {
+    const { data, error } = await this.client
+      .from("admin_notifications")
+      .update({ read_at: new Date().toISOString() })
+      .is("read_at", null)
+      .select("id");
+
+    if (error) this.fail("markAllAdminNotificationsRead", error);
     return data?.length ?? 0;
   }
 
@@ -3782,6 +4053,11 @@ function mapTransaction(
 }
 
 function mapPayout(row: Row): Payout {
+  const metadata =
+    row.metadata && typeof row.metadata === "object" && !Array.isArray(row.metadata)
+      ? (row.metadata as Row)
+      : {};
+
   return {
     id: text(row.id),
     reference: text(row.reference),
@@ -3794,8 +4070,16 @@ function mapPayout(row: Row): Payout {
     updatedAt: iso(row.updated_at),
     provider: nullableText(row.provider),
     providerPayoutId: nullableText(row.provider_payout_id),
+    settlementReference: nullableText(metadata.settlementReference),
+    settledAt: nullableText(metadata.settledAt),
+    destinationBankName: nullableText(metadata.destinationBankName),
+    destinationAccountNumber: nullableText(metadata.destinationAccountNumber),
+    destinationAccountName: nullableText(metadata.destinationAccountName),
   };
 }
+
+const PAYOUT_COLUMNS =
+  "id, owner_id, reference, amount_minor, currency, status, period_start, period_end, metadata, provider, provider_payout_id, created_at, updated_at";
 
 function mapCustomFieldResponses(value: unknown): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};

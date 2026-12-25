@@ -115,6 +115,11 @@ const envSchema = z.object({
     .int()
     .min(10_000)
     .default(300_000),
+  PAYOUT_RECONCILIATION_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(30_000)
+    .default(900_000),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).default(10_000),
 
   SUPABASE_CHECKOUT_BUCKET: z.string().trim().default("checkout-uploads"),
@@ -240,6 +245,7 @@ export type AppConfig = {
   };
   databaseHealthTimeoutMs: number;
   paymentReconciliationIntervalMs: number;
+  payoutReconciliationIntervalMs: number;
   shutdownTimeoutMs: number;
   uploads: {
     bucket: string;
@@ -583,6 +589,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     databaseHealthTimeoutMs: value.DATABASE_HEALTH_TIMEOUT_MS,
     paymentReconciliationIntervalMs: value.PAYMENT_RECONCILIATION_INTERVAL_MS,
+    payoutReconciliationIntervalMs:
+      value.PAYOUT_RECONCILIATION_INTERVAL_MS,
     shutdownTimeoutMs: value.SHUTDOWN_TIMEOUT_MS,
     uploads: {
       bucket: value.SUPABASE_CHECKOUT_BUCKET,

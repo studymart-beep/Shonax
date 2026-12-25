@@ -42,33 +42,25 @@ export function payoutsRouter(
     const options = parseQuery(req, paginationSchema);
 
     const cache = getCache();
-    const [result, payoutAccount] = await Promise.all([
-      cache.getOrLoad(
-        cacheKeys.merchantPayouts(
-          auth.userId,
-          cacheFingerprint(options),
-        ),
-        CACHE_TTL_SECONDS.merchantPayouts,
-        () => store.listPayouts(auth.userId, options),
-      ),
-      store.getPayoutAccount(auth.userId),
-    ]);
+    const result = await cache.getOrLoad(
+      cacheKeys.merchantPayouts(auth.userId, cacheFingerprint(options)),
+      CACHE_TTL_SECONDS.merchantPayouts,
+      () => store.listPayouts(auth.userId, options),
+    );
 
-    const destination = payoutAccount.payout
-      ? {
-          bankName: payoutAccount.payout.bankName,
-          bankAccountNumber: payoutAccount.payout.accountNumber,
-          accountName: payoutAccount.payout.verifiedAccountName,
-        }
-      : {
-          bankName: null,
-          bankAccountNumber: null,
-          accountName: null,
-        };
-
+    // Only the destination recorded with the payout is shown. The merchant's
+    // current bank account must never be substituted into historical rows.
     sendData(
       res,
-      result.items.map((payout) => ({ ...payout, ...destination })),
+      result.items.map((payout) => ({
+        ...payout,
+        bankName: payout.destinationBankName ?? null,
+        bankAccountNumber: payout.destinationAccountNumber ?? null,
+        accountName: payout.destinationAccountName ?? null,
+        destinationRecorded: Boolean(
+          payout.destinationBankName || payout.destinationAccountNumber,
+        ),
+      })),
       200,
       {
         limit: options.limit,

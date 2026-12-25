@@ -14,6 +14,7 @@ import { createPaymentProvider } from "./payments/provider-factory.js";
 import { OpenErApiRateProvider } from "./payments/currency-provider.js";
 import { CurrencyService } from "./payments/currency-service.js";
 import { PaymentService } from "./payments/payment-service.js";
+import { PayoutSettlementService } from "./payments/payout-settlement.js";
 import { DataStoreSettlementService } from "./payments/settlement.js";
 import { SupabaseCheckoutStorage } from "./storage/checkout-storage.js";
 import { configureCache, getCache } from "./cache/index.js";
@@ -65,6 +66,14 @@ function bootstrap(): AppServices {
     logger,
   );
   const settlementService = store ? new DataStoreSettlementService(store) : null;
+  const payoutSettlementService = store
+    ? new PayoutSettlementService(
+        store,
+        provider,
+        notificationService,
+        logger,
+      )
+    : null;
   const storage = config.supabase.configured
     ? new SupabaseCheckoutStorage(config, logger)
     : null;
@@ -78,6 +87,7 @@ function bootstrap(): AppServices {
     paymentService,
     currencyService,
     settlementService,
+    payoutSettlementService,
     storage,
     emailProvider,
     notificationService,
@@ -170,6 +180,39 @@ try {
     const timer = setInterval(
       () => void reconcilePending(),
       services.config.paymentReconciliationIntervalMs,
+    );
+    timer.unref();
+  }
+
+  // Merchant settlement reconciliation: read Paystack's authoritative
+  // settlement records for each merchant subaccount and mark the existing
+  // payout ledger rows paid. This never initiates a transfer.
+  if (services.payoutSettlementService && services.provider.configured) {
+    const reconcileSettlements = async () => {
+      try {
+        const result = await services.payoutSettlementService!.reconcile(20);
+        if (result.settled > 0 || result.errors > 0) {
+          services.logger.info(
+            {
+              settled: result.settled,
+              alreadySettled: result.alreadySettled,
+              skipped: result.skipped,
+              errors: result.errors,
+            },
+            "Payout settlement reconciliation finished",
+          );
+        }
+      } catch (error) {
+        services.logger.warn(
+          { err: error },
+          "Payout settlement reconciliation sweep failed",
+        );
+      }
+    };
+    void reconcileSettlements();
+    const timer = setInterval(
+      () => void reconcileSettlements(),
+      services.config.payoutReconciliationIntervalMs,
     );
     timer.unref();
   }

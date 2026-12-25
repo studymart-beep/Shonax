@@ -92,6 +92,55 @@ export type ProviderSubaccountLookup = {
 };
 
 /**
+ * One settlement paid by the provider to a merchant subaccount.
+ * Amounts are integer minor units, exactly as the provider reports them.
+ */
+export type ProviderSettlement = {
+  id: string;
+  /** Provider lifecycle: pending, success or failed. */
+  status: string;
+  currency: string;
+  totalAmountMinor: number;
+  effectiveAmountMinor: number;
+  settlementDate: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+/** One customer transaction that makes up a settlement. */
+export type ProviderSettlementTransaction = {
+  id: string;
+  /** The transaction reference SHONAX sent at initialization. */
+  reference: string;
+  amountMinor: number;
+  currency: string;
+  status: string;
+};
+
+export type ListSettlementsInput = {
+  subaccountCode: string;
+  status?: "pending" | "success" | "failed";
+  from?: string;
+  to?: string;
+  perPage?: number;
+  page?: number;
+};
+
+export type ProviderSettlementList = {
+  success: boolean;
+  settlements?: ProviderSettlement[];
+  error?: string;
+};
+
+export type ProviderSettlementTransactionList = {
+  success: boolean;
+  transactions?: ProviderSettlementTransaction[];
+  /** Total pages reported by the provider for this settlement. */
+  pageCount?: number;
+  error?: string;
+};
+
+/**
  * Provider-neutral payment contract.
  *
  * A provider may only mark a payment successful after a server-to-server
@@ -146,4 +195,15 @@ export interface PaymentProvider {
     verifiedBankName?: string;
     error?: string;
   }>;
+  /**
+   * Authoritative settlements paid to one merchant subaccount. Used only to
+   * confirm that a merchant's existing split share was settled; it never
+   * initiates a transfer.
+   */
+  listSettlements?(input: ListSettlementsInput): Promise<ProviderSettlementList>;
+  /** The transactions belonging to one settlement, page by page. */
+  listSettlementTransactions?(
+    settlementId: string,
+    options?: { perPage?: number; page?: number },
+  ): Promise<ProviderSettlementTransactionList>;
 }

@@ -268,9 +268,43 @@ created and viewed, but checkout, refunds, and webhooks fail closed.
 - Neither frontend receives Supabase service-role credentials or payment
   provider secrets.
 
+## Merchant settlement tracking
+
+Paystack settles each merchant's split share to its connected subaccount on
+its own settlement cycle. SHONAX never initiates a transfer or a payout
+operation; it only reads the provider's settlement records:
+
+1. The reconciliation sweep (`PAYOUT_RECONCILIATION_INTERVAL_MS`, default 15
+   minutes) loads payout ledger rows still in `pending`/`processing`.
+2. For each merchant it lists **successful** Paystack settlements for that
+   merchant's subaccount (`GET /settlement?subaccount=...&status=success`).
+3. It reads the transactions of each settlement
+   (`GET /settlement/:id/transactions`) and matches each transaction reference
+   to the existing payout created for that payment (`po_<payment reference>`).
+4. Only a match on owner, reference and currency can move the payout to
+   `paid`, with a compare-and-set update that records the settlement id,
+   settlement transaction id and settlement date in the payout metadata.
+   Duplicate settlements therefore update nothing twice.
+5. The merchant is notified once (`Payout Successful`). Administrators get a
+   deduplicated notification (bell in the admin console, backed by
+   `admin_notifications`) with merchant name, amount, currency, payment
+   reference, settlement reference and date, plus the permanent
+   `payout.settlement.confirmed` activity entry.
+
+Admins can force a run with `POST /api/v1/admin/settlements/reconcile`
+(optionally `{ "ownerId": "<uuid>" }`).
+
+Open dashboards stay current automatically: the merchant dashboard and payout
+history poll every 30 seconds in both the web app and the Flutter app, and the
+admin overview, payouts and notifications pages refresh every 30 seconds.
+Combined with the 30-second read cache this means a confirmed settlement is
+visible without a manual refresh or a new sign-in (typically within one
+minute).
+
 ## Remaining provider work
 
 - Supply real Supabase project credentials and apply the migrations.
 - Configure Stripe (or another adapter) when ready.
-- Provider payouts/transfers are not implemented; payout records can be
-  administered but no money movement is invented.
+- SHONAX does not execute provider payouts/transfers. Merchant split
+  settlements are tracked read-only from Paystack's settlement records; no
+  money movement is initiated or invented.
