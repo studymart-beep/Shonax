@@ -178,21 +178,18 @@ class AppRepository {
         query: {'limit': AppConfig.pageSize, 'offset': offset},
       );
 
-  Future<PayoutTotalData?> payoutSummary({bool force = false}) =>
+  /// Every per-status payout total. Null means the backend aggregate is
+  /// unavailable (never zero), so the UI can say "Unavailable" instead of
+  /// showing a fabricated ₦0.
+  Future<List<PayoutTotalData>?> payoutTotals({bool force = false}) =>
       _cache.load(
         'payout-summary',
         _shortCache,
         () async {
           final result = await _api.getMap('/api/v1/payouts/summary');
-          final totals = asMapList(result['totals']);
-          if (totals.isEmpty) return null;
-          final first = totals.first;
-          return PayoutTotalData(
-            currency: str(first, 'currency', 'NGN'),
-            status: str(first, 'status', 'pending'),
-            amountMinor: integer(first, 'amountMinor'),
-            count: integer(first, 'count'),
-          );
+          final raw = result['totals'];
+          if (raw == null) return null;
+          return asMapList(raw).map(PayoutTotalData.fromJson).toList();
         },
         force: force,
       );

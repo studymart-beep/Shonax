@@ -9,6 +9,7 @@ import '../core/api_client.dart';
 import '../core/app_scope.dart';
 import '../core/auth_service.dart';
 import '../theme.dart';
+import '../widgets/app_chrome.dart';
 import '../widgets/common.dart';
 
 class AuthShell extends StatelessWidget {
@@ -142,7 +143,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _obscure = true;
+  bool _remember = true;
   bool _busy = false;
+  bool _submitting = false;
   String? _error;
 
   @override
@@ -153,8 +156,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (_submitting) return;
     if (!_formKey.currentState!.validate()) return;
     setState(() {
+      _submitting = true;
       _busy = true;
       _error = null;
     });
@@ -165,43 +170,80 @@ class _LoginScreenState extends State<LoginScreen> {
           );
       if (!mounted) return;
       if (outcome.needsVerification) {
-        Navigator.of(context).pushNamed('/verify', arguments: _email.text.trim());
+        await Navigator.of(context).pushNamed(
+          '/verify',
+          arguments: _email.text.trim(),
+        );
       } else if (outcome.needsMfa) {
-        Navigator.of(context).pushReplacementNamed('/mfa');
+        await Navigator.of(context).pushReplacementNamed('/mfa');
+      } else {
+        // Fully authenticated. Replace the whole auth stack with the dashboard
+        // so the Back button cannot return to the login form.
+        Navigator.of(context).pushNamedAndRemoveUntil(
+          '/dashboard',
+          (_) => false,
+        );
       }
     } on AuthFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Sign in could not be completed. Please try again.');
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _submitting = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return AuthShell(
-      title: 'Log in to SHONAX',
-      subtitle: 'Manage your payment links, payments and settlements in one place.',
+    return AuthDecor(
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const Text(
+              'Welcome Back',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 30,
+                height: 1.15,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1,
+                color: ShonaxColors.emerald,
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Log in to your SHONAX account\nand manage your payments.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, height: 1.5, color: Color(0xFF5F6B64)),
+            ),
+            const SizedBox(height: 28),
             if (_error != null) ErrorBanner(message: _error!),
             AppTextField(
               controller: _email,
-              label: 'Email address',
-              hint: 'you@example.com',
+              label: 'Email Address',
+              hint: 'Email Address',
+              showLabel: false,
               prefixIcon: Icons.mail_outline_rounded,
               keyboardType: TextInputType.emailAddress,
               validator: (value) => value == null || !value.contains('@')
                   ? 'Enter a valid email address.'
                   : null,
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             AppTextField(
               controller: _password,
               label: 'Password',
-              hint: 'Enter your password',
+              hint: 'Password',
+              showLabel: false,
               prefixIcon: Icons.lock_outline_rounded,
               obscureText: _obscure,
               validator: (value) => value == null || value.isEmpty
@@ -210,42 +252,82 @@ class _LoginScreenState extends State<LoginScreen> {
               suffix: IconButton(
                 onPressed: () => setState(() => _obscure = !_obscure),
                 icon: Icon(
-                  _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                  _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                   size: 20,
                 ),
               ),
             ),
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Navigator.of(context).pushNamed('/forgot'),
-                child: const Text('Forgot password?'),
-              ),
+            Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: Checkbox(
+                    value: _remember,
+                    onChanged: (value) => setState(() => _remember = value ?? false),
+                    side: const BorderSide(color: ShonaxColors.emerald, width: 1.6),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Text('Remember Me', style: TextStyle(fontSize: 13.5)),
+                const Spacer(),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pushNamed('/forgot'),
+                  child: const Text(
+                    'Forgot Password?',
+                    style: TextStyle(color: ShonaxColors.orange),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 20),
             ElevatedButton(
-              onPressed: _busy ? null : _submit,
+              onPressed: _busy || _submitting ? null : _submit,
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+              ),
               child: _busy
                   ? const SizedBox(
                       height: 20,
                       width: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Log In'),
+                  : Row(
+                      children: const [
+                        Icon(Icons.login_rounded, size: 21),
+                        SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            'Log In',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, size: 20),
+                      ],
+                    ),
             ),
+            const SizedBox(height: 24),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text("Don't have an account? ", style: TextStyle(fontSize: 13.5)),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pushNamed('/signup'),
+                  child: const Text(
+                    'Create Account',
+                    style: TextStyle(
+                      color: ShonaxColors.orange,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
           ],
         ),
-      ),
-      footer: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Text('New to SHONAX? ', style: TextStyle(fontSize: 13)),
-          TextButton(
-            onPressed: () => Navigator.of(context).pushNamed('/signup'),
-            child: const Text('Create Account'),
-          ),
-        ],
       ),
     );
   }
@@ -261,17 +343,22 @@ class SignupScreen extends StatefulWidget {
 class _SignupScreenState extends State<SignupScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
+  final _businessName = TextEditingController();
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
   bool _accepted = false;
   bool _busy = false;
+  bool _submitting = false;
   String? _error;
 
   @override
   void dispose() {
     _name.dispose();
+    _businessName.dispose();
     _email.dispose();
     _phone.dispose();
     _password.dispose();
@@ -287,12 +374,14 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _submit() async {
+    if (_submitting) return;
     if (!_formKey.currentState!.validate()) return;
     if (!_accepted) {
-      setState(() => _error = 'Accept the terms and privacy policy to continue.');
+      setState(() => _error = 'Accept the Terms of Service and Privacy Policy to continue.');
       return;
     }
     setState(() {
+      _submitting = true;
       _busy = true;
       _error = null;
     });
@@ -302,6 +391,8 @@ class _SignupScreenState extends State<SignupScreen> {
             email: _email.text,
             phone: _phone.text,
             password: _password.text,
+            businessName: _businessName.text,
+            termsAccepted: _accepted,
           );
       if (!mounted) return;
       await Navigator.of(context).pushReplacementNamed(
@@ -312,43 +403,50 @@ class _SignupScreenState extends State<SignupScreen> {
       if (mounted) setState(() => _error = error.message);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Registration could not be completed. Please try again.');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _submitting = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return AuthShell(
-      title: 'Create your account',
-      subtitle: 'Individual accounts only. Set up your workspace in a couple of minutes.',
+    return AuthDecor(
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_error != null) ErrorBanner(message: _error!),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: ShonaxColors.emeraldSoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.person_outline, size: 18, color: ShonaxColors.emerald),
-                  SizedBox(width: 9),
-                  Text(
-                    'Account type: Individual',
-                    style: TextStyle(fontSize: 13, color: ShonaxColors.emeraldStrong),
-                  ),
-                ],
+            const Text(
+              'Create Account',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 30,
+                height: 1.15,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -1,
+                color: ShonaxColors.emerald,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            const Text(
+              'Join SHONAX and start collecting\npayments the easy way.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, height: 1.5, color: Color(0xFF5F6B64)),
+            ),
+            const SizedBox(height: 24),
+            if (_error != null) ErrorBanner(message: _error!),
             AppTextField(
               controller: _name,
-              label: 'Full name',
+              label: 'Full Name',
+              hint: 'Full Name',
+              showLabel: false,
               prefixIcon: Icons.person_outline,
               validator: (value) => value == null || value.trim().length < 2
                   ? 'Enter your full name.'
@@ -356,8 +454,18 @@ class _SignupScreenState extends State<SignupScreen> {
             ),
             const SizedBox(height: 12),
             AppTextField(
+              controller: _businessName,
+              label: 'Business Name',
+              hint: 'Business Name',
+              showLabel: false,
+              prefixIcon: Icons.business_outlined,
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
               controller: _email,
-              label: 'Email address',
+              label: 'Email Address',
+              hint: 'Email Address',
+              showLabel: false,
               prefixIcon: Icons.mail_outline_rounded,
               keyboardType: TextInputType.emailAddress,
               validator: (value) => value == null || !value.contains('@')
@@ -367,7 +475,9 @@ class _SignupScreenState extends State<SignupScreen> {
             const SizedBox(height: 12),
             AppTextField(
               controller: _phone,
-              label: 'Phone number',
+              label: 'Phone Number',
+              hint: 'Phone Number',
+              showLabel: false,
               prefixIcon: Icons.phone_outlined,
               keyboardType: TextInputType.phone,
               validator: (value) => value == null || value.trim().length < 7
@@ -378,34 +488,103 @@ class _SignupScreenState extends State<SignupScreen> {
             AppTextField(
               controller: _password,
               label: 'Password',
+              hint: 'Password',
+              showLabel: false,
               prefixIcon: Icons.lock_outline_rounded,
-              obscureText: true,
+              obscureText: _obscurePassword,
               validator: (value) => value == null || value.length < 8
                   ? 'Use at least 8 characters.'
                   : null,
+              suffix: IconButton(
+                onPressed: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
+                icon: Icon(
+                  _obscurePassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             AppTextField(
               controller: _confirm,
-              label: 'Confirm password',
+              label: 'Confirm Password',
+              hint: 'Confirm Password',
+              showLabel: false,
               prefixIcon: Icons.lock_outline_rounded,
-              obscureText: true,
+              obscureText: _obscureConfirm,
               validator: (value) => value != _password.text
                   ? 'Passwords do not match.'
                   : null,
+              suffix: IconButton(
+                onPressed: () =>
+                    setState(() => _obscureConfirm = !_obscureConfirm),
+                icon: Icon(
+                  _obscureConfirm
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: _busy || _submitting ? null : _submit,
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+              ),
+              child: _busy
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Row(
+                      children: const [
+                        Icon(Icons.person_add_alt_1_rounded, size: 21),
+                        SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            'Create Account',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: const [
+                Expanded(child: Divider(color: ShonaxColors.line)),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Text('or', style: TextStyle(color: Color(0xFF67736C))),
+                ),
+                Expanded(child: Divider(color: ShonaxColors.line)),
+              ],
             ),
             const SizedBox(height: 10),
+            const GoogleSignInPlaceholder(),
+            const SizedBox(height: 16),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Checkbox(
-                  value: _accepted,
-                  onChanged: (value) => setState(() => _accepted = value ?? false),
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: Checkbox(
+                    value: _accepted,
+                    onChanged: (value) => setState(() => _accepted = value ?? false),
+                    side: const BorderSide(color: ShonaxColors.emerald, width: 1.6),
+                  ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 11),
+                    padding: const EdgeInsets.only(top: 3),
                     child: Text.rich(
                       TextSpan(
                         text: 'I agree to the ',
@@ -415,10 +594,10 @@ class _SignupScreenState extends State<SignupScreen> {
                             child: InkWell(
                               onTap: () => _openLegal('/terms'),
                               child: const Text(
-                                'Terms',
+                                'Terms of Service',
                                 style: TextStyle(
                                   fontSize: 12.5,
-                                  color: ShonaxColors.emerald,
+                                  color: ShonaxColors.orange,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -432,7 +611,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                 'Privacy Policy',
                                 style: TextStyle(
                                   fontSize: 12.5,
-                                  color: ShonaxColors.emerald,
+                                  color: ShonaxColors.orange,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -445,29 +624,25 @@ class _SignupScreenState extends State<SignupScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: _busy ? null : _submit,
-              child: _busy
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Create Account'),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text('Already registered? ', style: TextStyle(fontSize: 13.5)),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pushReplacementNamed('/login'),
+                  child: const Text(
+                    'Log In',
+                    style: TextStyle(
+                      color: ShonaxColors.orange,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
-      ),
-      footer: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Text('Already registered? ', style: TextStyle(fontSize: 13)),
-          TextButton(
-            onPressed: () => Navigator.of(context).pushReplacementNamed('/login'),
-            child: const Text('Log In'),
-          ),
-        ],
       ),
     );
   }
@@ -720,10 +895,11 @@ class _MfaScreenState extends State<MfaScreen> {
   String? _error;
   String? _factorName;
 
+  bool _initialized = false;
+
   @override
   void initState() {
     super.initState();
-    _loadFactor();
   }
 
   @override
@@ -731,6 +907,15 @@ class _MfaScreenState extends State<MfaScreen> {
     _code.dispose();
     _recovery.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _loadFactor();
+      _initialized = true;
+    }
   }
 
   Future<void> _loadFactor() async {
@@ -750,6 +935,8 @@ class _MfaScreenState extends State<MfaScreen> {
     });
     try {
       await AppScope.of(context).auth.verifyMfa(_code.text);
+      if (!mounted) return;
+      Navigator.of(context).pushNamedAndRemoveUntil('/dashboard', (_) => false);
     } on AuthFailure catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {

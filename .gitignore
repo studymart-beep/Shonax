@@ -43,6 +43,9 @@ yarn-error.log*
 keystore.properties
 key.properties
 
+# Flutter machine-specific SDK path; never share or commit
+mobile_flutter/local.properties
+
 # vercel
 .vercel
 

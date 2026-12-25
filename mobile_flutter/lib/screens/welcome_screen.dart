@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/welcome_art.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -12,100 +13,128 @@ class WelcomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: ShonaxColors.ivory,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                child: ResponsiveContainer(
-                  maxWidth: 520,
-                  padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      const BrandMark(height: 78),
-                      const SizedBox(height: 48),
-                      const Text(
-                        'Payments Made Simple.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.1,
-                          color: ShonaxColors.orange,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Welcome to SHONAX',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 30,
-                          height: 1.15,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -1,
-                          color: ShonaxColors.emerald,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        'Create payment links, receive payments securely and follow every transaction from one clear, dependable workspace built for Nigerian businesses.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 15,
-                          height: 1.7,
-                          color: Color(0xFF5F6B64),
-                        ),
-                      ),
-                      const SizedBox(height: 38),
-                      ElevatedButton(
-                        onPressed: () => Navigator.of(context).pushNamed('/login'),
-                        child: const Text('Log In'),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: () => Navigator.of(context).pushNamed('/signup'),
-                        child: const Text('Create Account'),
-                      ),
-                      const SizedBox(height: 34),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+      body: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 170,
+            child: CustomPaint(painter: const TopSwooshPainter()),
+          ),
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: 230,
+            child: CustomPaint(painter: const BottomScapePainter()),
+          ),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 64, 24, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          const Icon(
-                            Icons.lock_outline_rounded,
-                            size: 17,
-                            color: ShonaxColors.emerald,
+                          const BrandMark(height: 150),
+                          const SizedBox(height: 48),
+                          const Text(
+                            'Welcome to SHONAX',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 30,
+                              height: 1.15,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -1,
+                              color: ShonaxColors.emerald,
+                            ),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Payments are completed on Paystack’s secure hosted checkout. SHONAX never collects or stores card details.',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                height: 1.55,
-                                color: Color(0xFF67736C),
+                          const SizedBox(height: 18),
+                          const Text(
+                            'Create payment links, receive payments securely and follow every transaction from one clear, dependable workspace.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 15,
+                              height: 1.7,
+                              color: Color(0xFF5F6B64),
+                            ),
+                          ),
+                          const SizedBox(height: 38),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed: () => Navigator.of(context).pushNamed('/login'),
+                              style: ElevatedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.login_rounded, size: 22),
+                                  SizedBox(width: 14),
+                                  Expanded(
+                                    child: Text(
+                                      'Log In',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                  Icon(Icons.chevron_right_rounded, size: 20),
+                                ],
                               ),
                             ),
                           ),
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(context).pushNamed('/signup'),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.person_add_alt_1_rounded, size: 22),
+                                  SizedBox(width: 14),
+                                  Expanded(
+                                    child: Text(
+                                      'Create Account',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                  Icon(Icons.chevron_right_rounded, size: 20),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 200),
                         ],
                       ),
-                      const SizedBox(height: 42),
-                      const Text(
-                        'Powered by Royce',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF8A948E),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                );
+              },
+            ),
+          ),
+          const Positioned(
+            bottom: 8,
+            left: 0,
+            right: 0,
+            child: Text(
+              'Powered by Royce',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
               ),
-            );
-          },
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }

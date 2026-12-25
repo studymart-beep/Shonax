@@ -41,16 +41,26 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   String? _error;
   bool _loadingMore = false;
 
+  bool _initialized = false;
+
   @override
   void initState() {
     super.initState();
-    _initialLoad = _load(reset: true);
     _search.addListener(() {
       _debounce?.cancel();
       _debounce = Timer(const Duration(milliseconds: 350), () {
         if (mounted) setState(() => _initialLoad = _load(reset: true));
       });
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialLoad = _load(reset: true);
+      _initialized = true;
+    }
   }
 
   @override

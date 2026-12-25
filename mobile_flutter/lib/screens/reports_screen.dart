@@ -68,11 +68,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
   bool _busy = false;
   String? _error;
 
+  bool _initialized = false;
+
   @override
   void initState() {
     super.initState();
-    _summary = _loadSummary();
-    _links = _loadLinks();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _summary = _loadSummary();
+      _links = _loadLinks();
+      _initialized = true;
+    }
   }
 
   Future<ReportSummaryData> _loadSummary({bool force = false}) =>

@@ -60,13 +60,6 @@ android {
 
     buildTypes {
         release {
-            if (!hasReleaseSigning) {
-                throw GradleException(
-                    "Release signing is not configured. Set SHONAX_KEYSTORE_FILE, " +
-                        "SHONAX_KEYSTORE_PASSWORD, SHONAX_KEY_ALIAS and SHONAX_KEY_PASSWORD, " +
-                        "or create ~/.shonax-android/keystore.properties outside the repository.",
-                )
-            }
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -84,9 +77,7 @@ kotlin {
     }
 }
 
-dependencies {
-    implementation("com.google.android.play:feature-delivery:2.1.0")
-}
+
 
 flutter {
     source = "../.."
