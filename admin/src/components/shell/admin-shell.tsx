@@ -1,6 +1,10 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { ROUTES } from "@/lib/routes";
+import {
+  AdminNotificationBell,
+  AdminNotificationBellFallback,
+} from "@/components/shell/admin-notification-bell";
 import { PoweredByRoyce, ShonaxLogo } from "@/components/brand/logo";
 import { LogoutButton } from "@/components/shell/logout-button";
 import { AdminNavigation } from "@/components/shell/admin-nav";
@@ -104,6 +108,9 @@ export function AdminShell({
               <ShonaxLogo tone="light" />
             </Link>
             <div className="flex items-center gap-2">
+              <Suspense fallback={<AdminNotificationBellFallback />}>
+                <AdminNotificationBell />
+              </Suspense>
               <Badge tone="dark">Admin</Badge>
               <LogoutButton className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs font-medium text-white/75 transition-colors hover:bg-white/[0.07] hover:text-white disabled:opacity-50" />
             </div>
@@ -122,6 +129,9 @@ export function AdminShell({
               <span className="text-xs text-white/55">
                 Restricted operations
               </span>
+              <Suspense fallback={<AdminNotificationBellFallback />}>
+                <AdminNotificationBell />
+              </Suspense>
               <PoweredByRoyce tone="light" />
             </div>
           </header>

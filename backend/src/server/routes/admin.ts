@@ -298,18 +298,19 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       store,
       result.items.map((item) => item.ownerId),
     );
-    const bankAccounts = await store.payoutAccountsByOwnerIds(
-      result.items.map((item) => item.ownerId),
-    );
 
+    // Show the destination recorded with the payout; never today's account.
     sendData(
       res,
       result.items.map((item) => ({
         ...item,
         ...owners(item.ownerId),
-        bankName: bankAccounts[item.ownerId]?.bankName ?? null,
-        bankAccountNumber: bankAccounts[item.ownerId]?.accountNumber ?? null,
-        accountName: bankAccounts[item.ownerId]?.verifiedAccountName ?? null,
+        bankName: item.destinationBankName ?? null,
+        bankAccountNumber: item.destinationAccountNumber ?? null,
+        accountName: item.destinationAccountName ?? null,
+        destinationRecorded: Boolean(
+          item.destinationBankName || item.destinationAccountNumber,
+        ),
       })),
       200,
       {
@@ -332,6 +333,27 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
       query.currency ?? services.config.defaultCurrency,
     );
     sendData(res, preview);
+  });
+
+  /**
+   * Force settlement reconciliation for one merchant (or a bounded batch).
+   * Reads the provider's settlement records and updates existing payout
+   * rows only; it never initiates a transfer.
+   */
+  router.post("/settlements/reconcile", async (req, res) => {
+    if (!services.payoutSettlementService) {
+      throw ApiError.unavailable(
+        "Settlement reconciliation is not configured.",
+      );
+    }
+    const body = parseBody(
+      req,
+      z.object({ ownerId: uuidSchema.optional() }),
+    );
+    const result = body.ownerId
+      ? await services.payoutSettlementService.reconcileMerchant(body.ownerId)
+      : await services.payoutSettlementService.reconcile(20);
+    sendData(res, result);
   });
 
   /**
@@ -595,6 +617,51 @@ export function adminRouter(services: AppServices, requireAdmin: RequestHandler)
         total: result.total,
       },
     );
+  });
+
+  /** Administrator notifications (confirmed settlements, platform events). */
+  router.get("/notifications", async (req, res) => {
+    const store = requireStore(services);
+    const options = parseQuery(req, paginationSchema);
+    const [result, unreadCount] = await Promise.all([
+      store.listAdminNotifications({
+        limit: options.limit,
+        offset: options.offset,
+        unreadOnly: options.status === "unread",
+      }),
+      store.adminNotificationUnreadCount(),
+    ]);
+
+    sendData(
+      res,
+      { items: result.items, total: result.total, unreadCount },
+      200,
+      {
+        limit: options.limit,
+        offset: options.offset,
+        total: result.total,
+      },
+    );
+  });
+
+  router.get("/notifications/unread-count", async (_req, res) => {
+    const store = requireStore(services);
+    sendData(res, {
+      unreadCount: await store.adminNotificationUnreadCount(),
+    });
+  });
+
+  router.post("/notifications/read-all", async (_req, res) => {
+    const store = requireStore(services);
+    const updated = await store.markAllAdminNotificationsRead();
+    sendData(res, { updated });
+  });
+
+  router.post("/notifications/:id/read", async (req, res) => {
+    const store = requireStore(services);
+    const { id } = parseParams(req, idParamsSchema);
+    const read = await store.markAdminNotificationRead(id);
+    sendData(res, { read });
   });
 
   router.get("/settings", async (_req, res) => {

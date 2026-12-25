@@ -10,6 +10,7 @@ import '../core/auth_service.dart';
 import '../core/formatters.dart';
 import '../models/models.dart';
 import '../theme.dart';
+import '../widgets/app_chrome.dart';
 import '../widgets/common.dart';
 import 'auth_screens.dart';
 
@@ -254,7 +255,9 @@ class SettingsScreen extends StatelessWidget {
     return switch (section) {
       'profile' => const _SettingsPage(title: 'Profile', child: _ProfileSection()),
       'payment-account' => const _SettingsPage(
-          title: 'Payment Account', child: _PaymentAccountSection()),
+          title: 'Payment Account',
+          branded: true,
+          child: _PaymentAccountSection()),
       'security' =>
         const _SettingsPage(title: 'Security', child: _SecuritySection()),
       'notifications' => const _SettingsPage(
@@ -269,14 +272,23 @@ class SettingsScreen extends StatelessWidget {
 }
 
 class _SettingsPage extends StatelessWidget {
-  const _SettingsPage({required this.title, required this.child});
+  const _SettingsPage({
+    required this.title,
+    required this.child,
+    this.branded = false,
+  });
 
   final String title;
   final Widget child;
 
+  /// The payout reference uses the branded header on the payment account
+  /// screen; every other settings section keeps the standard app bar.
+  final bool branded;
+
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar:
+            branded ? ShonaxPageHeader() : AppBar(title: Text(title)),
         body: RefreshIndicator(
           onRefresh: () async {
             AppScope.of(context).repository.invalidate();
@@ -322,10 +334,11 @@ class _ProfileSectionState extends State<_ProfileSection> {
   bool _busy = false;
   String? _message;
 
+  bool _initialized = false;
+
   @override
   void initState() {
     super.initState();
-    _future = _load();
   }
 
   @override
@@ -334,6 +347,15 @@ class _ProfileSectionState extends State<_ProfileSection> {
     _phone.dispose();
     _businessName.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _future = _load();
+      _initialized = true;
+    }
   }
 
   Future<ProfileData> _load({bool force = false}) =>
@@ -465,6 +487,74 @@ class _PayoutAccountView {
   final List<(String, String)> banks;
 }
 
+/// Customer-facing copy for payout errors; the app never names the internal
+/// payment provider.
+String _payoutErrorMessage(ApiException error) => switch (error.code) {
+      'validation_error' => 'Check the bank details and try again.',
+      'payout_resolution_failed' =>
+        'We could not verify that bank account. Check the details and try again.',
+      'confirmation_required' =>
+        'Confirm that you want to replace your connected bank account.',
+      'settlement_update_failed' =>
+        'We could not verify the new bank details. Your previous account is unchanged.',
+      'settlement_update_partial' =>
+        'Your new bank details were confirmed, but SHONAX could not save them. Contact support before receiving further payouts.',
+      'settlement_setup_failed' =>
+        'Your bank details were verified, but the payout setup could not be completed. Nothing was saved, so you can retry.',
+      _ => 'We could not update your bank account. Please try again.',
+    };
+
+String _payoutSuccessMessage(PayoutAccountData account) {
+  if (account.unchanged) {
+    return 'These bank details are already saved. Nothing was changed.';
+  }
+  if (account.updated) {
+    return account.accountName == null
+        ? 'Bank account updated and verified.'
+        : 'Bank account updated and verified for ${account.accountName}.';
+  }
+  if (account.alreadyConnected) {
+    return 'Your bank account is already connected. No changes were made.';
+  }
+  if (account.hasAccount) {
+    return account.settlementReady
+        ? 'Bank account connected. You are ready to receive payouts.'
+        : 'Bank account saved. Verification is still pending.';
+  }
+  return 'Bank account details were submitted.';
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Icon(icon, size: 18, color: ShonaxColors.emerald),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: ShonaxColors.charcoal,
+            ),
+          ),
+          const Text(
+            ' *',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: ShonaxColors.danger,
+            ),
+          ),
+        ],
+      );
+}
+
 class _PaymentAccountSection extends StatefulWidget {
   const _PaymentAccountSection();
 
@@ -479,12 +569,14 @@ class _PaymentAccountSectionState extends State<_PaymentAccountSection> {
   String? _bankName;
   bool _confirmChange = false;
   bool _busy = false;
-  String? _message;
+  String? _error;
+  String? _success;
+  int _formVersion = 0;
+  bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
-    _future = _load();
   }
 
   @override
@@ -493,47 +585,77 @@ class _PaymentAccountSectionState extends State<_PaymentAccountSection> {
     super.dispose();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _future = _load();
+      _initialized = true;
+    }
+  }
+
   Future<_PayoutAccountView> _load({bool force = false}) async {
     final repository = AppScope.of(context).repository;
-    final results =
-        await Future.wait([repository.payoutAccount(force: force), repository.payoutBanks()]);
+    final results = await Future.wait([
+      repository.payoutAccount(force: force),
+      repository.payoutBanks(),
+    ]);
     return _PayoutAccountView(
       account: results[0] as PayoutAccountData,
       banks: results[1] as List<(String, String)>,
     );
   }
 
-  Future<void> _save(PayoutAccountData account) async {
+  Future<void> _save(_PayoutAccountView view) async {
+    setState(() {
+      _error = null;
+      _success = null;
+    });
+
     if (!_formKey.currentState!.validate()) return;
-    if (account.hasAccount && !_confirmChange) {
-      setState(() => _message =
-          'Confirm that you want to replace the connected settlement account.');
+
+    final account = view.account;
+    if (account.settlementReady && !_confirmChange) {
+      setState(() => _error =
+          'Confirm that you want to replace the connected bank account.');
       return;
     }
-    setState(() {
-      _busy = true;
-      _message = null;
-    });
+
+    setState(() => _busy = true);
     try {
       final updated = await AppScope.of(context).repository.savePayoutAccount(
             bankName: _bankName ?? account.bankName ?? '',
             accountNumber: _accountNumber.text.trim(),
-            confirmChange: account.hasAccount,
+            confirmChange: _confirmChange,
           );
       if (!mounted) return;
       _accountNumber.clear();
       setState(() {
         _confirmChange = false;
-        _future = _load(force: true);
-        _message = updated.hasAccount
-            ? 'Settlement account saved and verified.'
-            : 'Settlement account details were submitted.';
+        _bankName = updated.bankName ?? _bankName;
+        _future = Future.value(
+          _PayoutAccountView(account: updated, banks: view.banks),
+        );
+        _success = _payoutSuccessMessage(updated);
+        _formVersion++;
       });
     } on ApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) setState(() => _error = _payoutErrorMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _cancel(PayoutAccountData account) {
+    _formKey.currentState?.reset();
+    _accountNumber.clear();
+    setState(() {
+      _bankName = account.bankName;
+      _confirmChange = false;
+      _error = null;
+      _success = null;
+      _formVersion++;
+    });
   }
 
   @override
@@ -542,117 +664,193 @@ class _PaymentAccountSectionState extends State<_PaymentAccountSection> {
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const LoadingView(message: 'Loading settlement account…');
+          return const LoadingView(message: 'Loading bank account…');
         }
         if (snapshot.hasError || !snapshot.hasData) {
           return ErrorView(
-            message: 'Settlement account details could not be loaded.',
+            message: 'Bank account details could not be loaded.',
             onRetry: () => setState(() => _future = _load(force: true)),
           );
         }
+
         final view = snapshot.data!;
         final account = view.account;
         _bankName ??= account.bankName;
+
+        // The connected bank stays selectable even when the provider list is
+        // stale or unavailable.
+        final bankOptions = <(String, String)>[
+          if (account.bankName != null &&
+              !view.banks.any((bank) => bank.$2 == account.bankName))
+            ('connected', account.bankName!),
+          ...view.banks,
+        ];
+
         return Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_message != null) SuccessBanner(message: _message!),
+              FeatureBanner(
+                icon: Icons.account_balance_rounded,
+                title: account.hasAccount
+                    ? 'Update Bank Account'
+                    : 'Add Bank Account',
+                subtitle: account.hasAccount
+                    ? 'Update your payout bank account details.'
+                    : 'Add the bank account that should receive your payouts.',
+                decorated: true,
+              ),
+              const SizedBox(height: 16),
+              if (_success != null) SuccessBanner(message: _success!),
+              if (_error != null) ErrorBanner(message: _error!),
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      InfoRow(
-                        label: 'Status',
-                        value: account.settlementReady
-                            ? 'Ready to receive payouts'
-                            : 'Not ready',
+                      const _FieldLabel(
+                        icon: Icons.account_balance_outlined,
+                        label: 'Bank Name',
                       ),
-                      InfoRow(
-                        label: 'Bank',
-                        value: account.bankName ?? 'Not connected',
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('payout-bank-$_formVersion'),
+                        initialValue: _bankName,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          hintText: 'Select Bank',
+                        ),
+                        items: bankOptions
+                            .map(
+                              (bank) => DropdownMenuItem<String>(
+                                value: bank.$2,
+                                child: Text(
+                                  bank.$2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: _busy
+                            ? null
+                            : (value) => setState(() => _bankName = value),
+                        validator: (value) => value == null || value.isEmpty
+                            ? 'Choose a bank.'
+                            : null,
                       ),
-                      InfoRow(
-                        label: 'Account',
-                        value: account.maskedAccountNumber ?? 'Not connected',
+                      const SizedBox(height: 16),
+                      const _FieldLabel(
+                        icon: Icons.credit_card_rounded,
+                        label: 'Account Number',
                       ),
-                      InfoRow(
-                        label: 'Verified name',
-                        value: account.accountName ?? 'Pending',
+                      const SizedBox(height: 8),
+                      AppTextField(
+                        controller: _accountNumber,
+                        label: 'Account number',
+                        showLabel: false,
+                        hint: account.maskedAccountNumber == null
+                            ? 'Enter account number'
+                            : 'Current: ${account.maskedAccountNumber}',
+                        prefixIcon: Icons.numbers_rounded,
+                        keyboardType: TextInputType.number,
+                        maxLength: 30,
+                        enabled: !_busy,
+                        validator: (value) {
+                          final digits =
+                              (value ?? '').replaceAll(RegExp(r'\s'), '');
+                          if (!RegExp(r'^\d{6,30}$').hasMatch(digits)) {
+                            return 'Enter a valid account number.';
+                          }
+                          return null;
+                        },
                       ),
+                      const SizedBox(height: 16),
+                      const _FieldLabel(
+                        icon: Icons.person_outline_rounded,
+                        label: 'Account Holder Name',
+                      ),
+                      const SizedBox(height: 8),
+                      InputDecorator(
+                        decoration: const InputDecoration(enabled: true),
+                        child: Text(
+                          account.accountName ?? 'Confirmed by your bank',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: account.accountName == null
+                                ? const Color(0xFF7A857E)
+                                : ShonaxColors.charcoal,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Your bank confirms the account holder name when the account is verified, so it cannot be edited here.',
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.45,
+                          color: Color(0xFF67736C),
+                        ),
+                      ),
+                      if (account.settlementReady) ...[
+                        const SizedBox(height: 8),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: const Text(
+                            'I understand that changing this account changes where my payouts are paid.',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          value: _confirmChange,
+                          onChanged: _busy
+                              ? null
+                              : (value) => setState(
+                                    () => _confirmChange = value ?? false,
+                                  ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              const SectionTitle(title: 'Connect or replace account'),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                initialValue: _bankName,
-                decoration: const InputDecoration(
-                  labelText: 'Bank',
-                  prefixIcon: Icon(Icons.account_balance_outlined, size: 20),
-                ),
-                items: view.banks
-                    .map(
-                      (bank) => DropdownMenuItem<String>(
-                        value: bank.$2,
-                        child: Text(bank.$2),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) => setState(() => _bankName = value),
-                validator: (value) => value == null || value.isEmpty
-                    ? 'Choose a bank.'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              AppTextField(
-                controller: _accountNumber,
-                label: 'Account number',
-                hint: 'Digits only',
-                prefixIcon: Icons.numbers_rounded,
-                keyboardType: TextInputType.number,
-                maxLength: 30,
-                validator: (value) {
-                  final digits = (value ?? '').replaceAll(RegExp(r'\s'), '');
-                  if (!RegExp(r'^\d{6,30}$').hasMatch(digits)) {
-                    return 'Enter a valid account number.';
-                  }
-                  return null;
-                },
-              ),
-              if (account.hasAccount) ...[
-                const SizedBox(height: 8),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'I confirm this replaces my current settlement account.',
-                    style: TextStyle(fontSize: 12.5),
-                  ),
-                  value: _confirmChange,
-                  onChanged: (value) =>
-                      setState(() => _confirmChange = value ?? false),
-                ),
-              ],
               const SizedBox(height: 14),
-              const Text(
-                'Bank changes are verified with the payment provider before SHONAX stores them. Full account numbers are never shown back to you.',
-                style: TextStyle(fontSize: 11.5, color: Color(0xFF67736C)),
+              const InfoBanner(
+                message:
+                    'Your account will be verified before payouts can be made.',
               ),
               const SizedBox(height: 14),
-              ElevatedButton(
-                onPressed: _busy ? null : () => _save(account),
-                child: _busy
+              ElevatedButton.icon(
+                onPressed: _busy ? null : () => _save(view),
+                icon: _busy
                     ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
-                    : const Text('Save Payment Account'),
+                    : const Icon(Icons.check_rounded, size: 20),
+                label: Text(
+                  _busy
+                      ? 'Updating…'
+                      : account.hasAccount
+                          ? 'Update Bank Account'
+                          : 'Add Bank Account',
+                ),
+                style: ElevatedButton.styleFrom(
+                  shape: const StadiumBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : () => _cancel(account),
+                icon: const Icon(Icons.arrow_back_rounded, size: 20),
+                label: const Text('Cancel'),
+                style: OutlinedButton.styleFrom(
+                  shape: const StadiumBorder(),
+                ),
               ),
               const SizedBox(height: 24),
             ],
@@ -675,11 +873,20 @@ class _SecuritySectionState extends State<_SecuritySection> {
   List<String> _codes = const [];
   bool _busy = false;
   String? _message;
+  bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
-    _future = _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _future = _load();
+      _initialized = true;
+    }
   }
 
   Future<MfaStatusData> _load({bool force = false}) =>
@@ -867,11 +1074,20 @@ class _NotificationsSection extends StatefulWidget {
 
 class _NotificationsSectionState extends State<_NotificationsSection> {
   late Future<NotificationData> _future;
+  bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
-    _future = _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _future = _load();
+      _initialized = true;
+    }
   }
 
   Future<NotificationData> _load({bool force = false}) {
@@ -1034,12 +1250,21 @@ class _PreferencesSectionState extends State<_PreferencesSection> {
   late Map<String, bool> _prefs;
   bool _busy = false;
   String? _message;
+  bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
     _prefs = <String, bool>{};
-    _future = _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _future = _load();
+      _initialized = true;
+    }
   }
 
   Future<AccountSettingsData> _load({bool force = false}) =>

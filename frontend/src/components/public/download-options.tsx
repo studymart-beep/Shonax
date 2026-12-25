@@ -1,5 +1,6 @@
 import { ArrowUpRightIcon, CheckIcon, DownloadIcon, ShieldCheckIcon } from "@/components/ui/icons";
 import { buttonClasses } from "@/components/ui/button";
+import { AndroidDownload } from "./android-download";
 
 type DownloadOptionsProps = {
   compact?: boolean;
@@ -20,36 +21,28 @@ export function DownloadOptions({ compact = false }: DownloadOptionsProps) {
 
   return (
     <div className={compact ? "space-y-3" : "space-y-4"}>
-      <div className="rounded-2xl border border-line/70 bg-white p-5 shadow-[0_14px_35px_-24px_rgba(16,61,50,0.4)]">
-        <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#dff0e2] text-brand-text">
-            <DownloadIcon className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <h3 className="text-sm font-bold text-brand-text">Android</h3>
-            <p className="mt-1 text-xs leading-5 text-ink/65">
-              {androidReady
-                ? "A verified release build is available for direct install."
-                : "A native release is being verified. The download appears here once installation is confirmed."}
-            </p>
-            {androidReady ? (
-              <a
-                href={androidApkUrl}
-                className={`${buttonClasses("primary", "sm")} mt-3`}
-                rel="noopener noreferrer"
-              >
-                Download Android App
-                <ArrowUpRightIcon className="h-4 w-4" aria-hidden="true" />
-              </a>
-            ) : (
+      {androidReady ? (
+        <AndroidDownload apkUrl={androidApkUrl!} />
+      ) : (
+        <div className="rounded-2xl border border-line/70 bg-white p-5 shadow-[0_14px_35px_-24px_rgba(16,61,50,0.4)]">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#dff0e2] text-brand-text">
+              <DownloadIcon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-brand-text">Android</h3>
+              <p className="mt-1 text-xs leading-5 text-ink/65">
+                A native release is being verified. The download appears here
+                once installation is confirmed.
+              </p>
               <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#f2f5f1] px-3 py-1.5 text-xs font-semibold text-ink/60">
                 <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 Coming after device verification
               </p>
-            )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       <div className="rounded-2xl border border-line/70 bg-white p-5 shadow-[0_14px_35px_-24px_rgba(16,61,50,0.4)]">
         <div className="flex items-start gap-3">

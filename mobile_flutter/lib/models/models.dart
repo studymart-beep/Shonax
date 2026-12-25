@@ -405,6 +405,9 @@ class PayoutItem {
   final String? bankName;
   final String? maskedAccountNumber;
   final String? accountName;
+  /// False only when the backend has no recorded destination for this
+  /// historical payout. Defaults to true for older backends.
+  final bool destinationRecorded;
 
   const PayoutItem({
     required this.id,
@@ -417,6 +420,7 @@ class PayoutItem {
     this.bankName,
     this.maskedAccountNumber,
     this.accountName,
+    this.destinationRecorded = true,
   });
 
   factory PayoutItem.fromJson(Map<String, dynamic> json) => PayoutItem(
@@ -431,6 +435,9 @@ class PayoutItem {
         maskedAccountNumber: nullableStr(json, 'bankAccountNumber') ??
             nullableStr(json, 'accountNumber'),
         accountName: nullableStr(json, 'accountName'),
+        destinationRecorded: json['destinationRecorded'] == null
+            ? true
+            : boolean(json, 'destinationRecorded'),
       );
 }
 
@@ -538,6 +545,10 @@ class PayoutAccountData {
   final String? bankName;
   final String? maskedAccountNumber;
   final String? accountName;
+  /// Backend outcome flags. Only used to describe what really happened.
+  final bool updated;
+  final bool unchanged;
+  final bool alreadyConnected;
 
   const PayoutAccountData({
     required this.hasAccount,
@@ -545,6 +556,9 @@ class PayoutAccountData {
     this.bankName,
     this.maskedAccountNumber,
     this.accountName,
+    this.updated = false,
+    this.unchanged = false,
+    this.alreadyConnected = false,
   });
 
   factory PayoutAccountData.fromJson(Map<String, dynamic> json) {
@@ -555,6 +569,9 @@ class PayoutAccountData {
       bankName: nullableStr(payout, 'bankName'),
       maskedAccountNumber: nullableStr(payout, 'accountNumber'),
       accountName: nullableStr(payout, 'verifiedAccountName'),
+      updated: boolean(json, 'updated'),
+      unchanged: boolean(json, 'unchanged'),
+      alreadyConnected: boolean(json, 'alreadyConnected'),
     );
   }
 }

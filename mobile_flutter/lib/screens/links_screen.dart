@@ -11,6 +11,7 @@ import '../core/app_scope.dart';
 import '../core/formatters.dart';
 import '../models/models.dart';
 import '../theme.dart';
+import '../widgets/app_chrome.dart';
 import '../widgets/common.dart';
 
 class LinksScreen extends StatefulWidget {
@@ -27,19 +28,35 @@ class _LinksScreenState extends State<LinksScreen> {
   List<PaymentLinkItem> _items = const [];
   PageInfo _page = const PageInfo();
   late Future<void> _initialLoad;
+  late Future<PaymentLinkSummaryData> _summary;
+  int _unread = 0;
   String? _error;
   bool _loadingMore = false;
+
+  bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
-    _initialLoad = _load(reset: true);
     _search.addListener(() {
       _debounce?.cancel();
       _debounce = Timer(const Duration(milliseconds: 350), () {
         if (mounted) setState(() => _initialLoad = _load(reset: true));
       });
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialLoad = _load(reset: true);
+      _summary = AppScope.of(context).repository.linkSummary();
+      AppScope.of(context).repository.notifications().then((data) {
+        if (mounted) setState(() => _unread = data.unreadCount);
+      }).catchError((_) {});
+      _initialized = true;
+    }
   }
 
   @override
@@ -83,61 +100,158 @@ class _LinksScreenState extends State<LinksScreen> {
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: () => _load(reset: true, force: true),
+      onRefresh: () {
+        setState(() {
+          _initialLoad = _load(reset: true, force: true);
+          _summary = AppScope.of(context).repository.linkSummary(force: true);
+        });
+        return _initialLoad;
+      },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          ResponsiveContainer(
+          AppHeader(
+            displayName: AppScope.of(context).auth.email ?? 'SHONAX',
+            unreadCount: _unread,
+            onMenu: () => Navigator.of(context).pushNamed('/more'),
+            onNotifications: () => Navigator.of(context).pushNamed('/settings/notifications'),
+            onProfile: () => Navigator.of(context).pushNamed('/settings/profile'),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const FeatureBanner(
+                  title: 'Payment Links',
+                  subtitle: 'Create and manage your payment links',
+                  icon: Icons.link_rounded,
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => Navigator.of(context).pushNamed('/links/new'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: ShonaxColors.orange,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 20),
+                    label: const Text(
+                      'Create Payment Link',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
                 Row(
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _search,
-                        decoration: const InputDecoration(
-                          hintText: 'Search payment links',
-                          prefixIcon: Icon(Icons.search_rounded, size: 20),
-                        ),
+                    const Icon(Icons.list_alt_rounded,
+                        color: ShonaxColors.emerald, size: 22),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Your Payment Links',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: ShonaxColors.emerald,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    FilledButton.icon(
-                      onPressed: () => Navigator.of(context).pushNamed('/links/new'),
-                      icon: const Icon(Icons.add_rounded, size: 19),
-                      label: const Text('New'),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      decoration: BoxDecoration(
+                        color: ShonaxColors.emeraldSoft,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: DropdownButton<String>(
+                        value: _status,
+                        underline: const SizedBox.shrink(),
+                        icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                            color: ShonaxColors.emerald),
+                        items: const [
+                          DropdownMenuItem(value: '', child: Text('All Links')),
+                          DropdownMenuItem(value: 'active', child: Text('Active')),
+                          DropdownMenuItem(value: 'disabled', child: Text('Disabled')),
+                        ],
+                        onChanged: (value) {
+                          if (value == null || value == _status) return;
+                          setState(() {
+                            _status = value;
+                            _initialLoad = _load(reset: true);
+                          });
+                        },
+                      ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 14),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final filter in <(String, String)>[
-                        ('', 'All'),
-                        ('active', 'Active'),
-                        ('disabled', 'Disabled'),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(filter.$2),
-                            selected: _status == filter.$1,
-                            onSelected: (_) {
-                              if (_status == filter.$1) return;
-                              setState(() {
-                                _status = filter.$1;
-                                _initialLoad = _load(reset: true);
-                              });
-                            },
-                          ),
+                FutureBuilder<PaymentLinkSummaryData>(
+                  future: _summary,
+                  builder: (context, snapshot) {
+                    if (!snapshot.hasData) {
+                      return const SizedBox(height: 140);
+                    }
+                    final s = snapshot.data!;
+                    return Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _SummaryCard(
+                                icon: Icons.link_rounded,
+                                value: '${s.totalLinks}',
+                                label: 'Total Links',
+                                color: ShonaxColors.emerald,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _SummaryCard(
+                                icon: Icons.check_circle_rounded,
+                                value: '${s.successfulPayments}',
+                                label: 'Successful',
+                                color: ShonaxColors.success,
+                              ),
+                            ),
+                          ],
                         ),
-                    ],
-                  ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _SummaryCard(
+                                icon: Icons.schedule_rounded,
+                                value: '${s.pendingPayments}',
+                                label: 'Pending',
+                                color: ShonaxColors.orange,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _SummaryCard(
+                                icon: Icons.cancel_rounded,
+                                value: '${s.failedPayments}',
+                                label: 'Failed',
+                                color: ShonaxColors.danger,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 18),
+                TextField(
+                  controller: _search,
+                  decoration: const InputDecoration(
+                    hintText: 'Search payment links',
+                    prefixIcon: Icon(Icons.search_rounded, size: 20),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 FutureBuilder<void>(
                   future: _initialLoad,
                   builder: (context, snapshot) {
@@ -207,6 +321,52 @@ class _LinksScreenState extends State<LinksScreen> {
   }
 }
 
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ShonaxColors.line),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 26),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: ShonaxColors.charcoal,
+                ),
+              ),
+              Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF67736C))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _LinkTile extends StatelessWidget {
   const _LinkTile({required this.link, required this.onTap});
 
@@ -214,74 +374,86 @@ class _LinkTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        child: Card(
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(20),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          link.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: ShonaxColors.emerald,
-                          ),
-                        ),
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ShonaxColors.line),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: ShonaxColors.emeraldSoft,
+                child: Icon(Icons.link_rounded, color: ShonaxColors.emerald, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      link.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: ShonaxColors.charcoal,
                       ),
-                      StatusChip(status: link.status),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Text(
-                        MoneyFormat.minor(link.amountMinor, link.currency),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Created: ${DateFormatX.medium(link.createdAt)}',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF67736C)),
+                    ),
+                    const SizedBox(height: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: ShonaxColors.emeraldSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        link.shareUrl,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: ShonaxColors.charcoal,
+                          fontSize: 10.5,
+                          color: ShonaxColors.emerald,
                         ),
                       ),
-                      const Spacer(),
-                      Text(
-                        '${link.stats.successfulPayments} paid',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFF67736C)),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Icon(Icons.calendar_today_outlined,
-                          size: 13, color: Color(0xFF8A948E)),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Created ${DateFormatX.short(link.createdAt)}',
-                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF8A948E)),
-                      ),
-                      const Spacer(),
-                      const Icon(Icons.chevron_right_rounded,
-                          size: 18, color: Color(0xFF8A948E)),
-                    ],
-                  ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusChip(status: link.status),
+              PopupMenuButton<String>(
+                tooltip: 'Link actions',
+                onSelected: (value) {
+                  if (value == 'view') onTap();
+                  if (value == 'edit') {
+                    Navigator.of(context).pushNamed('/links/${link.id}/edit', arguments: link);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'view', child: Text('View details')),
+                  PopupMenuItem(value: 'edit', child: Text('Edit link')),
                 ],
               ),
-            ),
+            ],
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class LinkDetailScreen extends StatefulWidget {
@@ -296,12 +468,21 @@ class LinkDetailScreen extends StatefulWidget {
 class _LinkDetailScreenState extends State<LinkDetailScreen> {
   late Future<PaymentLinkItem> _future;
   bool _busy = false;
+  bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
-    final passed = _passedLink();
-    _future = passed == null ? _load() : Future.value(passed);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      final passed = _passedLink();
+      _future = passed == null ? _load() : Future.value(passed);
+      _initialized = true;
+    }
   }
 
   PaymentLinkItem? _passedLink() {

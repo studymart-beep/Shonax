@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AutoRefresh } from "@/components/shell/auto-refresh";
 import { getAdminAuditLogs, getAdminFinanceSummary, getAdminOverview } from "@/lib/api/client";
 import { formatCount, formatDateTime, formatMetadata, formatMoney } from "@/lib/format";
 import { Badge, Notice } from "@/components/ui/feedback";
@@ -40,6 +41,7 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
+      <AutoRefresh />
       <PageHeader
         eyebrow="Admin overview"
         title="Operations overview."

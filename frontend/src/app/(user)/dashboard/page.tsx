@@ -10,6 +10,7 @@ import {
   UsersIcon,
   WalletIcon,
 } from "@/components/ui/icons";
+import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { ProfileSummary } from "@/components/dashboard/profile-summary";
 import { QuickActions } from "@/components/dashboard/quick-actions";
 import { RecentTransactions } from "@/components/dashboard/recent-transactions";
@@ -100,6 +101,7 @@ export default async function DashboardPage({
 
   return (
     <div className="min-w-0 max-w-full space-y-5">
+      <AutoRefresh />
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="min-w-0 break-words text-2xl font-bold tracking-[-0.02em] text-ink sm:text-3xl">

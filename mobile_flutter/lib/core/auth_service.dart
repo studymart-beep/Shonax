@@ -107,6 +107,8 @@ class AuthService {
     required String email,
     required String phone,
     required String password,
+    required String businessName,
+    required bool termsAccepted,
   }) async {
     await _repository.registrationAttempt(email.trim());
     try {
@@ -117,8 +119,13 @@ class AuthService {
         data: <String, dynamic>{
           'full_name': fullName.trim(),
           'phone': phone.trim(),
+          // Existing backend stores the business name on the profile but does
+          // not change the account type. Keep 'individual' to avoid silently
+          // altering account types; only the name is passed through.
           'account_type': 'individual',
-          'business_name': null,
+          'business_name': businessName.trim().isEmpty ? null : businessName.trim(),
+          'terms_accepted': termsAccepted ? 'true' : 'false',
+          'terms_version': '1.0',
         },
       );
       if (response.session == null && response.user == null) {

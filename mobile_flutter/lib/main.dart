@@ -69,11 +69,12 @@ class _ShonaxAppState extends State<ShonaxApp> {
   bool _passwordRecovery = false;
   final _navigatorKey = GlobalKey<NavigatorState>();
   StreamSubscription<Uri>? _linkSubscription;
+  StreamSubscription<AuthState>? _authSubscription;
 
   @override
   void initState() {
     super.initState();
-    widget.services.auth.authChanges.listen((state) {
+    _authSubscription = widget.services.auth.authChanges.listen((state) {
       if (state.event == AuthChangeEvent.passwordRecovery && mounted) {
         setState(() => _passwordRecovery = true);
       }
@@ -84,6 +85,7 @@ class _ShonaxAppState extends State<ShonaxApp> {
   @override
   void dispose() {
     _linkSubscription?.cancel();
+    _authSubscription?.cancel();
     super.dispose();
   }
 
@@ -223,17 +225,24 @@ class _AuthGateState extends State<AuthGate> {
   bool _checkingMfa = false;
   bool _needsMfa = false;
   String? _mfaCheckToken;
+  StreamSubscription<AuthState>? _authSubscription;
 
   @override
   void initState() {
     super.initState();
     _session = _auth.session;
     _refreshAuthState();
-    _auth.authChanges.listen((state) {
+    _authSubscription = _auth.authChanges.listen((state) {
       if (!mounted) return;
       setState(() => _session = state.session);
       _refreshAuthState();
     });
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
   }
 
   void _refreshAuthState() {

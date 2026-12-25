@@ -7,35 +7,20 @@ import '../models/models.dart';
 import '../theme.dart';
 
 class BrandMark extends StatelessWidget {
-  const BrandMark({super.key, this.height = 72, this.showWordmark = true});
+  const BrandMark({super.key, this.height = 120});
 
   final double height;
-  final bool showWordmark;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       label: 'SHONAX',
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Image.asset(
-            'assets/brand/shonax-emblem.png',
-            height: height,
-            width: height,
-            fit: BoxFit.contain,
-            color: ShonaxColors.gold,
-            colorBlendMode: BlendMode.modulate,
-          ),
-          if (showWordmark) ...[
-            const SizedBox(width: 12),
-            Image.asset(
-              'assets/brand/shonax-logo.png',
-              height: height * 0.52,
-              fit: BoxFit.contain,
-            ),
-          ],
-        ],
+      child: Image.asset(
+        'assets/brand/shonax-logo.png',
+        height: height,
+        fit: BoxFit.contain,
+        color: ShonaxColors.ivory,
+        colorBlendMode: BlendMode.multiply,
       ),
     );
   }
@@ -218,6 +203,53 @@ class StatusChip extends StatelessWidget {
   }
 }
 
+/// Soft green informational note used by the payout and payment account
+/// screens. It never carries a success or error meaning of its own.
+class InfoBanner extends StatelessWidget {
+  const InfoBanner({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE3F4E8),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(
+                color: Color(0xFF1F9D55),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.info_outline_rounded,
+                size: 14,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF1F5B3A),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
 class LoadingView extends StatelessWidget {
   const LoadingView({super.key, this.message = 'Loading…'});
 
@@ -345,6 +377,7 @@ class AppTextField extends StatelessWidget {
     this.enabled = true,
     this.onChanged,
     this.maxLength,
+    this.showLabel = true,
   });
 
   final TextEditingController controller;
@@ -359,6 +392,7 @@ class AppTextField extends StatelessWidget {
   final bool enabled;
   final ValueChanged<String>? onChanged;
   final int? maxLength;
+  final bool showLabel;
 
   @override
   Widget build(BuildContext context) => TextFormField(
@@ -371,7 +405,7 @@ class AppTextField extends StatelessWidget {
         onChanged: onChanged,
         validator: validator,
         decoration: InputDecoration(
-          labelText: label,
+          labelText: showLabel ? label : null,
           hintText: hint,
           prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 20),
           suffixIcon: suffix,

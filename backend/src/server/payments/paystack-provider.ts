@@ -6,8 +6,11 @@ import type { Logger } from "../logger.js";
 import type {
   InitializedPayment,
   InitializePaymentInput,
+  ListSettlementsInput,
   PaymentProvider,
   ProviderRefundResult,
+  ProviderSettlementList,
+  ProviderSettlementTransactionList,
   RefundRequest,
   VerifiedProviderPayment,
   VerifiedWebhookEvent,
@@ -869,6 +872,105 @@ export class PaystackPaymentProvider implements PaymentProvider {
       return {
         success: false,
         error: error.message || "Bank account resolution failed.",
+      };
+    }
+  }
+
+  /**
+   * Settlements paid to one merchant subaccount. This reads Paystack's
+   * settlement records; it never initiates a transfer. Currencies and
+   * amounts are returned exactly as reported.
+   */
+  async listSettlements(
+    input: ListSettlementsInput,
+  ): Promise<ProviderSettlementList> {
+    try {
+      const params = new URLSearchParams({
+        subaccount: input.subaccountCode,
+        perPage: String(input.perPage ?? 50),
+        page: String(input.page ?? 1),
+      });
+      if (input.status) params.set("status", input.status);
+      if (input.from) params.set("from", input.from);
+      if (input.to) params.set("to", input.to);
+
+      const body = await this.request(`/settlement?${params.toString()}`);
+      const rows = Array.isArray(body.data) ? body.data : [];
+
+      return {
+        success: true,
+        settlements: rows
+          .map((row) => parseMetadata(row))
+          .map((row) => ({
+            id: String(row.id ?? ""),
+            status: String(row.status ?? "").toLowerCase(),
+            currency: String(row.currency ?? "NGN").toUpperCase(),
+            totalAmountMinor: Math.round(Number(row.total_amount ?? 0)),
+            effectiveAmountMinor: Math.round(
+              Number(row.effective_amount ?? 0),
+            ),
+            settlementDate:
+              typeof row.settlement_date === "string"
+                ? row.settlement_date
+                : null,
+            createdAt:
+              typeof row.createdAt === "string" ? row.createdAt : null,
+            updatedAt:
+              typeof row.updatedAt === "string" ? row.updatedAt : null,
+          }))
+          .filter((settlement) => settlement.id.length > 0),
+      };
+    } catch (error) {
+      this.logger.warn({ err: error }, "Paystack settlement lookup failed");
+      return {
+        success: false,
+        error: "Settlement information is temporarily unavailable.",
+      };
+    }
+  }
+
+  /** Transactions that make up one settlement (the authoritative mapping). */
+  async listSettlementTransactions(
+    settlementId: string,
+    options: { perPage?: number; page?: number } = {},
+  ): Promise<ProviderSettlementTransactionList> {
+    try {
+      const params = new URLSearchParams({
+        perPage: String(options.perPage ?? 100),
+        page: String(options.page ?? 1),
+      });
+      const body = await this.request(
+        `/settlement/${encodeURIComponent(settlementId)}/transactions?${params.toString()}`,
+      );
+      const rows = Array.isArray(body.data) ? body.data : [];
+      const meta = parseMetadata(body.meta);
+      const rawPageCount = Number(meta.pageCount ?? meta.page_count);
+
+      return {
+        success: true,
+        transactions: rows
+          .map((row) => parseMetadata(row))
+          .map((row) => ({
+            id: String(row.id ?? ""),
+            reference: String(row.reference ?? ""),
+            amountMinor: Math.round(Number(row.amount ?? 0)),
+            currency: String(row.currency ?? "NGN").toUpperCase(),
+            status: String(row.status ?? "").toLowerCase(),
+          }))
+          .filter((transaction) => transaction.reference.length > 0),
+        pageCount:
+          Number.isFinite(rawPageCount) && rawPageCount > 0
+            ? Math.ceil(rawPageCount)
+            : undefined,
+      };
+    } catch (error) {
+      this.logger.warn(
+        { err: error, settlementId },
+        "Paystack settlement transactions lookup failed",
+      );
+      return {
+        success: false,
+        error: "Settlement information is temporarily unavailable.",
       };
     }
   }

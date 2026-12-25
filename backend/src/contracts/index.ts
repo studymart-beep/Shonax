@@ -203,6 +203,23 @@ export type NotificationList = {
   unreadCount: number;
 };
 
+/** Administrator-facing notification (settlements, platform events). */
+export type AdminNotification = {
+  id: string;
+  category: string;
+  title: string;
+  body: string;
+  metadata: Record<string, unknown>;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type AdminNotificationList = {
+  items: AdminNotification[];
+  total: number;
+  unreadCount: number;
+};
+
 export type NotificationDeliveryStatus =
   | "queued"
   | "sending"
@@ -683,6 +700,21 @@ export type Payout = {
   /** Provider payout/settlement reference, when recorded. */
   providerPayoutId?: string | null;
   /**
+   * Authoritative settlement reference recorded when the provider confirmed
+   * the merchant share was settled. Null until that confirmation exists.
+   */
+  settlementReference?: string | null;
+  /** When the provider settled the merchant share, ISO timestamp. */
+  settledAt?: string | null;
+  /**
+   * Destination snapshot captured when this payout row was created. Later
+   * bank-account changes never rewrite these values; they are null on rows
+   * created before snapshots existed.
+   */
+  destinationBankName?: string | null;
+  destinationAccountNumber?: string | null;
+  destinationAccountName?: string | null;
+  /**
    * Sum of applied merchant ledger adjustments for the payment behind this
    * settlement (negative after a refund/chargeback). The stored payout amount
    * is never rewritten; the effective balance is amountMinor + this.
@@ -704,6 +736,8 @@ export type MerchantPayout = Payout & {
   bankName: string | null;
   bankAccountNumber: string | null;
   accountName: string | null;
+  /** False when the destination was never recorded for this historical row. */
+  destinationRecorded: boolean;
 };
 
 /** Aggregate payout totals for the admin summary cards. */
@@ -944,6 +978,8 @@ export type AdminPayout = Payout &
     bankName: string | null;
     bankAccountNumber: string | null;
     accountName: string | null;
+    /** False when the destination was never recorded for this historical row. */
+    destinationRecorded: boolean;
   };
 
 export type AdminCommission = Commission & AdminOwnerInfo;

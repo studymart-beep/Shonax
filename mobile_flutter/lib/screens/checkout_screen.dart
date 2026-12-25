@@ -42,11 +42,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   FxQuoteData? _quote;
   String? _error;
   bool _submitting = false;
+  bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
-    _loadFuture = _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _loadFuture = _load();
+      _initialized = true;
+    }
   }
 
   @override
@@ -587,10 +596,11 @@ class _PaymentStatusScreenState extends State<PaymentStatusScreen> {
   StreamSubscription<Uri>? _linkSubscription;
   final Set<String> _verifiedReferences = <String>{};
 
+  bool _initialized = false;
+
   @override
   void initState() {
     super.initState();
-    _refresh();
     _poll = Timer.periodic(const Duration(seconds: 6), (_) {
       if (_status?.isTerminal == true) {
         _poll?.cancel();
@@ -599,6 +609,15 @@ class _PaymentStatusScreenState extends State<PaymentStatusScreen> {
       _refresh(silent: true);
     });
     _listenForReturn();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _refresh();
+      _initialized = true;
+    }
   }
 
   @override

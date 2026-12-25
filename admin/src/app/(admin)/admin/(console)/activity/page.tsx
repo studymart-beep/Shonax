@@ -36,6 +36,7 @@ export const instant = false;
 const RESOURCE_TYPES = [
   "payment_link",
   "payment",
+  "payout",
   "payout_account",
   "profile",
   "account_settings",

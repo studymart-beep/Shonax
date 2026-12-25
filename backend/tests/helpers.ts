@@ -309,6 +309,10 @@ export function createTestContext(options?: {
     NotificationRecord & { ownerId: string; dedupeKey: string; inApp: boolean }
   > = [];
   const deliveries: NotificationDeliveryRecord[] = [];
+  const adminNotifications: Array<
+    import("../src/contracts/index.js").AdminNotification & { dedupeKey: string }
+  > = [];
+  let adminNotificationSequence = 0;
   const recoveryCodes: Array<
     RecoveryCodeRecord & { ownerId: string; usedAt: string | null }
   > = [];
@@ -512,6 +516,70 @@ export function createTestContext(options?: {
       }
       return updated;
     },
+    createAdminNotification: async (input) => {
+      const record = input as {
+        category: string;
+        title: string;
+        body: string;
+        metadata: Record<string, unknown>;
+        dedupeKey: string;
+      };
+      const existing = adminNotifications.find(
+        (row) => row.dedupeKey === record.dedupeKey,
+      );
+      if (existing) return { id: existing.id, created: false };
+
+      adminNotificationSequence += 1;
+      const notification = {
+        id: `91000000-0000-4000-8000-${String(adminNotificationSequence).padStart(12, "0")}`,
+        category: record.category,
+        title: record.title,
+        body: record.body,
+        metadata: record.metadata,
+        dedupeKey: record.dedupeKey,
+        readAt: null,
+        createdAt: new Date(clock).toISOString(),
+      };
+      adminNotifications.unshift(notification);
+      calls.createAdminNotification = [
+        ...(calls.createAdminNotification ?? []),
+        [input],
+      ];
+      return { id: notification.id, created: true };
+    },
+    listAdminNotifications: async (options) => {
+      const opts = options as {
+        limit: number;
+        offset: number;
+        unreadOnly?: boolean;
+      };
+      const scoped = adminNotifications.filter(
+        (row) => !opts.unreadOnly || !row.readAt,
+      );
+      return {
+        items: scoped
+          .slice(opts.offset, opts.offset + opts.limit)
+          .map(({ dedupeKey: _key, ...row }) => row),
+        total: scoped.length,
+      };
+    },
+    adminNotificationUnreadCount: async () =>
+      adminNotifications.filter((row) => !row.readAt).length,
+    markAdminNotificationRead: async (id) => {
+      const row = adminNotifications.find((entry) => entry.id === id);
+      if (!row) return false;
+      if (!row.readAt) row.readAt = new Date(clock).toISOString();
+      return true;
+    },
+    markAllAdminNotificationsRead: async () => {
+      let updated = 0;
+      for (const row of adminNotifications) {
+        if (row.readAt) continue;
+        row.readAt = new Date(clock).toISOString();
+        updated += 1;
+      }
+      return updated;
+    },
     createNotificationDelivery: async (input) => {
       const record = input as {
         notificationId: string;
@@ -688,6 +756,9 @@ export function createTestContext(options?: {
       const items = options?.payouts ?? [];
       return { items, total: items.length };
     },
+    listPendingPayouts: async () => [],
+    getPayoutByOwnerReference: async () => null,
+    markPayoutSettled: async () => ({ outcome: "skipped", payout: null }),
     payoutTotalsByCurrency: async () =>
       options?.payoutTotals === undefined ? [] : options.payoutTotals,
     adminPayoutSummary: async () =>

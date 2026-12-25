@@ -3,6 +3,7 @@ import type {
   AccountSettings,
   AdminFinancialSummary,
   AdminMerchantTotals,
+  AdminNotification,
   AdminOverview,
   AdminPaymentLinkStats,
   AdminPayoutStatusSummary,
@@ -63,6 +64,44 @@ export type AdminListOptions = ListOptions & {
 export type ListResult<T> = {
   items: T[];
   total: number;
+};
+
+/** Settlement-ledger row that still needs provider confirmation. */
+export type PendingPayoutRecord = {
+  id: string;
+  ownerId: string;
+  reference: string;
+  amountMinor: number;
+  currency: string;
+  status: "pending" | "processing";
+  createdAt: string;
+};
+
+/** Authoritative settlement evidence for one existing payout. */
+export type MarkPayoutSettledInput = {
+  payoutId: string;
+  settlementId: string;
+  settlementReference: string;
+  settlementTransactionId: string;
+  settledAt: string;
+  settlementAmountMinor: number;
+  settlementCurrency: string;
+  paymentReference: string;
+};
+
+export type MarkPayoutSettledResult = {
+  /** `already_settled` means the same settlement was stored before. */
+  outcome: "updated" | "already_settled" | "skipped";
+  payout: Payout | null;
+};
+
+export type CreateAdminNotificationInput = {
+  category: string;
+  title: string;
+  body: string;
+  metadata: Record<string, unknown>;
+  /** Unique per real-world event; replays return `created: false`. */
+  dedupeKey: string;
 };
 
 export type PaymentLinkInput = {
@@ -588,6 +627,28 @@ export interface DataStore {
   listPayouts(ownerId: string, options: ListOptions): Promise<ListResult<Payout>>;
   /** Per-currency, per-status payout totals for one merchant. */
   payoutTotalsByCurrency(ownerId: string): Promise<PayoutStatusTotal[] | null>;
+  /**
+   * Settlement rows still waiting for provider confirmation, oldest first.
+   * Used by the settlement reconciliation sweep; scoped by owner when given.
+   */
+  listPendingPayouts(options: {
+    limit: number;
+    ownerId?: string;
+    createdAfterIso?: string;
+  }): Promise<PendingPayoutRecord[]>;
+  /** The ledger payout created for one payment reference, scoped to its owner. */
+  getPayoutByOwnerReference(
+    ownerId: string,
+    reference: string,
+  ): Promise<Payout | null>;
+  /**
+   * Idempotent, compare-and-set confirmation that the provider settled this
+   * payout. Never downgrades a failed/cancelled row and never overwrites a
+   * different settlement reference.
+   */
+  markPayoutSettled(
+    input: MarkPayoutSettledInput,
+  ): Promise<MarkPayoutSettledResult>;
   getReportSummary(ownerId: string, range: ReportRange): Promise<ReportSummary>;
 
   findOrCreateCustomer(ownerId: string, input: CustomerInput): Promise<string | null>;
@@ -737,6 +798,18 @@ export interface DataStore {
   markAllNotificationsRead(ownerId: string): Promise<number>;
   createNotificationDelivery(input: NotificationDeliveryInput): Promise<string>;
   updateNotificationDelivery(input: NotificationDeliveryUpdate): Promise<void>;
+  /** Admin-only notifications; idempotent by dedupe key. */
+  createAdminNotification(
+    input: CreateAdminNotificationInput,
+  ): Promise<CreateNotificationResult>;
+  listAdminNotifications(options: {
+    limit: number;
+    offset: number;
+    unreadOnly?: boolean;
+  }): Promise<{ items: AdminNotification[]; total: number }>;
+  adminNotificationUnreadCount(): Promise<number>;
+  markAdminNotificationRead(id: string): Promise<boolean>;
+  markAllAdminNotificationsRead(): Promise<number>;
   listDueNotificationDeliveries(
     nowIso: string,
     limit: number,
