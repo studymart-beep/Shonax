@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { getSeoOrigin } from "@/lib/seo";
 import { THEME_COOKIE } from "@/lib/theme";
 import "./globals.css";
 
@@ -16,20 +17,27 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getSeoOrigin()),
   title: {
-    default: "SHONAX — Payments Made Simple.",
+    default: "SHONAX — Payment Links & Online Payment Collection in Nigeria",
     template: "%s | SHONAX",
   },
   description:
-    "SHONAX brings payment links, collections, customers and payment records into one focused workspace.",
+    "Create payment links and custom payment forms, accept payments online in Nigeria in Naira, and track payment records with SHONAX.",
   applicationName: "SHONAX",
-  keywords: ["SHONAX", "payments", "payment collection", "fintech", "Royce"],
-  openGraph: {
-    title: "SHONAX — Payments Made Simple.",
-    description:
-      "Create payment links, collect payments online and manage payment records with SHONAX.",
-    siteName: "SHONAX",
-    type: "website",
+  keywords: [
+    "SHONAX",
+    "payment links in Nigeria",
+    "accept payments online in Nigeria",
+    "online payment collection",
+    "payment links for Nigerian businesses",
+    "custom payment forms",
+    "payment records",
+    "transaction tracking",
+    "Naira payments",
+  ],
+  twitter: {
+    card: "summary",
   },
 };
 

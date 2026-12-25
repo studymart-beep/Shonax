@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { ROUTES } from "@/lib/routes";
 import { ShonaxLogo } from "@/components/brand/logo";
 import { SkipLink } from "@/components/ui/skip-link";
@@ -16,6 +17,10 @@ const FOOTER_LINKS = [
   { label: "Terms of Service", href: ROUTES.terms },
   { label: "Help & Support", href: ROUTES.dashboardHelp },
 ];
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (

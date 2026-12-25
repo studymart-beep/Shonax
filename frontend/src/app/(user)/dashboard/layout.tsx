@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { requireVerifiedUser } from "@/lib/supabase/auth";
 import { getCurrentProfile } from "@/lib/supabase/profile";
 import { getDisplayPreferences } from "@/lib/dashboard/preferences";
@@ -20,6 +21,10 @@ import { ThemeSync } from "@/components/theme/theme-sync";
  * `requireVerifiedUser()` before rendering protected data, and the shared
  * private cache deduplicates the check across the layout and page.
  */
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
+
 async function loadShellUser(): Promise<ShellUser> {
   const user = await requireVerifiedUser();
   const profile = await getCurrentProfile();
