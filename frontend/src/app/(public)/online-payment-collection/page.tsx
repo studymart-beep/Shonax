@@ -73,10 +73,6 @@ const features = [
 export default function OnlinePaymentCollectionPage() {
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: "" }}
-      />
       <section
         id="online-payment-collection"
         className="scroll-mt-24 bg-white py-16 sm:py-20"
@@ -84,7 +80,7 @@ export default function OnlinePaymentCollectionPage() {
         <div className="mx-auto w-full max-w-7xl px-5 sm:px-8">
           <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
             <nav aria-label="breadcrumb" className="flex items-center gap-2">
-              <ol className="flex items-center gap-2 text-sm text-ink/60">
+              <ol className="flex items-center gap-2 text-sm text-ink/70">
                 <li className="flex items-center gap-1">
                   <span aria-hidden="true" className="h-2 w-2 rounded-full bg-brand">
                     <span className="sr-only">breadcrumb item</span>
@@ -107,7 +103,7 @@ export default function OnlinePaymentCollectionPage() {
               <h1 className="mt-3 text-2xl font-bold tracking-tight text-brand sm:text-3xl">
                 How to Collect Payments Online in Nigeria
               </h1>
-              <p className="mt-2 text-sm leading-6 text-ink/60">
+              <p className="mt-2 text-sm leading-6 text-ink/70">
                 Guide to collecting payments online in Nigeria. Accept NGN payments through payment links or custom forms. Merchant verification required. Track payment records and statuses after activation.
               </p>
             </div>
@@ -124,10 +120,10 @@ export default function OnlinePaymentCollectionPage() {
                       <Icon className="h-5 w-5" />
                     </span>
                     <div className="min-w-0">
-                      <h3 className="mt-1 text-base font-bold tracking-tight text-ink">
+                      <h2 className="mt-1 text-base font-bold tracking-tight text-ink">
                         {feature.title}
-                      </h3>
-                      <p className="mt-1 text-sm leading-6 text-ink/65">
+                      </h2>
+                      <p className="mt-1 text-sm leading-6 text-ink/70">
                         {feature.body}
                       </p>
                     </div>
@@ -149,7 +145,7 @@ export default function OnlinePaymentCollectionPage() {
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-brand sm:text-3xl">
             Start Collecting Payments
           </h2>
-          <p className="mt-2 text-sm leading-7 text-ink/60">
+          <p className="mt-2 text-sm leading-7 text-ink/70">
             Accept NGN payments through payment links or custom forms. Merchant verification required.
           </p>
           <div className="mt-6">
@@ -169,8 +165,18 @@ export default function OnlinePaymentCollectionPage() {
               Read Guide
             </Link>
           </div>
-          <p className="mt-4 text-xs text-ink/55 sm:text-sm">
+          <p className="mt-4 text-xs text-ink/70 sm:text-sm">
             NGN only. Merchant verification required.
+          </p>
+          <p className="mt-3 text-sm text-ink/70">
+            Related:{" "}
+            <Link href="/payment-links" className="font-semibold text-brand-text underline underline-offset-4 hover:text-brand">Payment links</Link>
+            {" · "}
+            <Link href="/custom-forms" className="font-semibold text-brand-text underline underline-offset-4 hover:text-brand">Custom payment forms</Link>
+            {" · "}
+            <Link href="/small-business-payment-links" className="font-semibold text-brand-text underline underline-offset-4 hover:text-brand">Payment links for small businesses</Link>
+            {" · "}
+            <Link href="/blog/create-payment-link" className="font-semibold text-brand-text underline underline-offset-4 hover:text-brand">How to create a payment link in Nigeria</Link>
           </p>
         </div>
       </section>

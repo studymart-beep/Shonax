@@ -68,10 +68,6 @@ const features = [
 export default function CustomFormsPage() {
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: "" }}
-      />
       <section
         id="custom-forms"
         className="scroll-mt-24 bg-white py-16 sm:py-20"
@@ -79,7 +75,7 @@ export default function CustomFormsPage() {
         <div className="mx-auto w-full max-w-7xl px-5 sm:px-8">
           <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
             <nav aria-label="breadcrumb" className="flex items-center gap-2">
-              <ol className="flex items-center gap-2 text-sm text-ink/60">
+              <ol className="flex items-center gap-2 text-sm text-ink/70">
                 <li className="flex items-center gap-1">
                   <span aria-hidden="true" className="h-2 w-2 rounded-full bg-brand">
                     <span className="sr-only">breadcrumb item</span>
@@ -102,7 +98,7 @@ export default function CustomFormsPage() {
               <h1 className="mt-3 text-2xl font-bold tracking-tight text-brand sm:text-3xl">
                 Build Custom Payment Forms for Your Business
               </h1>
-              <p className="mt-2 text-sm leading-6 text-ink/60">
+              <p className="mt-2 text-sm leading-6 text-ink/70">
                 Configure form fields, accept NGN payments, and track payment records. Merchant verification is required before activating payment processing.
               </p>
             </div>
@@ -119,10 +115,10 @@ export default function CustomFormsPage() {
                       <Icon className="h-5 w-5" />
                     </span>
                     <div className="min-w-0">
-                      <h3 className="mt-1 text-base font-bold tracking-tight text-ink">
+                      <h2 className="mt-1 text-base font-bold tracking-tight text-ink">
                         {feature.title}
-                      </h3>
-                      <p className="mt-1 text-sm leading-6 text-ink/65">
+                      </h2>
+                      <p className="mt-1 text-sm leading-6 text-ink/70">
                         {feature.body}
                       </p>
                     </div>
@@ -144,7 +140,7 @@ export default function CustomFormsPage() {
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-brand sm:text-3xl">
             Build Your Form Today
           </h2>
-          <p className="mt-2 text-sm leading-7 text-ink/60">
+          <p className="mt-2 text-sm leading-7 text-ink/70">
             Configure your first payment form and start accepting NGN payments.
           </p>
           <div className="mt-6">
@@ -164,8 +160,18 @@ export default function CustomFormsPage() {
               Create Form (Guest Checkout)
             </Link>
           </div>
-          <p className="mt-4 text-xs text-ink/55 sm:text-sm">
+          <p className="mt-4 text-xs text-ink/70 sm:text-sm">
             Merchant verification required. NGN only.
+          </p>
+          <p className="mt-3 text-sm text-ink/70">
+            Related:{" "}
+            <Link href="/payment-links" className="font-semibold text-brand-text underline underline-offset-4 hover:text-brand">Payment links</Link>
+            {" · "}
+            <Link href="/small-business-payment-links" className="font-semibold text-brand-text underline underline-offset-4 hover:text-brand">Payment links for small businesses</Link>
+            {" · "}
+            <Link href="/online-payment-collection" className="font-semibold text-brand-text underline underline-offset-4 hover:text-brand">Collecting payments online in Nigeria</Link>
+            {" · "}
+            <Link href="/blog/create-payment-link" className="font-semibold text-brand-text underline underline-offset-4 hover:text-brand">How to create a payment link in Nigeria</Link>
           </p>
         </div>
       </section>

@@ -40,7 +40,7 @@ const features = [
   {
     icon: LinkIcon,
     title: "Payment Links",
-    body: "Create and share payment links in seconds.",
+    body: "Create and share payment links.",
   },
   {
     icon: ClipboardListIcon,
@@ -54,13 +54,13 @@ const features = [
   },
   {
     icon: LockIcon,
-    title: "Bank-Level Security",
-    body: "Your data and payments are always protected.",
+    title: "Authenticated Access",
+    body: "Your data is protected through authenticated access.",
   },
   {
     icon: BarChartIcon,
-    title: "Real-Time Analytics",
-    body: "Track performance with detailed insights.",
+    title: "Payment Records",
+    body: "Track payment statuses in your dashboard.",
   },
 ];
 
@@ -68,7 +68,7 @@ const steps = [
   {
     icon: UserRoundIcon,
     title: "Create Your Account",
-    body: "Sign up in minutes and set up your payment page.",
+    body: "Sign up and set up your payment page.",
   },
   {
     icon: ShareIcon,
@@ -111,7 +111,7 @@ const faqs = [
   {
     question: "What can I manage from my dashboard?",
     answer:
-      "Payment links, custom forms, customers, transactions and real-time analytics — everything is organized in one focused workspace so you can follow every payment from creation to completion.",
+      "Payment links, custom forms, customers, transactions and payment records — everything is organized in one focused workspace so you can follow every payment from creation to completion.",
   },
 ];
 
