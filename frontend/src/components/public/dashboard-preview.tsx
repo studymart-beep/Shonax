@@ -18,7 +18,7 @@ const sidebarItems = [
   { icon: LinkIcon, label: "Payment Links", active: false },
   { icon: UsersIcon, label: "Customers", active: false },
   { icon: ReceiptIcon, label: "Transactions", active: false },
-  { icon: BarChartIcon, label: "Analytics", active: false },
+  { icon: BarChartIcon, label: "Reports", active: false },
   { icon: SlidersIcon, label: "Account Settings", active: false },
   { icon: LifeBuoyIcon, label: "Help & Support", active: false },
 ];
@@ -45,7 +45,7 @@ export function DashboardPreview() {
     >
       <p className="sr-only">
         The SHONAX workspace brings payment links, customers, transactions and
-        analytics together in one dashboard.
+        payment records together in one dashboard.
       </p>
 
       <div

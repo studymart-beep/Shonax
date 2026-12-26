@@ -127,8 +127,8 @@ function SectionEyebrow({ label }: { label: string }) {
 
 const heroTrust = [
   { icon: ShieldCheckIcon, label: "Secure & Reliable" },
-  { icon: BoltIcon, label: "Instant Setup" },
-  { icon: BarChartIcon, label: "Real-Time Analytics" },
+  { icon: CheckIcon, label: "Verification Required" },
+  { icon: BarChartIcon, label: "Payment Records" },
 ];
 
 export default function HomePage() {
@@ -232,7 +232,7 @@ export default function HomePage() {
                   >
                     <Icon
                       className={`h-5 w-5 ${
-                        item.label === "Instant Setup"
+                        item.label === "Verification Required"
                           ? "text-accent"
                           : "text-brand-text"
                       }`}
