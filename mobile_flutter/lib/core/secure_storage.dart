@@ -6,9 +6,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 const _sessionKey = 'shonax.supabase.session';
 const _pkcePrefix = 'shonax.supabase.pkce.';
 
-FlutterSecureStorage get _storage => FlutterSecureStorage(
-      aOptions: const AndroidOptions(),
-      iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
+FlutterSecureStorage get _storage => const FlutterSecureStorage(
+      aOptions: AndroidOptions(
+        encryptedSharedPreferences: true,
+      ),
+      iOptions: IOSOptions(
+        accessibility: KeychainAccessibility.first_unlock_this_device,
+      ),
     );
 
 /// Stores the Supabase session in Android Keystore / iOS Keychain instead of

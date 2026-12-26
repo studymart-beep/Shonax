@@ -8,6 +8,7 @@ import {
   requireStore,
 } from "../app.js";
 import { parseBody } from "../middleware/validate.js";
+import { mfaRecoveryRateLimiter } from "../middleware/rate-limit.js";
 import { sendData } from "../response.js";
 
 const recoveryBodySchema = z.object({
@@ -38,8 +39,10 @@ export function mfaRouter(
   });
 
   // Recovery is the substitute second factor for a signed-in aal1 session, so
-  // it is intentionally reachable before the aal2 check below.
-  router.post("/recover", authenticatePreMfa, async (req: Request, res) => {
+  // it is intentionally reachable before the aal2 check below, but every
+  // attempt is rate limited per authenticated account.
+  const recoveryLimiter = mfaRecoveryRateLimiter(services.config);
+  router.post("/recover", authenticatePreMfa, recoveryLimiter, async (req: Request, res) => {
     const auth = requireAuthUser(req);
     const mfa = requireMfaService(services);
     const body = parseBody(req, recoveryBodySchema);

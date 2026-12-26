@@ -29,6 +29,10 @@ val hasReleaseSigning = listOf(
     releaseKeyPassword,
 ).all { !it.isNullOrBlank() }
 
+val isReleaseTaskRequested = gradle.startParameter.taskNames.any {
+    it.contains("release", ignoreCase = true)
+}
+
 android {
     namespace = "com.shonax.app"
     compileSdk = 37
@@ -60,7 +64,19 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            if (!hasReleaseSigning) {
+                // Fail closed for release artifacts. Debug/local non-release tasks
+                // can still run without production signing material.
+                if (isReleaseTaskRequested) {
+                    throw GradleException(
+                        "Missing SHONAX release signing configuration. " +
+                            "Set SHONAX_KEYSTORE_FILE/SHONAX_KEYSTORE_PASSWORD/SHONAX_KEY_ALIAS/SHONAX_KEY_PASSWORD " +
+                            "or provide ~/.shonax-android/keystore.properties before building a release APK/AAB."
+                    )
+                }
+            } else {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -76,8 +92,6 @@ kotlin {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
-
-
 
 flutter {
     source = "../.."

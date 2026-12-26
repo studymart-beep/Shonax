@@ -79,6 +79,7 @@ export function createTestContext(options?: {
   link?: Partial<PaymentLink>;
   linkStats?: Partial<import("../../src/contracts/index.js").PaymentLinkStats>;
   fxNow?: number;
+  env?: Record<string, string>;
   fxRates?: Record<string, number>;
   fxSourceTimestamp?: string;
   saveSnapshotFails?: boolean;
@@ -88,6 +89,14 @@ export function createTestContext(options?: {
   verifyPaymentFailures?: number;
   /** Status returned by the fake provider's refund-status lookup. */
   refundStatus?: string;
+  /** Reference returned by the fake provider's refund-status lookup. */
+  refundStatusReference?: string | null;
+  /** Make the fake provider's refund-status lookup fail. */
+  refundStatusFails?: boolean;
+  /** Make fake audit writes fail (fail-closed verification). */
+  auditFails?: boolean;
+  /** Control the outcome of atomic duplicate-event claims. */
+  claimProviderEventResult?: boolean;
   /** Stored status of the fixture payment. */
   paymentStatus?: string;
   /** Omit success/cancel URLs from test config (misconfiguration tests). */
@@ -120,6 +129,7 @@ export function createTestContext(options?: {
       : {}),
     PAYSTACK_ENABLED_CURRENCIES: "NGN,USD,GHS,ZAR,KES",
     PLATFORM_COMMISSION_RATE_BPS: "250",
+    ...(options?.env ?? {}),
   });
 
   const logger = pino({ level: "silent" });
@@ -279,6 +289,8 @@ export function createTestContext(options?: {
   };
   const events = new Set<string>();
   const processedEvents = new Set<string>();
+  const eventErrors = new Map<string, string>();
+  let lastRecordedEventId = "";
   const commissionedPaymentIds = new Set<string>();
   const settledPaymentIds = new Set<string>();
   const fakeRefunds: Array<{
@@ -1137,11 +1149,18 @@ export function createTestContext(options?: {
           id: "event-existing",
           duplicate: true,
           processedAt: processed ? nowIso : null,
-          processingError: processed ? null : "previous attempt failed",
+          processingError: processed
+            ? null
+            : (eventErrors.get(event.providerEventId) ?? "previous attempt failed"),
         };
       }
       events.add(event.providerEventId);
+      lastRecordedEventId = event.providerEventId;
       return { id: "event-new", duplicate: false };
+    },
+    claimProviderEvent: async (id: string, previousError: string | null) => {
+      calls.claimProviderEvent = [...(calls.claimProviderEvent ?? []), [id, previousError]];
+      return options?.claimProviderEventResult ?? true;
     },
     adminCreateRefund: async (input: {
       paymentId: string;
@@ -1150,6 +1169,7 @@ export function createTestContext(options?: {
       currency: string;
       reason: string | null;
       providerRefundId?: string | null;
+      providerRefundReference?: string | null;
       status?: string;
     }) => {
       refundSequence += 1;
@@ -1162,6 +1182,7 @@ export function createTestContext(options?: {
         status: input.status ?? "pending",
         reason: input.reason,
         providerRefundId: input.providerRefundId ?? null,
+        providerRefundReference: input.providerRefundReference ?? null,
         createdAt: nowIso,
       };
       fakeRefunds.push(refund);
@@ -1189,6 +1210,10 @@ export function createTestContext(options?: {
         if (patch.providerRefundId !== undefined) {
           refund.providerRefundId = patch.providerRefundId;
         }
+        if (patch.providerRefundReference !== undefined) {
+          (refund as { providerRefundReference?: string | null }).providerRefundReference =
+            patch.providerRefundReference;
+        }
       }
     },
     sumRefundsForPayment: async (
@@ -1214,20 +1239,26 @@ export function createTestContext(options?: {
           ...entry,
           providerRefundReference: null,
         })),
-    findRefundByProviderReference: async (providerReference: string) =>
+    findRefundByProviderReference: async (
+      providerReference: string,
+      paymentId?: string,
+    ) =>
       fakeRefunds
-        .map((entry) => ({ ...entry, providerRefundReference: null }))
+        .map((entry) => ({ ...entry, providerRefundReference: (entry as { providerRefundReference?: string | null }).providerRefundReference ?? null }))
         .find(
           (entry) =>
-            entry.providerRefundId === providerReference ||
-            entry.id === providerReference,
+            ((entry as { providerRefundReference?: string | null }).providerRefundReference ===
+              providerReference ||
+              entry.providerRefundId === providerReference ||
+              entry.id === providerReference) &&
+            (!paymentId || entry.paymentId === paymentId),
         ) ?? null,
     findPendingRefundForPayment: async (
       paymentId: string,
       amountMinor: number,
     ) =>
       fakeRefunds
-        .map((entry) => ({ ...entry, providerRefundReference: null }))
+        .map((entry) => ({ ...entry, providerRefundReference: (entry as { providerRefundReference?: string | null }).providerRefundReference ?? null }))
         .find(
           (entry) =>
             entry.paymentId === paymentId &&
@@ -1318,21 +1349,26 @@ export function createTestContext(options?: {
       commissionedPaymentIds.add(input.paymentId);
       calls.createCommission = [...(calls.createCommission ?? []), [input]];
     },
-    finishProviderEvent: async (id: string, status?: string) => {
+    finishProviderEvent: async (id: string, status?: string, error?: string) => {
       calls.finishProviderEvent = [
         ...(calls.finishProviderEvent ?? []),
-        [id, status],
+        [id, status, error],
       ];
       // Mirror the real store: only a "processed" finish counts as done;
-      // a "failed" finish leaves the event retryable.
+      // a "failed" finish leaves the event retryable and records the error.
       if (status === "processed") {
         // Fake event ids are synthetic ("event-new"/"event-existing");
         // mark every recorded event processed for simplicity.
         for (const eventId of events) processedEvents.add(eventId);
+      } else if (status === "failed" && error) {
+        eventErrors.set(lastRecordedEventId, error);
       }
     },
     audit: async (input) => {
       calls.audit = [...(calls.audit ?? []), [input]];
+      if (options?.auditFails) {
+        throw new Error("Simulated audit log write failure");
+      }
     },
   };
 
@@ -1401,9 +1437,13 @@ export function createTestContext(options?: {
     },
     async getRefundStatus(providerRefundId: string) {
       calls.getRefundStatus = [...(calls.getRefundStatus ?? []), [providerRefundId]];
+      if (options?.refundStatusFails) {
+        throw new Error("Simulated provider refund status lookup failure");
+      }
       return {
         providerRefundId,
         status: options?.refundStatus ?? "succeeded",
+        reference: options?.refundStatusReference ?? null,
       };
     },
     async resolveBankAccount(

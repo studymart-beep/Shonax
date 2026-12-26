@@ -39,8 +39,13 @@ test("detailed health requires an administrator", async () => {
   assert.ok(admin.body.data.config);
 });
 
-test("API documentation is administrator-only and does not block other routes", async () => {
-  const { app } = createTestContext();
+test("API documentation is disabled by default and admin-only when explicitly enabled", async () => {
+  // Secure default: docs are not exposed unless explicitly enabled.
+  const disabled = createTestContext();
+  const disabledResponse = await request(disabled.app).get("/api/v1/docs");
+  assert.equal(disabledResponse.status, 404);
+
+  const { app } = createTestContext({ env: { ENABLE_API_DOCS: "true" } });
 
   const anonymous = await request(app).get("/api/v1/docs");
   assert.equal(anonymous.status, 401);

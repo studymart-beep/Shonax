@@ -303,12 +303,42 @@ export class StripePaymentProvider implements PaymentProvider {
       typeof object.payment_intent === "string" ? object.payment_intent : null;
     const providerPaymentId = intent ?? (typeof object.id === "string" ? object.id : null);
 
+    const eventKind: VerifiedWebhookEvent["eventKind"] = eventType.startsWith(
+      "charge.refund.",
+    )
+      ? "refund"
+      : eventType.startsWith("charge.dispute.")
+        ? "dispute"
+        : eventType.startsWith("payment_intent.") || eventType.startsWith("charge.")
+          ? "charge"
+          : "other";
+
+    const refundReference =
+      typeof metadata.reference === "string" ? metadata.reference : null;
+    const amountMinorRaw = Number(object.amount ?? object.amount_refunded);
+    const amountMinor =
+      Number.isFinite(amountMinorRaw) && amountMinorRaw > 0
+        ? Math.round(amountMinorRaw)
+        : null;
+    const currency =
+      typeof object.currency === "string" && object.currency
+        ? object.currency.toUpperCase()
+        : null;
+
     return {
       providerEventId: eventId,
       eventType,
       paymentReference,
       providerPaymentId,
       payload: event,
+      eventKind,
+      refundReference: eventKind === "refund" ? refundReference : null,
+      refundId: eventKind === "refund" && typeof object.id === "string" ? object.id : null,
+      disputeId: eventKind === "dispute" && typeof object.id === "string" ? object.id : null,
+      amountMinor: eventKind === "refund" || eventKind === "dispute" ? amountMinor : null,
+      currency: eventKind === "refund" || eventKind === "dispute" ? currency : null,
+      providerStatus:
+        typeof object.status === "string" ? object.status : null,
     };
   }
 
@@ -317,6 +347,7 @@ export class StripePaymentProvider implements PaymentProvider {
     form.set("payment_intent", request.providerPaymentId);
     form.set("amount", String(request.amountMinor));
     if (request.reason) form.set("reason", request.reason);
+    if (request.reference) form.set("metadata[reference]", request.reference);
 
     const refund = await this.request("/refunds", {
       method: "POST",
@@ -326,11 +357,16 @@ export class StripePaymentProvider implements PaymentProvider {
     });
 
     const providerStatus = String(refund.status ?? "pending");
+    const metadata = (refund.metadata ?? {}) as StripeObject;
 
     return {
       providerRefundId: String(refund.id ?? ""),
       // Stripe uses "canceled"; the SHONAX schema uses "cancelled".
       status: providerStatus === "canceled" ? "cancelled" : providerStatus,
+      reference:
+        typeof metadata.reference === "string"
+          ? metadata.reference
+          : request.reference ?? null,
     };
   }
 

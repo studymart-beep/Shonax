@@ -1009,6 +1009,7 @@ class _MfaScreenState extends State<MfaScreen> {
                 controller: _recovery,
                 label: 'Recovery code',
                 prefixIcon: Icons.key_outlined,
+                obscureText: true,
               ),
               const SizedBox(height: 10),
               OutlinedButton(

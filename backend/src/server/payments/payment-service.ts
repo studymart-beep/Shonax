@@ -880,13 +880,25 @@ export class PaymentService {
       };
     }
 
-    // Duplicate with no processed_at means a previous attempt failed (or
-    // died mid-processing). Reprocess it under the existing event record
-    // so a transient provider/DB failure cannot permanently drop a
-    // legitimate payment event. Downstream effects are idempotent:
-    // commission upserts ignore duplicates, settlement recording is
-    // keyed by payment, and successful payments are never downgraded.
     const recordId = recorded.id;
+
+    // Duplicate with no processed_at means a previous attempt failed or is
+    // still in flight. Claim it atomically so only one worker reprocesses the
+    // event; others acknowledge the duplicate without side effects.
+    if (recorded.duplicate) {
+      const claimed = await this.store.claimProviderEvent(
+        recordId,
+        recorded.processingError ?? null,
+      );
+      if (!claimed) {
+        return {
+          received: true,
+          duplicate: true,
+          ignored: false,
+          paymentStatus: null,
+        };
+      }
+    }
 
     try {
       // Unknown event families (transfers, customers, …) are acknowledged so
@@ -1078,11 +1090,11 @@ export class PaymentService {
     payment: StoredPayment,
     event: VerifiedWebhookEvent,
   ): Promise<PaymentStatus> {
-    const status = normalizeRefundStatus(event.providerStatus ?? "");
+    let status = normalizeRefundStatus(event.providerStatus ?? "");
     const reference = event.refundReference ?? null;
 
     let refund: StoredRefund | null = reference
-      ? await this.store.findRefundByProviderReference(reference)
+      ? await this.store.findRefundByProviderReference(reference, payment.id)
       : null;
     if (!refund && event.amountMinor) {
       refund = await this.store.findPendingRefundForPayment(
@@ -1093,6 +1105,46 @@ export class PaymentService {
 
     const amountMinor = event.amountMinor ?? refund?.amountMinor ?? 0;
     const currency = event.currency ?? refund?.currency ?? payment.currency;
+
+    if (amountMinor <= 0) {
+      throw new Error("Refund webhook is missing a valid amount.");
+    }
+
+    if (currency !== payment.currency) {
+      throw new Error("Refund webhook currency did not match the payment.");
+    }
+
+    const refundableAmountMinor =
+      payment.providerChargedMinor ?? payment.amountMinor;
+
+    // For a known refund, verify the provider's authoritative refund record
+    // when the provider supports it. This prevents a spoofed/mismatched event
+    // from forcing local state without provider confirmation.
+    if (refund?.providerRefundId && this.provider.getRefundStatus) {
+      const current = await this.provider.getRefundStatus(refund.providerRefundId);
+      const verifiedStatus = normalizeRefundStatus(current.status);
+      if (current.reference && reference && current.reference !== reference) {
+        throw new Error("Refund webhook reference did not match the provider refund.");
+      }
+      status = verifiedStatus;
+    }
+
+    if (refund) {
+      if (amountMinor !== refund.amountMinor) {
+        throw new Error("Refund webhook amount did not match the local refund.");
+      }
+      if (currency !== refund.currency) {
+        throw new Error("Refund webhook currency did not match the local refund.");
+      }
+    } else {
+      const existingRefunds = await this.store.sumRefundsForPayment(payment.id, [
+        "pending",
+        "succeeded",
+      ]);
+      if (existingRefunds + amountMinor > refundableAmountMinor) {
+        throw new Error("Refund webhook amount exceeds the refundable payment amount.");
+      }
+    }
 
     if (!refund) {
       if (amountMinor <= 0) {
@@ -1325,6 +1377,16 @@ export class PaymentService {
         "Dispute webhook did not include a positive amount",
       );
       return payment.status;
+    }
+
+    const currency = event.currency ?? payment.currency;
+    if (currency !== payment.currency) {
+      throw new Error("Dispute webhook currency did not match the payment.");
+    }
+
+    const maxAmountMinor = payment.providerChargedMinor ?? payment.amountMinor;
+    if (amountMinor > maxAmountMinor) {
+      throw new Error("Dispute webhook amount exceeds the collected payment amount.");
     }
 
     const rawStatus = (event.providerStatus ?? "").toLowerCase();

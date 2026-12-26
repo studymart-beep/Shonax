@@ -18,24 +18,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      SHONAX_KEYSTORE_PASSWORD: ${{ secrets.SHONAX_KEYSTORE_PASSWORD }}
-      SHONAX_KEY_ALIAS: ${{ secrets.SHONAX_KEY_ALIAS }}
-      SHONAX_KEY_PASSWORD: ${{ secrets.SHONAX_KEY_PASSWORD }}
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4.8.0
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@44ac965b96f18d999802d4b807e3256d5a3f9fa1 # v2.16.0
         with:
           channel: stable
           cache: true
@@ -50,6 +47,18 @@ jobs:
           if [ -d "$ANDROID_SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$ANDROID_SDK_ROOT/platforms/android-37" ]; then
             ln -s android-37.0 "$ANDROID_SDK_ROOT/platforms/android-37"
           fi
+
+      - name: Install Flutter dependencies
+        working-directory: mobile_flutter
+        run: flutter pub get
+
+      - name: Analyze Flutter app
+        working-directory: mobile_flutter
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Test Flutter app
+        working-directory: mobile_flutter
+        run: flutter test
 
       - name: Decode release keystore
         env:
@@ -66,28 +75,43 @@ jobs:
           chmod 600 "$RUNNER_TEMP/shonax-android/shonax-release.jks"
           echo "SHONAX_KEYSTORE_FILE=$RUNNER_TEMP/shonax-android/shonax-release.jks" >> "$GITHUB_ENV"
 
-      - name: Install Flutter dependencies
-        working-directory: mobile_flutter
-        run: flutter pub get
-
       - name: Build signed release APK
         working-directory: mobile_flutter
+        env:
+          SHONAX_KEYSTORE_PASSWORD: ${{ secrets.SHONAX_KEYSTORE_PASSWORD }}
+          SHONAX_KEY_ALIAS: ${{ secrets.SHONAX_KEY_ALIAS }}
+          SHONAX_KEY_PASSWORD: ${{ secrets.SHONAX_KEY_PASSWORD }}
         run: flutter build apk --release
 
-      - name: Verify APK signature
+      - name: Verify APK signature and expected signing certificate
+        env:
+          EXPECTED_CERT_SHA256: ${{ secrets.SHONAX_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
           APK="mobile_flutter/build/app/outputs/flutter-apk/app-release.apk"
           test -f "$APK"
           "$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_SDK_ROOT/build-tools/37.0.0/aapt2" dump badging "$APK" | head -n 12
+          if [ -z "${EXPECTED_CERT_SHA256:-}" ]; then
+            echo "::error::SHONAX_SIGNING_CERT_SHA256 secret is not configured; cannot verify signing identity"
+            exit 1
+          fi
+          ACTUAL_CERT_SHA256=$("$ANDROID_SDK_ROOT/build-tools/37.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {gsub(/:/,"",$2); print toupper($2); exit}')
+          EXPECTED_NORMALIZED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          if [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_NORMALIZED" ]; then
+            echo "::error::APK signing certificate SHA-256 mismatch"
+            echo "Expected: $EXPECTED_NORMALIZED"
+            echo "Actual:   $ACTUAL_CERT_SHA256"
+            exit 1
+          fi
 
       - name: Upload release APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: shonax-flutter-release-apk
           path: mobile_flutter/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 14
 
       - name: Clean up decoded keystore
         if: always()

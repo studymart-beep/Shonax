@@ -38,6 +38,28 @@ supabase db push --dry-run
 There is intentionally no admin role column and no public insert policy.
 Privileged/admin accounts must never be creatable through public registration.
 
+## Stage 2 security migration (pending production)
+
+`20261225000000_security_hardening.sql` is additive:
+
+- Confirms `public.admin_notifications` is service-role only.
+- Fixes the missing `SELECT` grant on `public.notifications` for authenticated
+  owners (the existing owner-read policy could not be used without it).
+- Sets `search_path = public, pg_temp` on every function in `public`.
+- Revokes `public`/`anon`/`authenticated` execution on `public` functions and
+  grants execution only to `service_role`.
+
+Local verification without production access:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/security/local-rls-harness.ps1
+```
+
+The harness creates a temporary local PostgreSQL cluster, applies all
+migrations in order, runs the cross-user RLS and privilege assertions in
+`scripts/security/rls-assertions.sql`, and verifies `pg_dump`/restore row-count
+equality. It never connects to production Supabase.
+
 ## Required Supabase Auth settings
 
 - Email provider enabled.

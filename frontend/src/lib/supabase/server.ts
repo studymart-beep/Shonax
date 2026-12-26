@@ -23,7 +23,12 @@ export const getSupabaseServerClient = cache(
         setAll(cookiesToSet, headers) {
           try {
             cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
+              cookieStore.set(name, value, {
+                ...options,
+                path: options?.path ?? "/",
+                sameSite: "lax",
+                secure: process.env.NODE_ENV === "production",
+              });
             });
             // Supabase may include cache headers that must accompany cookie
             // writes on responses. In Server Components cookie writes throw and

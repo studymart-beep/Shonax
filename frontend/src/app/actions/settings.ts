@@ -12,7 +12,11 @@ import {
   type SettingsActionState,
 } from "@/lib/dashboard/settings";
 import { ROUTES } from "@/lib/routes";
-import { getVerifiedUser, isEmailVerified } from "@/lib/supabase/auth";
+import {
+  getMfaAssurance,
+  getVerifiedUser,
+  isEmailVerified,
+} from "@/lib/supabase/auth";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 const LOGIN_REDIRECT = `${ROUTES.login}?next=${encodeURIComponent(
@@ -32,6 +36,15 @@ async function requireSettingsUser() {
   if (!isEmailVerified(user)) {
     redirect(
       `${ROUTES.verifyEmail}?email=${encodeURIComponent(user.email ?? "")}`,
+    );
+  }
+
+  // Sensitive merchant settings (payout bank details, notification prefs)
+  // require the same aal2 assurance as the backend API. Fail closed.
+  const assurance = await getMfaAssurance();
+  if (!assurance || assurance.requiresMfa) {
+    redirect(
+      `${ROUTES.login}?mfa=1&next=${encodeURIComponent(ROUTES.dashboardSettings)}`,
     );
   }
 
