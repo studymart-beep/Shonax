@@ -49,10 +49,11 @@ export default function CreatePaymentLinkPage() {
         <h1 className="mt-3 text-2xl font-bold tracking-tight text-brand">
           How to Create a Payment Link in Nigeria
         </h1>
-        <p className="mt-3 text-sm leading-7 text-ink/60">
+        <p className="mt-3 text-sm leading-7 text-ink/70">
           Step-by-step: create a payment link in Nigeria, accept NGN payments, complete merchant verification, and track your payment records.
         </p>
 
+        <h2 className="sr-only">Step-by-step instructions</h2>
         <ol className="mt-6 space-y-4">
           <li>
             <h3 className="font-bold text-lg tracking-tight text-brand">
@@ -99,7 +100,7 @@ export default function CreatePaymentLinkPage() {
     </section>
 
     <footer className="mx-auto max-w-2xl px-5 pb-6">
-        <p className="text-sm leading-5 text-ink/60">
+        <p className="text-sm leading-5 text-ink/70">
           Step-by-step: create a payment link in Nigeria, accept NGN payments, complete merchant verification, and track your payment records.
         </p>
       </footer>
@@ -117,6 +118,10 @@ export default function CreatePaymentLinkPage() {
         </div>
         <p className="mt-6 text-sm">
           <Link href="/payment-links" className="font-semibold text-brand underline">Learn about SHONAX payment links</Link>
+          {" · "}
+          <Link href="/custom-forms" className="font-semibold text-brand underline">Custom payment forms</Link>
+          {" · "}
+          <Link href="/online-payment-collection" className="font-semibold text-brand underline">Collecting payments online in Nigeria</Link>
         </p>
       </div>
     </section>
