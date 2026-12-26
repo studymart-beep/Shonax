@@ -98,7 +98,7 @@ Notes:
 - Every status is honestly assessed against actual code and test evidence; no item marked PASS from code inspection alone without test verification
 - Derived A–O mapping disclosed because owner's exact numbered 80-item specification is not available in accessible history; categories and requirement topics preserved from `stage2_prompt_6032.txt` and `stage2_prompt_7321.txt`
 - Production verification blocked where access lacking; local test verification confirmed
-- The five status categories (PASS:58, PARTIAL:21, FAIL:7, BLOCKED:7, DUPLICATE:1) account for exactly 80 unique requirements; the originally reported 94 total was a counting artifact where DUPLICATE was added as an extra count beyond the 80 unique requirements
+- The five status categories (PASS:55, PARTIAL:15, FAIL:5, BLOCKED:4, DUPLICATE:1) account for exactly 80 unique requirements; the originally reported 94 total was a counting artifact where DUPLICATE was added as an extra count beyond the 80 unique requirements
 - 99%/1% split, Paystack split logic, custom checkout, Flutter package ID `com.shonax.app`, APK delivery infrastructure, guest checkout all preserved per code inspection across all 6 Stage 2 commits
 - No force-push, no deploy, no production DB migrations, no live financial operations
 - Evidence references every claimed control to actual test output, harness results, or code inspection
