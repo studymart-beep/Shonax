@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -9,6 +10,15 @@ import 'package:path_provider/path_provider.dart';
 
 import '../app_config.dart';
 import '../theme.dart';
+
+/// Debug-only diagnostics for the update flow. Logs categories, HTTP
+/// statuses and public version/checksum values only — never credentials,
+/// authorization headers, full URLs, or user data.
+void _logUpdate(String message) {
+  if (kDebugMode) {
+    debugPrint('[SHONAX_UPDATE] $message');
+  }
+}
 
 /// The installed app's version as reported by Android, with a compile-time
 /// fallback for environments without the platform channel (tests/web).
@@ -32,6 +42,7 @@ Future<InstalledVersion> _platformVersion() async {
         : int.tryParse('${rawBuild ?? ''}') ?? 0;
     if (name.isNotEmpty) return InstalledVersion(name, build);
   } on Object {
+    _logUpdate('installed version channel unavailable; using config fallback');
     // Fall through to the compile-time configuration below.
   }
   return InstalledVersion(
@@ -218,27 +229,48 @@ class AppUpdateService {
   }
 
   /// Returns the manifest only when it describes a strictly newer release.
+  /// Failures are logged (debug only, categories/statuses/versions) before
+  /// resolving to "no update" so a missing prompt is diagnosable.
   Future<UpdateManifest?> checkForUpdate() async {
+    http.Response response;
     try {
-      final response = await _client
+      response = await _client
           .get(_manifestUri)
           .timeout(const Duration(seconds: 10));
-      if (response.statusCode != 200) return null;
-      final body =
-          utf8.decode(response.bodyBytes).replaceFirst('\uFEFF', '');
-      final manifest = UpdateManifest.tryParse(jsonDecode(body));
-      if (manifest == null) return null;
-      final current = await _version();
-      final newer = isNewerVersion(
-        manifest.versionName,
-        manifest.buildNumber,
-        current.versionName,
-        current.buildNumber,
-      );
-      return newer ? manifest : null;
-    } on Object {
+    } on Object catch (error) {
+      _logUpdate('manifest fetch failed (${error.runtimeType})');
       return null;
     }
+    _logUpdate('manifest fetch status=${response.statusCode}');
+    if (response.statusCode != 200) return null;
+
+    UpdateManifest? manifest;
+    try {
+      final body =
+          utf8.decode(response.bodyBytes).replaceFirst('\uFEFF', '');
+      manifest = UpdateManifest.tryParse(jsonDecode(body));
+    } on Object catch (error) {
+      _logUpdate('manifest parse failed (${error.runtimeType})');
+      return null;
+    }
+    if (manifest == null) {
+      _logUpdate('manifest parse failed (incomplete or invalid fields)');
+      return null;
+    }
+
+    final current = await _version();
+    final newer = isNewerVersion(
+      manifest.versionName,
+      manifest.buildNumber,
+      current.versionName,
+      current.buildNumber,
+    );
+    _logUpdate(
+      'installed=${current.versionName}+${current.buildNumber} '
+      'remote=${manifest.versionName}+${manifest.buildNumber} '
+      'update_available=$newer',
+    );
+    return newer ? manifest : null;
   }
 
   /// Downloads the APK to app-specific storage, reports progress, and
@@ -255,11 +287,13 @@ class AppUpdateService {
     http.StreamedResponse response;
     try {
       response = await _client.send(http.Request('GET', manifest.apkUrl));
-    } on Object {
+    } on Object catch (error) {
+      _logUpdate('apk download request failed (${error.runtimeType})');
       throw const UpdateDownloadException(
         'Could not download the update. Check your connection and try again.',
       );
     }
+    _logUpdate('apk download status=${response.statusCode}');
     if (response.statusCode != 200) {
       throw UpdateDownloadException(
         'Download failed (HTTP ${response.statusCode}). Please try again.',
@@ -283,8 +317,10 @@ class AppUpdateService {
       await sink.flush();
       await sink.close();
     } on UpdateCancelledException {
+      _logUpdate('apk download cancelled by user');
       rethrow;
-    } on Object {
+    } on Object catch (error) {
+      _logUpdate('apk download interrupted (${error.runtimeType})');
       try {
         await sink.close();
       } on Object {
@@ -297,10 +333,16 @@ class AppUpdateService {
     }
 
     final digest = await sha256.bind(file.openRead()).first;
-    if (digest.toString().toLowerCase() != manifest.sha256.toLowerCase()) {
+    final actualSha256 = digest.toString().toLowerCase();
+    _logUpdate('apk download complete bytes=$received');
+    if (actualSha256 != manifest.sha256.toLowerCase()) {
+      _logUpdate(
+        'sha256 verification failed expected=${manifest.sha256} actual=$actualSha256',
+      );
       if (await file.exists()) await file.delete();
       throw const UpdateChecksumException();
     }
+    _logUpdate('sha256 verification passed');
     return file;
   }
 }
@@ -317,11 +359,14 @@ class AppUpdateInstaller {
   /// this app in Android settings.
   Future<String> install(File apk) async {
     try {
-      return await _channel.invokeMethod<String>('installApk', {
+      final result = await _channel.invokeMethod<String>('installApk', {
             'path': apk.path,
           }) ??
           'error';
+      _logUpdate('installer result=$result');
+      return result;
     } on PlatformException catch (error) {
+      _logUpdate('installer launch failed code=${error.code}');
       throw UpdateDownloadException(
         error.message ?? 'Could not open the installer.',
       );

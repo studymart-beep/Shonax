@@ -148,6 +148,97 @@ void main() {
     });
   });
 
+  group('published release transitions', () {
+    AppUpdateService serviceFor(
+      InstalledVersion installed,
+      http.Client client,
+    ) =>
+        AppUpdateService(
+          client: client,
+          manifestUri: Uri.parse('https://example.test/manifest.json'),
+          versionReader: () async => installed,
+        );
+
+    // The exact manifest currently published on the R2 distribution.
+    const publishedManifest = '''
+{
+  "versionName": "1.0.3",
+  "buildNumber": 4,
+  "apkUrl": "https://pub-362f0f6f27b74512b627d39d5a2ebb6a.r2.dev/SHONAX.apk",
+  "sha256": "8df706d0585f2d8541755d0a828e472c23f2ab09f3d29f3cfb906450d63a07a5",
+  "releaseNotes": "SHONAX 1.0.3 is now available. This update adds in-app update notifications so you can update with one tap."
+}
+''';
+
+    test('parser accepts the exact published manifest', () {
+      final parsed = UpdateManifest.tryParse(jsonDecode(publishedManifest));
+      expect(parsed, isNotNull);
+      expect(parsed!.versionName, '1.0.3');
+      expect(parsed.buildNumber, 4);
+      expect(parsed.apkUrl.toString(), _apkUrl);
+      expect(parsed.sha256, isA<String>());
+      expect(parsed.sha256.length, 64);
+    });
+
+    test('installed 1.0.1+2 detects published 1.0.3+4', () async {
+      final service = serviceFor(
+        const InstalledVersion('1.0.1', 2),
+        MockClient((_) async => http.Response(publishedManifest, 200)),
+      );
+      final info = await service.checkForUpdate();
+      expect(info, isNotNull);
+      expect(info!.versionName, '1.0.3');
+      expect(info.buildNumber, 4);
+    });
+
+    test('installed 1.0.2+3 detects published 1.0.3+4', () async {
+      final service = serviceFor(
+        const InstalledVersion('1.0.2', 3),
+        MockClient((_) async => http.Response(publishedManifest, 200)),
+      );
+      final info = await service.checkForUpdate();
+      expect(info, isNotNull);
+      expect(info!.versionName, '1.0.3');
+    });
+
+    test('installed 1.0.3+4 is current: no update', () async {
+      final service = serviceFor(
+        const InstalledVersion('1.0.3', 4),
+        MockClient((_) async => http.Response(publishedManifest, 200)),
+      );
+      expect(await service.checkForUpdate(), isNull);
+    });
+
+    test('installed newer than remote: no update', () async {
+      final service = serviceFor(
+        const InstalledVersion('1.0.4', 5),
+        MockClient((_) async => http.Response(publishedManifest, 200)),
+      );
+      expect(await service.checkForUpdate(), isNull);
+    });
+
+    test('offline check fails safely and logs a diagnostic category',
+        () async {
+      final logs = <String>[];
+      final originalDebugPrint = debugPrint;
+      debugPrint = (message, {wrapWidth}) {
+        if (message != null) logs.add(message);
+      };
+      addTearDown(() => debugPrint = originalDebugPrint);
+
+      final service = serviceFor(
+        const InstalledVersion('1.0.1', 2),
+        MockClient((_) async => throw http.ClientException('offline')),
+      );
+      expect(await service.checkForUpdate(), isNull);
+      expect(
+        logs.any((line) => line.contains('manifest fetch failed')),
+        isTrue,
+      );
+      expect(logs.any((line) => line.contains('example.test')), isFalse);
+    });
+  });
+
   group('AppUpdateService.downloadApk', () {
     late Directory tempDir;
 
