@@ -2,6 +2,11 @@ name: Flutter Android Release APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Release notes shown in the in-app update prompt (optional)"
+        required: false
+        default: ""
   push:
     branches:
       - main
@@ -20,6 +25,10 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      # Public base of the existing Cloudflare R2 distribution (same bucket
+      # the website download page uses). Contains SHONAX.apk + manifest.json.
+      R2_PUBLIC_BASE_URL: https://pub-362f0f6f27b74512b627d39d5a2ebb6a.r2.dev
+      R2_BUCKET: shonax-releases
 
     steps:
       - name: Check out repository
@@ -112,6 +121,137 @@ jobs:
           path: mobile_flutter/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Compute APK checksum and release version
+        id: release-info
+        env:
+          RELEASE_NOTES_INPUT: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          APK="mobile_flutter/build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$APK"
+          SHA256=$(sha256sum "$APK" | awk '{print $1}')
+          VERSION_LINE=$(grep -E '^version:' mobile_flutter/pubspec.yaml | head -n 1)
+          VERSION_FULL=$(printf '%s' "$VERSION_LINE" | sed -E 's/^version:[[:space:]]*//')
+          VERSION_NAME=${VERSION_FULL%%+*}
+          BUILD_NUMBER=${VERSION_FULL##*+}
+          if [ "$VERSION_NAME" = "$VERSION_FULL" ] || ! printf '%s' "$BUILD_NUMBER" | grep -Eq '^[0-9]+$'; then
+            echo "::error::Could not parse version/build from pubspec.yaml: $VERSION_FULL"
+            exit 1
+          fi
+          if ! printf '%s' "$SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "::error::APK SHA-256 is malformed"
+            exit 1
+          fi
+          if [ -z "${RELEASE_NOTES_INPUT:-}" ]; then
+            RELEASE_NOTES_INPUT="SHONAX ${VERSION_NAME} is now available."
+          fi
+          {
+            echo "sha256=$SHA256"
+            echo "version_name=$VERSION_NAME"
+            echo "build_number=$BUILD_NUMBER"
+            echo "release_notes=$RELEASE_NOTES_INPUT"
+          } >> "$GITHUB_OUTPUT"
+          echo "APK SHA-256: $SHA256"
+          echo "Release: $VERSION_NAME ($BUILD_NUMBER)"
+
+      - name: Verify Cloudflare R2 secrets are configured
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::$name secret is not configured. Add it in GitHub Settings > Secrets and variables > Actions."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+          echo "R2_ENDPOINT=https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" >> "$GITHUB_ENV"
+
+      - name: Upload APK to Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          APK="mobile_flutter/build/app/outputs/flutter-apk/app-release.apk"
+          command -v aws >/dev/null 2>&1 || python3 -m pip install --quiet awscli
+          aws s3 cp "$APK" "s3://${R2_BUCKET}/SHONAX.apk" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "application/vnd.android.package-archive" \
+            --cache-control "no-cache, max-age=0"
+          echo "Uploaded APK to R2 bucket ${R2_BUCKET}/SHONAX.apk"
+
+      - name: Generate and publish update manifest to Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          RELEASE_SHA256: ${{ steps.release-info.outputs.sha256 }}
+          RELEASE_VERSION_NAME: ${{ steps.release-info.outputs.version_name }}
+          RELEASE_BUILD_NUMBER: ${{ steps.release-info.outputs.build_number }}
+          RELEASE_NOTES: ${{ steps.release-info.outputs.release_notes }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          manifest = {
+              "versionName": os.environ["RELEASE_VERSION_NAME"],
+              "buildNumber": int(os.environ["RELEASE_BUILD_NUMBER"]),
+              "apkUrl": os.environ["R2_PUBLIC_BASE_URL"] + "/SHONAX.apk",
+              "sha256": os.environ["RELEASE_SHA256"],
+              "releaseNotes": os.environ.get("RELEASE_NOTES", ""),
+          }
+          with open("manifest.json", "w", encoding="utf-8") as fh:
+              json.dump(manifest, fh, indent=2)
+              fh.write("\n")
+          PY
+          cat manifest.json
+          aws s3 cp manifest.json "s3://${R2_BUCKET}/manifest.json" \
+            --endpoint-url "$R2_ENDPOINT" \
+            --content-type "application/json" \
+            --cache-control "no-cache, max-age=0"
+          echo "Published manifest.json to R2 bucket ${R2_BUCKET}/manifest.json"
+
+      - name: Verify published APK and manifest
+        env:
+          EXPECTED_SHA256: ${{ steps.release-info.outputs.sha256 }}
+          EXPECTED_VERSION_NAME: ${{ steps.release-info.outputs.version_name }}
+          EXPECTED_BUILD_NUMBER: ${{ steps.release-info.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --retry-delay 5 "$R2_PUBLIC_BASE_URL/manifest.json" -o "$RUNNER_TEMP/published-manifest.json"
+          python3 - <<'PY'
+          import json, os, sys
+          with open(os.environ["RUNNER_TEMP"] + "/published-manifest.json", encoding="utf-8") as fh:
+              manifest = json.load(fh)
+          errors = []
+          if str(manifest.get("versionName", "")).lower() != os.environ["EXPECTED_VERSION_NAME"].lower():
+              errors.append("versionName mismatch")
+          if str(manifest.get("sha256", "")).lower() != os.environ["EXPECTED_SHA256"].lower():
+              errors.append("sha256 mismatch")
+          if int(manifest.get("buildNumber", -1)) != int(os.environ["EXPECTED_BUILD_NUMBER"]):
+              errors.append("buildNumber mismatch")
+          if errors:
+              print("::error::Published manifest verification failed: " + ", ".join(errors))
+              sys.exit(1)
+          print("Manifest verified:", manifest["versionName"], manifest["buildNumber"])
+          PY
+          curl -fsSL --retry 3 --retry-delay 5 "$R2_PUBLIC_BASE_URL/SHONAX.apk" -o "$RUNNER_TEMP/published.apk"
+          ACTUAL_SHA256=$(sha256sum "$RUNNER_TEMP/published.apk" | awk '{print $1}')
+          if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+            echo "::error::Published APK checksum mismatch (expected $EXPECTED_SHA256, got $ACTUAL_SHA256)"
+            exit 1
+          fi
+          echo "Published APK verified: $R2_PUBLIC_BASE_URL/SHONAX.apk"
+          echo "SHA-256: $ACTUAL_SHA256"
 
       - name: Clean up decoded keystore
         if: always()
