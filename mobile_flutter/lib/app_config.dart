@@ -40,15 +40,15 @@ class AppConfig {
   static const String checkoutHost = 'checkout';
   static const String checkoutScheme = '$authScheme://$checkoutHost';
 
-  // Defaults match pubspec.yaml (version: 1.0.1+2); release builds may
+  // Defaults match pubspec.yaml (version: 1.0.2+3); release builds may
   // override them with --dart-define=SHONAX_APP_VERSION / SHONAX_APP_BUILD.
   static const String appVersion = String.fromEnvironment(
     'SHONAX_APP_VERSION',
-    defaultValue: '1.0.1',
+    defaultValue: '1.0.2',
   );
   static const String appBuild = String.fromEnvironment(
     'SHONAX_APP_BUILD',
-    defaultValue: '2',
+    defaultValue: '3',
   );
 
   /// Existing Cloudflare R2 distribution for Android releases (the same

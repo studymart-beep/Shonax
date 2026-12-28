@@ -238,11 +238,14 @@ void main() {
 
     final service = AppUpdateService(
       client: MockClient(
-        (_) async => http.Response(jsonEncode(_manifestJson()), 200),
+        (_) async => http.Response(
+          jsonEncode(_manifestJson(version: '999.0.0', build: 999)),
+          200,
+        ),
       ),
       manifestUri: Uri.parse('https://example.test/manifest.json'),
     );
-    // Installed fallback is the shipped 1.0.1 (build 2), manifest is newer.
+    // Installed fallback is the shipped app version, manifest is far newer.
     expect(await service.checkForUpdate(), isNotNull);
   });
 
