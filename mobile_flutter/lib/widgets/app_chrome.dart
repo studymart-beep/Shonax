@@ -281,6 +281,30 @@ class ShonaxPageHeader extends AppBar {
         );
 }
 
+/// Light sub-page header used by the redesigned settings, reports and
+/// password-reset screens: white circular back button on the left and the
+/// SHONAX mark centred, matching the reference screens' top bar.
+class SubPageHeader extends AppBar {
+  SubPageHeader({super.key, List<Widget>? actions})
+      : super(
+          automaticallyImplyLeading: false,
+          toolbarHeight: 72,
+          backgroundColor: ShonaxColors.ivory,
+          surfaceTintColor: Colors.transparent,
+          foregroundColor: ShonaxColors.emerald,
+          elevation: 0,
+          leadingWidth: 56,
+          leading: const _HeaderBackButton(),
+          title: const _HeaderLogo(),
+          centerTitle: true,
+          actions: [
+            if (actions != null) ...actions else const SizedBox(width: 40),
+            const SizedBox(width: 16),
+          ],
+          flexibleSpace: const IgnorePointer(child: _HeaderArtwork()),
+        );
+}
+
 class _HeaderBackButton extends StatelessWidget {
   const _HeaderBackButton();
 

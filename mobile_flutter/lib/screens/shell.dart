@@ -27,6 +27,13 @@ class _AppShellState extends State<AppShell> {
     'More',
   ];
 
+  static const _destinations = <(IconData, IconData, String)>[
+    (Icons.space_dashboard_outlined, Icons.space_dashboard_rounded, 'Dashboard'),
+    (Icons.link_off_outlined, Icons.link_rounded, 'Links'),
+    (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Payments'),
+    (Icons.more_horiz_outlined, Icons.more_horiz_rounded, 'More'),
+  ];
+
   late final List<Widget> _tabs = [
     DashboardScreen(),
     LinksScreen(),
@@ -87,34 +94,84 @@ class _AppShellState extends State<AppShell> {
           top: false,
           child: IndexedStack(index: _index, children: _tabs),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (index) => setState(() => _index = index),
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          indicatorColor: ShonaxColors.emeraldSoft,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.space_dashboard_outlined),
-              selectedIcon: Icon(Icons.space_dashboard_rounded),
-              label: 'Dashboard',
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(
+            color: ShonaxColors.emerald,
+            border: Border(top: BorderSide(color: ShonaxColors.orange, width: 3)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Row(
+              children: [
+                for (var i = 0; i < _destinations.length; i++)
+                  Expanded(
+                    child: _BottomNavItem(
+                      icon: _destinations[i].$1,
+                      selectedIcon: _destinations[i].$2,
+                      label: _destinations[i].$3,
+                      selected: _index == i,
+                      onTap: () => setState(() => _index = i),
+                    ),
+                  ),
+              ],
             ),
-            NavigationDestination(
-              icon: Icon(Icons.link_off_outlined),
-              selectedIcon: Icon(Icons.link_rounded),
-              label: 'Links',
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomNavItem extends StatelessWidget {
+  const _BottomNavItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? Colors.white : const Color(0xCCFFFFFF);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: selected ? const Color(0xFF1C6B4F) : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long_rounded),
-              label: 'Payments',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(selected ? selectedIcon : icon, size: 22, color: color),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: color,
+                  ),
+                ),
+              ],
             ),
-            NavigationDestination(
-              icon: Icon(Icons.more_horiz_outlined),
-              selectedIcon: Icon(Icons.more_horiz_rounded),
-              label: 'More',
-            ),
-          ],
+          ),
         ),
       ),
     );

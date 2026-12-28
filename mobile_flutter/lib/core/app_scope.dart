@@ -3,19 +3,22 @@ library shonax_app.core;
 import 'package:flutter/widgets.dart';
 
 import 'api_client.dart';
+import 'app_preferences.dart';
 import 'auth_service.dart';
 import 'repository.dart';
 
 class AppServices {
-  const AppServices({
+  AppServices({
     required this.api,
     required this.repository,
     required this.auth,
-  });
+    AppPreferences? preferences,
+  }) : preferences = preferences ?? AppPreferences();
 
   final ApiClient api;
   final AppRepository repository;
   final AuthService auth;
+  final AppPreferences preferences;
 }
 
 /// Makes the API/auth services available to every native screen without
