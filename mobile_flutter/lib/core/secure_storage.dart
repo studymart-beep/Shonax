@@ -6,10 +6,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 const _sessionKey = 'shonax.supabase.session';
 const _pkcePrefix = 'shonax.supabase.pkce.';
 
+// flutter_secure_storage 11.x removed the legacy
+// `encryptedSharedPreferences` flag: the default AndroidOptions already use
+// RSA key wrapping with AES-GCM data encryption.
 FlutterSecureStorage get _storage => const FlutterSecureStorage(
-      aOptions: AndroidOptions(
-        encryptedSharedPreferences: true,
-      ),
+      aOptions: AndroidOptions(),
       iOptions: IOSOptions(
         accessibility: KeychainAccessibility.first_unlock_this_device,
       ),

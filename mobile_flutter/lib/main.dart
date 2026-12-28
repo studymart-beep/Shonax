@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app_config.dart';
 import 'core/api_client.dart';
 import 'core/app_scope.dart';
+import 'core/app_update.dart';
 import 'core/auth_service.dart';
 import 'core/repository.dart';
 import 'core/secure_storage.dart';
@@ -90,6 +91,20 @@ class _ShonaxAppState extends State<ShonaxApp> {
       }
     });
     _listenForLinks();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkForUpdate());
+  }
+
+  Future<void> _checkForUpdate() async {
+    final info = await widget.services.updates.checkForUpdate();
+    if (info == null || !mounted) return;
+    final updateNow = await showAppUpdatePrompt(context, info);
+    if (updateNow != true || !mounted) return;
+    await runAppUpdateFlow(
+      context,
+      widget.services.updates,
+      widget.services.installer,
+      info,
+    );
   }
 
   @override

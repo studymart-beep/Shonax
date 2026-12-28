@@ -40,13 +40,31 @@ class AppConfig {
   static const String checkoutHost = 'checkout';
   static const String checkoutScheme = '$authScheme://$checkoutHost';
 
+  // Defaults match pubspec.yaml (version: 1.0.1+2); release builds may
+  // override them with --dart-define=SHONAX_APP_VERSION / SHONAX_APP_BUILD.
   static const String appVersion = String.fromEnvironment(
     'SHONAX_APP_VERSION',
-    defaultValue: '1.0.0',
+    defaultValue: '1.0.1',
   );
   static const String appBuild = String.fromEnvironment(
     'SHONAX_APP_BUILD',
-    defaultValue: '1',
+    defaultValue: '2',
+  );
+
+  /// Existing Cloudflare R2 distribution for Android releases (the same
+  /// public bucket the website download page uses). The update manifest is
+  /// published next to the APK at this base; the app checks it on launch
+  /// and stays quiet until a manifest is present there.
+  static const String androidApkUrl = String.fromEnvironment(
+    'SHONAX_ANDROID_APK_URL',
+    defaultValue:
+        'https://pub-362f0f6f27b74512b627d39d5a2ebb6a.r2.dev/SHONAX.apk',
+  );
+
+  static const String updateManifestUrl = String.fromEnvironment(
+    'SHONAX_UPDATE_MANIFEST_URL',
+    defaultValue:
+        'https://pub-362f0f6f27b74512b627d39d5a2ebb6a.r2.dev/manifest.json',
   );
 
   static const int connectTimeoutSeconds = 12;
