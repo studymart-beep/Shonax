@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_config.dart';
 import 'core/api_client.dart';
+import 'core/app_preferences.dart';
 import 'core/app_scope.dart';
 import 'core/app_update.dart';
 import 'core/auth_service.dart';
@@ -58,10 +59,13 @@ Future<void> main() async {
     },
   );
   repository = AppRepository(api);
+  final preferences = AppPreferences();
+  unawaited(preferences.load());
   final services = AppServices(
     api: api,
     repository: repository,
     auth: AuthService(supabase, repository),
+    preferences: preferences,
   );
 
   runApp(ShonaxApp(services: services));
@@ -146,18 +150,23 @@ class _ShonaxAppState extends State<ShonaxApp> {
   Widget build(BuildContext context) {
     return AppScope(
       services: widget.services,
-      child: MaterialApp(
-        title: 'SHONAX',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(),
-        navigatorKey: _navigatorKey,
-        home: AuthGate(
-          services: widget.services,
-          forcePasswordReset: _passwordRecovery,
-          onPasswordResetDone: () =>
-              setState(() => _passwordRecovery = false),
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: widget.services.preferences.themeMode,
+        builder: (context, themeMode, _) => MaterialApp(
+          title: 'SHONAX',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: themeMode,
+          navigatorKey: _navigatorKey,
+          home: AuthGate(
+            services: widget.services,
+            forcePasswordReset: _passwordRecovery,
+            onPasswordResetDone: () =>
+                setState(() => _passwordRecovery = false),
+          ),
+          onGenerateRoute: _onGenerateRoute,
         ),
-        onGenerateRoute: _onGenerateRoute,
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../core/file_share.dart';
 import '../core/formatters.dart';
 import '../models/models.dart';
 import '../theme.dart';
+import '../widgets/app_chrome.dart';
 import '../widgets/common.dart';
 import 'auth_screens.dart';
 
@@ -60,6 +61,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
   );
   late Future<ReportSummaryData> _summary;
   late Future<List<PaymentLinkItem>> _links;
+  late Future<(int, int)> _counts;
+  late Future<DashboardData> _trend;
+  int _periodDays = 30;
+  String _periodLabel = 'Last 30 Days';
   String? _selectedLinkId;
   String _format = 'pdf';
   Set<String> _statuses = const <String>{'successful'};
@@ -81,6 +86,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     if (!_initialized) {
       _summary = _loadSummary();
       _links = _loadLinks();
+      _counts = _loadCounts();
+      _trend = _loadTrend();
       _initialized = true;
     }
   }
@@ -97,6 +104,56 @@ class _ReportsScreenState extends State<ReportsScreen> {
         .repository
         .paymentLinks(force: force);
     return response.data;
+  }
+
+  String get _trendRangeKey =>
+      _periodDays <= 90 ? 'daily' : _periodDays <= 180 ? 'weekly' : 'monthly';
+
+  /// Genuine per-period pending/failed totals from the transactions
+  /// endpoint (status + date filters, page total). Never estimated.
+  Future<(int, int)> _loadCounts() async {
+    final repository = AppScope.of(context).repository;
+    final pending = await repository.transactions(
+      status: 'pending',
+      from: _range.start,
+      to: _range.end,
+      force: true,
+    );
+    final failed = await repository.transactions(
+      status: 'failed',
+      from: _range.start,
+      to: _range.end,
+      force: true,
+    );
+    return (pending.page?.total ?? 0, failed.page?.total ?? 0);
+  }
+
+  Future<DashboardData> _loadTrend() => AppScope.of(context)
+      .repository
+      .dashboard(range: _trendRangeKey, force: true);
+
+  void _selectPeriod(int days, String label) {
+    final now = DateTime.now();
+    final end = DateTime(now.year, now.month, now.day, 23, 59, 59);
+    setState(() {
+      _periodDays = days;
+      _periodLabel = label;
+      _range = DateTimeRange(
+        start: end.subtract(Duration(days: days - 1)),
+        end: end,
+      );
+      _summary = _loadSummary(force: true);
+      _counts = _loadCounts();
+      _trend = _loadTrend();
+    });
+  }
+
+  void _reloadAll() {
+    setState(() {
+      _summary = _loadSummary(force: true);
+      _counts = _loadCounts();
+      _trend = _loadTrend();
+    });
   }
 
   Future<void> _pickRange() async {
@@ -119,7 +176,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
     setState(() {
       _range = DateTimeRange(start: start, end: end);
+      _periodLabel = 'Custom Range';
       _summary = _loadSummary(force: true);
+      _counts = _loadCounts();
+      _trend = _loadTrend();
     });
   }
 
@@ -205,25 +265,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Reports'),
+      appBar: SubPageHeader(
         actions: [
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => setState(() {
-              _summary = _loadSummary(force: true);
-              _links = _loadLinks(force: true);
-            }),
+            onPressed: () {
+              _reloadAll();
+              setState(() => _links = _loadLinks(force: true));
+            },
           ),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          setState(() {
-            _summary = _loadSummary(force: true);
-            _links = _loadLinks(force: true);
-          });
+          _reloadAll();
+          setState(() => _links = _loadLinks(force: true));
           await _summary;
         },
         child: ListView(
@@ -233,6 +290,310 @@ class _ReportsScreenState extends State<ReportsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const SizedBox(height: 16),
+                  const FeatureBanner(
+                    icon: Icons.bar_chart_rounded,
+                    title: 'Analytics',
+                    subtitle: 'Track your payment performance.',
+                    decorated: true,
+                  ),
+                  const SizedBox(height: 14),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final period in const [
+                          (30, 'Last 30 Days'),
+                          (90, 'Last 90 Days'),
+                          (180, 'Last 6 Months'),
+                          (365, 'Last 1 Year'),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(period.$2),
+                              showCheckmark: false,
+                              selectedColor: ShonaxColors.emerald,
+                              labelStyle: TextStyle(
+                                color: _periodLabel == period.$2
+                                    ? Colors.white
+                                    : ShonaxColors.charcoal,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              selected: _periodLabel == period.$2,
+                              onSelected: (_) =>
+                                  _selectPeriod(period.$1, period.$2),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  FutureBuilder<ReportSummaryData>(
+                    future: _summary,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState ==
+                          ConnectionState.waiting) {
+                        return const LoadingView(
+                          message: 'Calculating analytics…',
+                        );
+                      }
+                      if (snapshot.hasError || !snapshot.hasData) {
+                        return ErrorView(
+                          message: snapshot.error is ApiException
+                              ? (snapshot.error! as ApiException).message
+                              : 'Analytics are unavailable.',
+                          onRetry: _reloadAll,
+                        );
+                      }
+                      final summary = snapshot.data!;
+                      return FutureBuilder<(int, int)>(
+                        future: _counts,
+                        builder: (context, countsSnapshot) {
+                          final pending = countsSnapshot.data?.$1;
+                          final failed = countsSnapshot.data?.$2;
+                          return Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _AnalyticsMetric(
+                                      icon: Icons.link_rounded,
+                                      tone: ShonaxColors.emerald,
+                                      value: MoneyFormat.minor(
+                                        summary.grossMinor,
+                                        summary.currency,
+                                        compact: true,
+                                      ),
+                                      label: 'Total Revenue',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: _AnalyticsMetric(
+                                      icon: Icons.check_rounded,
+                                      tone: ShonaxColors.success,
+                                      value: '${summary.successfulCount}',
+                                      label: 'Successful Payments',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _AnalyticsMetric(
+                                      icon: Icons.schedule_rounded,
+                                      tone: ShonaxColors.orange,
+                                      value: pending == null ? '—' : '$pending',
+                                      label: 'Pending Payments',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: _AnalyticsMetric(
+                                      icon: Icons.close_rounded,
+                                      tone: ShonaxColors.danger,
+                                      value: failed == null ? '—' : '$failed',
+                                      label: 'Failed Payments',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.bar_chart_rounded,
+                                size: 19,
+                                color: ShonaxColors.emerald,
+                              ),
+                              const SizedBox(width: 8),
+                              const Text(
+                                'Revenue Trend',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: ShonaxColors.emerald,
+                                ),
+                              ),
+                              const Spacer(),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: ShonaxColors.emeraldSoft,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  _periodLabel,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: ShonaxColors.emeraldStrong,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          FutureBuilder<DashboardData>(
+                            future: _trend,
+                            builder: (context, snapshot) {
+                              if (snapshot.connectionState ==
+                                  ConnectionState.waiting) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 28),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }
+                              if (snapshot.hasError || !snapshot.hasData) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 20),
+                                  child: Text(
+                                    'Revenue trend is unavailable right now.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Color(0xFF67736C),
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                );
+                              }
+                              final points =
+                                  (snapshot.data!.series[_trendRangeKey] ??
+                                          const <RevenuePointData>[])
+                                      .where(
+                                        (point) =>
+                                            point.periodStart == null ||
+                                            (!point.periodStart!
+                                                    .isBefore(_range.start) &&
+                                                !point.periodStart!
+                                                    .isAfter(_range.end)),
+                                      )
+                                      .toList();
+                              if (points.isEmpty) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 20),
+                                  child: Text(
+                                    'No revenue data for this period yet.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Color(0xFF67736C),
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                );
+                              }
+                              var maxMinor = 0;
+                              var minMinor = points.first.amountMinor;
+                              for (final point in points) {
+                                if (point.amountMinor > maxMinor) {
+                                  maxMinor = point.amountMinor;
+                                }
+                                if (point.amountMinor < minMinor) {
+                                  minMinor = point.amountMinor;
+                                }
+                              }
+                              return Column(
+                                children: [
+                                  SizedBox(
+                                    height: 170,
+                                    child: CustomPaint(
+                                      painter: _RevenueTrendPainter(
+                                        amounts: [
+                                          for (final p in points) p.amountMinor,
+                                        ],
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                      ),
+                                      size: Size.infinite,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Text(
+                                        MoneyFormat.minor(
+                                          minMinor,
+                                          'NGN',
+                                          compact: true,
+                                        ),
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF67736C),
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      Text(
+                                        MoneyFormat.minor(
+                                          maxMinor,
+                                          'NGN',
+                                          compact: true,
+                                        ),
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF67736C),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 10),
+                          FutureBuilder<ReportSummaryData>(
+                            future: _summary,
+                            builder: (context, snapshot) {
+                              if (!snapshot.hasData) {
+                                return const SizedBox.shrink();
+                              }
+                              final summary = snapshot.data!;
+                              return Text(
+                                'Net after refunds: ${MoneyFormat.minor(summary.netMinor, summary.currency, compact: true)}'
+                                ' · Refunded: ${MoneyFormat.minor(summary.refundedMinor, summary.currency, compact: true)}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF67736C),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const InfoBanner(
+                    message:
+                        'Figures are calculated from your payment records.',
+                  ),
+                  const SizedBox(height: 16),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
@@ -256,70 +617,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  FutureBuilder<ReportSummaryData>(
-                    future: _summary,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const LoadingView(message: 'Calculating report…');
-                      }
-                      if (snapshot.hasError || !snapshot.hasData) {
-                        return ErrorView(
-                          message: snapshot.error is ApiException
-                              ? (snapshot.error! as ApiException).message
-                              : 'Report summary is unavailable.',
-                          onRetry: () =>
-                              setState(() => _summary = _loadSummary(force: true)),
-                        );
-                      }
-                      final summary = snapshot.data!;
-                      return LayoutBuilder(
-                        builder: (context, constraints) => GridView.count(
-                          crossAxisCount: constraints.maxWidth >= 620 ? 3 : 2,
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 1.45,
-                          children: [
-                            MetricCard(
-                              label: 'Gross collected',
-                              value: MoneyFormat.minor(
-                                summary.grossMinor,
-                                summary.currency,
-                                compact: true,
-                              ),
-                              icon: Icons.payments_outlined,
-                            ),
-                            MetricCard(
-                              label: 'Net after refunds',
-                              value: MoneyFormat.minor(
-                                summary.netMinor,
-                                summary.currency,
-                                compact: true,
-                              ),
-                              icon: Icons.account_balance_wallet_outlined,
-                              tone: ShonaxColors.success,
-                            ),
-                            MetricCard(
-                              label: 'Successful payments',
-                              value: '${summary.successfulCount}',
-                              icon: Icons.check_circle_outline,
-                            ),
-                            MetricCard(
-                              label: 'Refunded',
-                              value: MoneyFormat.minor(
-                                summary.refundedMinor,
-                                summary.currency,
-                                compact: true,
-                              ),
-                              icon: Icons.undo_rounded,
-                              tone: ShonaxColors.warning,
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
                   const SizedBox(height: 16),
                   Card(
                     child: Padding(
@@ -536,4 +833,150 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     );
   }
+}
+
+class _AnalyticsMetric extends StatelessWidget {
+  const _AnalyticsMetric({
+    required this.icon,
+    required this.tone,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color tone;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).cardTheme.color ?? Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: ShonaxColors.line),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+            child: Icon(icon, size: 19, color: Colors.white),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RevenueTrendPainter extends CustomPainter {
+  _RevenueTrendPainter({required this.amounts, required this.color});
+
+  final List<int> amounts;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (amounts.isEmpty || size.width <= 16 || size.height <= 16) return;
+    var maxAmount = 0;
+    for (final amount in amounts) {
+      if (amount > maxAmount) maxAmount = amount;
+    }
+    final maxY = (maxAmount <= 0 ? 1 : maxAmount).toDouble();
+    const padLeft = 6.0;
+    const padRight = 10.0;
+    const padTop = 10.0;
+    const padBottom = 10.0;
+    final plotWidth = size.width - padLeft - padRight;
+    final plotHeight = size.height - padTop - padBottom;
+
+    final gridPaint = Paint()
+      ..color = color.withValues(alpha: 0.12)
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 3; i++) {
+      final y = padTop + plotHeight * i / 3;
+      canvas.drawLine(
+        Offset(padLeft, y),
+        Offset(padLeft + plotWidth, y),
+        gridPaint,
+      );
+    }
+
+    Offset pointAt(int index) {
+      final x = amounts.length == 1
+          ? padLeft + plotWidth / 2
+          : padLeft + plotWidth * index / (amounts.length - 1);
+      final ratio = amounts[index] / maxY;
+      final y = padTop + plotHeight * (1 - ratio);
+      return Offset(x, y);
+    }
+
+    final linePath = Path();
+    for (var i = 0; i < amounts.length; i++) {
+      final point = pointAt(i);
+      if (i == 0) {
+        linePath.moveTo(point.dx, point.dy);
+      } else {
+        linePath.lineTo(point.dx, point.dy);
+      }
+    }
+
+    final fillPath = Path.from(linePath)
+      ..lineTo(padLeft + plotWidth, padTop + plotHeight)
+      ..lineTo(padLeft, padTop + plotHeight)
+      ..close();
+    canvas.drawPath(
+      fillPath,
+      Paint()..color = color.withValues(alpha: 0.14),
+    );
+    canvas.drawPath(
+      linePath,
+      Paint()
+        ..color = color
+        ..strokeWidth = 2.5
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    final dotPaint = Paint()..color = color;
+    final dotBorder = Paint()..color = Colors.white;
+    for (var i = 0; i < amounts.length; i++) {
+      final point = pointAt(i);
+      canvas.drawCircle(point, 4.5, dotBorder);
+      canvas.drawCircle(point, 3, dotPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RevenueTrendPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.amounts != amounts;
 }

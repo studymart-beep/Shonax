@@ -83,11 +83,13 @@ class AppRepository {
   Future<ApiResponse<List<TransactionItem>>> transactions({
     String? status,
     String? search,
+    DateTime? from,
+    DateTime? to,
     int offset = 0,
     bool force = false,
   }) =>
       _cache.load(
-        'transactions:$status:$search:$offset',
+        'transactions:$status:$search:${from?.toIso8601String()}:${to?.toIso8601String()}:$offset',
         _shortCache,
         () async {
           final response = await _api.getListWithPage(
@@ -97,6 +99,8 @@ class AppRepository {
               'offset': offset,
               'status': status,
               'search': search,
+              'from': from?.toUtc().toIso8601String(),
+              'to': to?.toUtc().toIso8601String(),
             },
           );
           return ApiResponse<List<TransactionItem>>(

@@ -656,6 +656,7 @@ class ForgotPasswordScreen extends StatefulWidget {
 }
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   bool _busy = false;
   String? _error;
@@ -668,6 +669,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -686,40 +688,134 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => AuthShell(
-        title: 'Reset your password',
-        subtitle: 'We will send a secure reset link to your registered email address.',
-        child: Form(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_error != null) ErrorBanner(message: _error!),
-              if (_message != null) SuccessBanner(message: _message!),
-              AppTextField(
-                controller: _email,
-                label: 'Email address',
-                prefixIcon: Icons.mail_outline_rounded,
-                keyboardType: TextInputType.emailAddress,
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: SubPageHeader(),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const FeatureBanner(
+                    icon: Icons.lock_rounded,
+                    title: 'Forgot Password',
+                    subtitle:
+                        'Reset your password and regain access to your account.',
+                    decorated: true,
+                  ),
+                  const SizedBox(height: 28),
+                  Center(
+                    child: Container(
+                      width: 116,
+                      height: 116,
+                      decoration: const BoxDecoration(
+                        color: ShonaxColors.emeraldSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.lock_rounded,
+                        size: 56,
+                        color: ShonaxColors.emerald,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Reset Your Password',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      color: ShonaxColors.emerald,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    "Enter your email address and we'll send you a secure link to reset your password.",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.5,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_error != null) ErrorBanner(message: _error!),
+                        if (_message != null)
+                          SuccessBanner(message: _message!),
+                        AppTextField(
+                          controller: _email,
+                          label: 'Email Address',
+                          prefixIcon: Icons.mail_outline_rounded,
+                          keyboardType: TextInputType.emailAddress,
+                          validator: (value) {
+                            final email = value?.trim() ?? '';
+                            if (email.isEmpty) {
+                              return 'Enter your email address.';
+                            }
+                            if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                .hasMatch(email)) {
+                              return 'Enter a valid email address.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 18),
+                        ElevatedButton.icon(
+                          onPressed: _busy ? null : _submit,
+                          icon: _busy
+                              ? const SizedBox(
+                                  height: 18,
+                                  width: 18,
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.send_rounded, size: 18),
+                          label: const Text('Send Reset Link'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Row(
+                    children: [
+                      Expanded(child: Divider()),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: Text('OR'),
+                      ),
+                      Expanded(child: Divider()),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context)
+                        .pushReplacementNamed('/login'),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                    label: const Text('Back to Login'),
+                  ),
+                  const SizedBox(height: 18),
+                  const InfoBanner(
+                    message:
+                        'Check your email for the reset link. It may take a few minutes to arrive.',
+                  ),
+                ],
               ),
-              const SizedBox(height: 18),
-              ElevatedButton(
-                onPressed: _busy ? null : _submit,
-                child: _busy
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Send Reset Link'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(context).pushReplacementNamed('/login'),
-                child: const Text('Back to Log In'),
-              ),
-            ],
+            ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class ResetPasswordScreen extends StatefulWidget {

@@ -69,6 +69,58 @@ class AuthService {
     }
   }
 
+  /// Starts TOTP enrollment and returns the unverified factor id plus the
+  /// setup secret/URI to present to the signed-in user. The secret is only
+  /// returned for this setup flow; it is never logged or persisted.
+  Future<({String factorId, String secret, String uri})> enrollTotp() async {
+    try {
+      final response = await _client.auth.mfa.enroll(
+        factorType: FactorType.totp,
+        issuer: 'SHONAX',
+        friendlyName: 'SHONAX mobile app',
+      );
+      final totp = response.totp;
+      if (totp == null) {
+        throw const AuthFailure('Two-step verification setup is unavailable.');
+      }
+      return (factorId: response.id, secret: totp.secret, uri: totp.uri);
+    } on AuthException catch (error) {
+      throw AuthFailure(_friendlyAuthMessage(error.message));
+    } on AuthFailure {
+      rethrow;
+    } catch (_) {
+      throw const AuthFailure(
+        'Could not start two-step verification setup. Try again.',
+      );
+    }
+  }
+
+  /// Removes an unverified enrollment that the user cancelled.
+  Future<void> cancelMfaEnrollment(String factorId) async {
+    try {
+      await _client.auth.mfa.unenroll(factorId);
+    } on Object {
+      // Best effort: an unverified factor cannot complete sign-in.
+    }
+  }
+
+  /// Verifies a newly enrolled factor by id. Used by the setup flow so the
+  /// code is checked against the factor that was just created.
+  Future<void> verifyEnrollment(String factorId, String code) async {
+    try {
+      await _client.auth.mfa.challengeAndVerify(
+        factorId: factorId,
+        code: code.replaceAll(RegExp(r'[^0-9]'), '').trim(),
+      );
+    } on AuthException catch (error) {
+      throw AuthFailure(_friendlyAuthMessage(error.message));
+    } on AuthFailure {
+      rethrow;
+    } catch (_) {
+      throw const AuthFailure('That verification code is incorrect or has expired.');
+    }
+  }
+
   Future<void> verifyMfa(String code) async {
     try {
       final factors = await _client.auth.mfa.listFactors();
