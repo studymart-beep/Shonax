@@ -54,7 +54,7 @@ test("the storage key is stable and does not reveal the APK URL", () => {
 test("the APK file identity and download intent are explicit", () => {
   assert.equal(APK_FILE_NAME, "SHONAX.apk");
   assert.equal(APK_MIME_TYPE, "application/vnd.android.package-archive");
-  assert.equal(APK_VERSION, "1.0.2");
+  assert.equal(APK_VERSION, "1.0.3");
   assert.equal(APK_SIZE_LABEL, "56.8 MB");
   assert.equal(APK_PLATFORM_LABEL, "Android 10 and above");
   assert.match(OPEN_DOWNLOADS_INTENT, /VIEW_DOWNLOADS/);
